@@ -1,0 +1,16 @@
+using Pingra.Worker;
+using Serilog;
+
+var builder = Host.CreateApplicationBuilder(args);
+
+builder.Services.AddPingraWorker(builder.Configuration);
+
+builder.Services.AddSerilog((services, logger) => logger
+    .ReadFrom.Configuration(builder.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Application", "Pingra.Worker")
+    .Enrich.WithProperty("WorkerId", services.GetRequiredService<WorkerIdentity>().Id));
+
+var host = builder.Build();
+await host.RunAsync();
