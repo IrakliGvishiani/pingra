@@ -1,0 +1,49 @@
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+using StackExchange.Redis;
+
+namespace Pingra.Integration.Tests.Api;
+
+/// <summary>
+/// docker-compose.yml binds every port to 127.0.0.1 (IPv4) only. "localhost" resolves to ::1 first
+/// on Windows, and StackExchange.Redis then never reaches Redis (regression found in phase 0).
+/// </summary>
+public sealed class DevelopmentConfigurationTests
+{
+    private static IConfiguration Load(string project) => new ConfigurationBuilder()
+        .SetBasePath(Path.Combine(RepositoryRoot(), "src", project))
+        .AddJsonFile("appsettings.json")
+        .AddJsonFile("appsettings.Development.json")
+        .Build();
+
+    [Fact]
+    public void Api_development_settings_target_the_IPv4_loopback_that_compose_binds()
+    {
+        var config = Load("Pingra.Api");
+
+        var database = new NpgsqlConnectionStringBuilder(config["Database:ConnectionString"]);
+        var redis = ConfigurationOptions.Parse(config["Redis:ConnectionString"]!);
+
+        Assert.Equal("127.0.0.1", database.Host);
+        Assert.Equal(5433, database.Port);
+        Assert.All(redis.EndPoints, endpoint => Assert.Equal("127.0.0.1:6380", Format(endpoint)));
+    }
+
+    private static string Format(System.Net.EndPoint endpoint) => endpoint switch
+    {
+        System.Net.DnsEndPoint dns => $"{dns.Host}:{dns.Port}",
+        System.Net.IPEndPoint ip => $"{ip.Address}:{ip.Port}",
+        _ => endpoint.ToString()!,
+    };
+
+    private static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Pingra.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new InvalidOperationException("Repository root (Pingra.sln) not found.");
+    }
+}

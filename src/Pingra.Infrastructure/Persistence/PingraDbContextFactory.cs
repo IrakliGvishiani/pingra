@@ -10,7 +10,7 @@ namespace Pingra.Infrastructure.Persistence;
 /// </summary>
 public sealed class PingraDbContextFactory : IDesignTimeDbContextFactory<PingraDbContext>
 {
-    private const string DefaultDesignTimeConnection = "Host=localhost;Port=5433;Database=pingra;Username=pingra";
+    private const string DefaultDesignTimeConnection = "Host=127.0.0.1;Port=5433;Database=pingra;Username=pingra";
 
     public PingraDbContext CreateDbContext(string[] args)
     {
