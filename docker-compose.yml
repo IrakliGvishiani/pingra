@@ -1,0 +1,117 @@
+# Local development and demo.
+#
+#   docker compose up -d                        infrastructure only (PostgreSQL, Redis, Mailpit)
+#   docker compose --profile app up -d --build  infrastructure plus api, worker and demo-target
+#   docker compose --profile app down           stop everything (add -v to delete the data volumes)
+#
+# Every value comes from the environment (or a git-ignored .env file, see .env.example).
+# The defaults are local-only placeholders. All ports are bound to 127.0.0.1.
+
+name: pingra
+
+x-db-connection: &db-connection "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pingra};Username=${POSTGRES_USER:-pingra};Password=${POSTGRES_PASSWORD:-pingra_dev_change_me}"
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pingra}
+      POSTGRES_USER: ${POSTGRES_USER:-pingra}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pingra_dev_change_me}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      # PostgreSQL 18+ images keep data under /var/lib/postgresql/<major>/docker.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "60", "1000", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.34
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "5000"
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: pingra-api:local
+    environment:
+      # Development applies EF Core migrations at startup (see ADR / README).
+      ASPNETCORE_ENVIRONMENT: ${API_ENVIRONMENT:-Development}
+      Database__ConnectionString: *db-connection
+      Redis__ConnectionString: "redis:6379"
+    ports:
+      - "127.0.0.1:${API_PORT:-5080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    image: pingra-worker:local
+    environment:
+      DOTNET_ENVIRONMENT: ${WORKER_ENVIRONMENT:-Development}
+      Database__ConnectionString: *db-connection
+      Redis__ConnectionString: "redis:6379"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Longer than Worker:ShutdownTimeout (30 s) so loops can finish gracefully on SIGTERM.
+    stop_grace_period: 40s
+    restart: unless-stopped
+
+  demo-target:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: docker/demo-target.Dockerfile
+    image: pingra-demo-target:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+    ports:
+      - "127.0.0.1:${DEMO_TARGET_PORT:-5090}:8080"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
