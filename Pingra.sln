@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pingra.Infrastructure", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pingra.Integration.Tests", "tests\Pingra.Integration.Tests\Pingra.Integration.Tests.csproj", "{7FEEED45-C702-4751-B24D-D25F9C7B70E0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pingra.Api", "src\Pingra.Api\Pingra.Api.csproj", "{32CEF01E-5782-4D90-9639-35CBF12C7391}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -101,6 +103,18 @@ Global
 		{7FEEED45-C702-4751-B24D-D25F9C7B70E0}.Release|x64.Build.0 = Release|Any CPU
 		{7FEEED45-C702-4751-B24D-D25F9C7B70E0}.Release|x86.ActiveCfg = Release|Any CPU
 		{7FEEED45-C702-4751-B24D-D25F9C7B70E0}.Release|x86.Build.0 = Release|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Debug|x64.Build.0 = Debug|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Debug|x86.Build.0 = Debug|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Release|Any CPU.Build.0 = Release|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Release|x64.ActiveCfg = Release|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Release|x64.Build.0 = Release|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Release|x86.ActiveCfg = Release|Any CPU
+		{32CEF01E-5782-4D90-9639-35CBF12C7391}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -112,5 +126,6 @@ Global
 		{80EED7B7-435F-4EEA-88A2-C8D5E37C5B18} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{D4B37247-6E60-4231-BA4E-6AFBDC8FDCEE} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{7FEEED45-C702-4751-B24D-D25F9C7B70E0} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{32CEF01E-5782-4D90-9639-35CBF12C7391} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
