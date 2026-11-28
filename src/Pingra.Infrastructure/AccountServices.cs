@@ -1,0 +1,68 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Pingra.Application.Auth;
+using Pingra.Application.Common;
+using Pingra.Application.Email;
+using Pingra.Application.Organizations;
+using Pingra.Infrastructure.Email;
+using Pingra.Infrastructure.Identity;
+using Pingra.Infrastructure.Persistence;
+using Pingra.Infrastructure.Security;
+
+namespace Pingra.Infrastructure;
+
+public static class AccountServices
+{
+    /// <summary>Accounts, sessions and organizations (API only).</summary>
+    public static IServiceCollection AddPingraAccounts(this IServiceCollection services)
+    {
+        services.AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.Password.RequiredLength = 10;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireDigit = true;
+                options.Password.RequireNonAlphanumeric = true;
+
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+
+                options.User.RequireUniqueEmail = true;
+                options.User.AllowedUserNameCharacters = string.Empty; // the user name is the email address
+                options.SignIn.RequireConfirmedEmail = true;
+            })
+            .AddEntityFrameworkStores<PingraDbContext>();
+
+        services.AddScoped<IUserAccounts, UserAccounts>();
+        services.AddScoped<IAuthTokenStore, AuthTokenStore>();
+        services.AddScoped<IOrganizationStore, OrganizationStore>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddSingleton<ITokenGenerator, TokenGenerator>();
+        services.AddSingleton<IAccessTokenIssuer, AccessTokenIssuer>();
+        return services;
+    }
+
+    public static IServiceCollection AddPingraEmail(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<EmailOptions>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<WebOptions>()
+            .Bind(configuration.GetSection(WebOptions.SectionName))
+            .Validate(
+                web => Uri.TryCreate(web.BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https",
+                "Web:BaseUrl must be an absolute http or https URL.")
+            .ValidateOnStart();
+
+        services.AddSingleton(sp => new EmailTemplates(sp.GetRequiredService<IOptions<WebOptions>>().Value));
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<EmailQueue>();
+        services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddHostedService<EmailQueueService>();
+        return services;
+    }
+}

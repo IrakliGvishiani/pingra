@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Pingra.Application.Common;
 
 namespace Pingra.Infrastructure.Persistence;
 
@@ -22,6 +23,6 @@ public sealed class PingraDbContextFactory : IDesignTimeDbContextFactory<PingraD
 
         var builder = new DbContextOptionsBuilder<PingraDbContext>();
         builder.UsePingraPostgres(connectionString);
-        return new PingraDbContext(builder.Options);
+        return new PingraDbContext(builder.Options, new CurrentTenant(), new AnonymousUser());
     }
 }

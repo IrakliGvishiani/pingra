@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pingra.Application.Common;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Integration.Tests.Fixtures;
 
@@ -13,7 +14,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     {
         var builder = new DbContextOptionsBuilder<PingraDbContext>();
         builder.UsePingraPostgres(connectionString);
-        return new PingraDbContext(builder.Options);
+        return new PingraDbContext(builder.Options, new CurrentTenant(), new AnonymousUser());
     }
 
     [Fact]

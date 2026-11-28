@@ -1,32 +1,147 @@
+using System.Linq.Expressions;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Pingra.Application.Common;
+using Pingra.Domain.Auditing;
+using Pingra.Domain.Auth;
+using Pingra.Domain.Common;
+using Pingra.Domain.Organizations;
+using Pingra.Infrastructure.Identity;
 
 namespace Pingra.Infrastructure.Persistence;
 
-public sealed class PingraDbContext(DbContextOptions<PingraDbContext> options) : DbContext(options)
+public sealed class PingraDbContext(
+    DbContextOptions<PingraDbContext> options, ICurrentTenant tenant, ICurrentUser currentUser)
+    : IdentityUserContext<ApplicationUser, Guid>(options)
 {
+    /// <summary>Name of the global query filter every tenant entity must have.</summary>
+    public const string TenantFilter = "Tenant";
+
     public DbSet<SchemaInfo> SchemaInfo => Set<SchemaInfo>();
+
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<OneTimeToken> OneTimeTokens => Set<OneTimeToken>();
+
+    public DbSet<Plan> Plans => Set<Plan>();
+
+    public DbSet<Organization> Organizations => Set<Organization>();
+
+    public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
+
+    public DbSet<OrganizationInvitation> OrganizationInvitations => Set<OrganizationInvitation>();
+
+    public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+
+    // Evaluated by the query filters on every query, so they follow ICurrentTenant.Enter.
+    private Guid? TenantId => tenant.OrganizationId;
+
+    private Guid? UserId => currentUser.Id;
+
+    private string? UserEmail => currentUser.NormalizedEmail;
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceTenant();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnforceTenant();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // All instants are stored as timestamptz (UTC). DateTimeOffset is the preferred CLR type.
         configurationBuilder.Properties<DateTimeOffset>().HaveColumnType("timestamp with time zone");
         configurationBuilder.Properties<DateTime>().HaveColumnType("timestamp with time zone");
+
+        // Enums are stored by name.
+        configurationBuilder.Properties<OrganizationRole>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<OneTimeTokenPurpose>().HaveConversion<string>().HaveMaxLength(20);
     }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PingraDbContext).Assembly);
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(PingraDbContext).Assembly);
+        ApplyTenantFilters(builder);
 
         // Every single-column Guid primary key gets a client-side UUIDv7.
-        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        foreach (var entityType in builder.Model.GetEntityTypes())
         {
             var key = entityType.FindPrimaryKey();
             if (key is { Properties: [var property] } && property.ClrType == typeof(Guid))
             {
-                modelBuilder.Entity(entityType.ClrType)
+                builder.Entity(entityType.ClrType)
                     .Property(property.Name)
                     .ValueGeneratedOnAdd()
                     .HasValueGenerator<UuidV7ValueGenerator>();
+            }
+        }
+    }
+
+    private void ApplyTenantFilters(ModelBuilder builder)
+    {
+        // Inside a tenant: that tenant only. Outside: only what belongs to the caller personally.
+        SetFilter<Organization>(builder, o =>
+            o.Id == TenantId || (TenantId == null && o.Members.Any(m => m.UserId == UserId)));
+        SetFilter<OrganizationMember>(builder, m =>
+            m.OrganizationId == TenantId || (TenantId == null && m.UserId == UserId));
+        SetFilter<OrganizationInvitation>(builder, i =>
+            i.OrganizationId == TenantId || (TenantId == null && i.NormalizedEmail == UserEmail));
+        SetFilter<AuditLogEntry>(builder, a => a.OrganizationId == TenantId);
+
+        // A new tenant entity without a filter must not go unnoticed.
+        foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType)))
+        {
+            if (type.FindDeclaredQueryFilter(TenantFilter) is null)
+            {
+                throw new InvalidOperationException($"{type.ClrType.Name} is a tenant entity without a tenant query filter.");
+            }
+        }
+    }
+
+    private static void SetFilter<T>(ModelBuilder builder, Expression<Func<T, bool>> filter)
+        where T : class =>
+        builder.Entity<T>().HasQueryFilter(TenantFilter, filter);
+
+    /// <summary>Assigns OrganizationId to new rows and refuses any write outside the current tenant.</summary>
+    private void EnforceTenant()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            {
+                continue;
+            }
+
+            var property = entry.Entity switch
+            {
+                ITenantEntity => entry.Property(nameof(ITenantEntity.OrganizationId)),
+                Organization => entry.Property(nameof(Organization.Id)),
+                _ => null,
+            };
+            if (property is null)
+            {
+                continue;
+            }
+
+            if (TenantId is not { } tenantId)
+            {
+                throw new InvalidOperationException($"{entry.Metadata.ClrType.Name} cannot be written without a tenant.");
+            }
+
+            if (entry.State is EntityState.Added && property.CurrentValue is Guid value && value == Guid.Empty)
+            {
+                property.CurrentValue = tenantId;
+            }
+
+            if (!tenantId.Equals(property.CurrentValue) || (entry.State is not EntityState.Added && !tenantId.Equals(property.OriginalValue)))
+            {
+                throw new InvalidOperationException($"{entry.Metadata.ClrType.Name} belongs to another tenant.");
             }
         }
     }
