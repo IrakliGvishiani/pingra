@@ -1,0 +1,180 @@
+# Pingra
+
+Pingra is an uptime and API monitoring platform ("UptimeRobot with developer features"). Teams register HTTP
+endpoints, Pingra checks them on a schedule from background workers, tracks response times and uptime, opens
+incidents when something breaks, sends alerts (email, signed webhooks) and can publish a public status page.
+
+This is a portfolio project that shows production-style backend engineering: background workers, scheduling
+with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
+SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
+
+> **Status: phase 0 (skeleton).** Hosts, infrastructure, migrations, web shell and CI are in place. No product
+> features yet.
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Backend | .NET 10, ASP.NET Core minimal APIs, EF Core 10 with Npgsql, Serilog |
+| Data | PostgreSQL 19, Redis 8 |
+| Web | Angular 22 (standalone components, signals, zoneless), SCSS, Vitest in headless Chromium |
+| Local infrastructure | Docker Compose, Mailpit (SMTP catch-all) |
+| Tests | xUnit v3 on Microsoft.Testing.Platform, Testcontainers, WebApplicationFactory |
+
+## Prerequisites
+
+- [.NET SDK 10.0.302](https://dotnet.microsoft.com/download) or a later 10.0 feature band (see `global.json`)
+- [Node.js](https://nodejs.org/) 22.22.3+ or 24.15+ (required by Angular CLI 22)
+- Docker (Docker Desktop on Windows/macOS)
+
+After cloning, install the local secret-check hook once:
+
+```bash
+bash scripts/install-hooks.sh
+```
+
+## Run locally
+
+### 1. Infrastructure (PostgreSQL, Redis, Mailpit)
+
+```bash
+docker compose up -d        # starts only the infrastructure
+docker compose ps           # all three should become "healthy"
+```
+
+Defaults work out of the box. To change ports or credentials, copy `.env.example` to `.env` (git-ignored).
+
+| Service | Address (127.0.0.1 only) |
+|---|---|
+| PostgreSQL | `127.0.0.1:5433`, database/user `pingra` |
+| Redis | `127.0.0.1:6380` |
+| Mailpit SMTP / web UI | `127.0.0.1:1025` / <http://127.0.0.1:8025> |
+
+### 2. API and Worker with `dotnet run`
+
+```bash
+dotnet run --project src/Pingra.Api        # http://localhost:5080
+dotnet run --project src/Pingra.Worker     # logs a heartbeat per loop
+dotnet run --project src/Pingra.DemoTarget # http://localhost:5090 (optional)
+```
+
+In the Development environment the API applies pending EF Core migrations at startup. Useful URLs:
+
+- <http://localhost:5080/health/live>: process is up
+- <http://localhost:5080/health/ready>: PostgreSQL and Redis are reachable
+- <http://localhost:5080/swagger>: Swagger UI (Development only)
+
+The Development settings (`src/Pingra.Api/appsettings.Development.json`) match the compose defaults. If you
+changed `POSTGRES_PASSWORD` in `.env`, set the connection string with user secrets instead of editing files:
+
+```bash
+dotnet user-secrets --project src/Pingra.Api set Database:ConnectionString "Host=127.0.0.1;Port=5433;Database=pingra;Username=pingra;Password=<your-password>"
+```
+
+### 3. Web client
+
+```bash
+cd web
+npm ci
+npm start                    # http://localhost:4200
+```
+
+The dev server proxies `/health` and `/api` to the API on port 5080 (`web/proxy.conf.json`). The home page
+shows the API status from `/health/live`.
+
+### Everything in Docker
+
+```bash
+docker compose --profile app up -d --build   # infrastructure + api, worker, demo-target
+docker compose --profile app down            # stop everything (add -v to delete data volumes)
+```
+
+The containers use the same ports as `dotnet run` (API 5080, DemoTarget 5090), so run one or the other.
+
+### Demo target
+
+`Pingra.DemoTarget` is a tiny API with controllable failures for demos and tests. It never calls other hosts.
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /ok`, `GET /health` | 200 |
+| `GET /slow?ms=1500` | waits, then 200 (0 to 30000 ms) |
+| `GET /flaky?rate=0.3` | 500 with the given probability |
+| `GET /status/{code}` | answers with that status code (200 to 599) |
+| `POST /control/fail` / `POST /control/recover` | switch all endpoints above to 503 and back |
+| `GET /control/state` | current switch state |
+
+## Tests
+
+```bash
+dotnet test                       # all .NET tests; needs Docker for the Testcontainers tests
+cd web && npm test                # Angular unit tests in headless Chromium
+cd web && npm run build           # production build
+```
+
+The first web test run needs Playwright's Chromium: `cd web && npx playwright install chromium`.
+`global.json` switches `dotnet test` to Microsoft.Testing.Platform; run one project with
+`dotnet test --project tests/Pingra.Integration.Tests`.
+
+## Database migrations
+
+Migrations live in `src/Pingra.Infrastructure/Persistence/Migrations` and are created with the local
+`dotnet-ef` tool (`.config/dotnet-tools.json`).
+
+```bash
+dotnet tool restore
+
+# Create a migration (no database needed)
+dotnet ef migrations add <Name> \
+  --project src/Pingra.Infrastructure --startup-project src/Pingra.Api \
+  --output-dir Persistence/Migrations
+
+# Apply migrations (the API also does this at startup in Development)
+export Database__ConnectionString="Host=127.0.0.1;Port=5433;Database=pingra;Username=pingra;Password=pingra_dev_change_me"
+dotnet ef database update --project src/Pingra.Infrastructure --startup-project src/Pingra.Api
+
+# List migrations and whether they are applied
+dotnet ef migrations list --project src/Pingra.Infrastructure --startup-project src/Pingra.Api
+```
+
+Outside Development, migrations are not applied automatically; run `database update` (or a migration bundle)
+as an explicit deployment step. A test fails if the model has changes without a migration.
+
+## Configuration and secrets
+
+- Options classes bind the `Database`, `Redis` and `Worker` sections and are validated at startup.
+- Environment variables override files (for example `Database__ConnectionString`).
+- `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
+  defaults are obvious placeholders containing `change_me`.
+- `scripts/check-secrets.sh` blocks commits containing passwords, connection-string passwords, JWTs, API keys,
+  private keys or a tracked `.env` file (pre-commit hook locally, `--all` in CI).
+
+## Project layout
+
+```
+src/
+  Pingra.Domain/           entities and rules (no dependencies)
+  Pingra.Application/      use cases and interfaces (depends on Domain)
+  Pingra.Infrastructure/   EF Core/Npgsql, Redis, health checks (depends on Application)
+  Pingra.Api/              REST API host
+  Pingra.Worker/           background host: CheckRunner, AlertDispatcher, Maintenance
+  Pingra.DemoTarget/       standalone demo API with controllable failures
+tests/
+  Pingra.Domain.Tests/  Pingra.Application.Tests/  Pingra.Integration.Tests/
+web/                       Angular application
+docs/                      specification and ADRs (docs/adr)
+docker/                    Dockerfiles
+scripts/                   secret check and hook installer
+docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props  global.json
+```
+
+## Architecture decisions
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-monorepo.md) | Monorepo |
+| [0002](docs/adr/0002-postgresql.md) | PostgreSQL |
+| [0003](docs/adr/0003-scheduling-with-database-leases.md) | Scheduling with database leases and `SKIP LOCKED` |
+| [0004](docs/adr/0004-outbox-for-alerts.md) | Transactional outbox for alerts |
+| [0005](docs/adr/0005-modular-monolith.md) | Modular monolith |
+| [0006](docs/adr/0006-multi-tenancy.md) | Multi-tenancy with a shared schema |
