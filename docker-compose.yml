@@ -73,6 +73,12 @@ services:
       Database__ConnectionString: *db-connection
       Database__ApplyMigrationsOnStartup: "true"
       Redis__ConnectionString: "redis:6379"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-pingra_dev_change_me_jwt_signing_key_for_local_use_only}
+      Web__BaseUrl: ${WEB_BASE_URL:-http://localhost:4200}
+      Email__Host: mailpit
+      Email__Port: "1025"
+      Email__Security: None
+      Email__FromAddress: no-reply@pingra.localhost
     ports:
       - "127.0.0.1:${API_PORT:-5080}:8080"
     depends_on:
@@ -80,6 +86,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     restart: unless-stopped
 
   worker:

@@ -1,5 +1,7 @@
+using Pingra.Api.Auth;
 using Pingra.Api.Diagnostics;
 using Pingra.Api.Health;
+using Pingra.Application;
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Infrastructure.Security;
@@ -15,11 +17,18 @@ builder.Services.AddSerilog((services, logger) => logger
     .Enrich.WithProperty("Application", "Pingra.Api"));
 
 builder.Services.AddPingraProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+builder.Services.AddPingraOpenApi();
 
 builder.Services.AddPingraPersistence(builder.Configuration);
 builder.Services.AddPingraJwtOptions(builder.Configuration);
 builder.Services.AddPingraRedis(builder.Configuration);
+builder.Services.AddPingraApplication();
+builder.Services.AddPingraAccounts();
+builder.Services.AddPingraEmail(builder.Configuration);
+builder.Services.AddPingraAuthentication();
+builder.Services.AddAuthorization();
 builder.Services.AddHealthChecks().AddPingraReadinessChecks();
 
 var app = builder.Build();
@@ -30,6 +39,8 @@ app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevels.ForRequest);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
@@ -42,6 +53,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapPingraHealthEndpoints();
+
+var api = app.MapGroup("/api/v1");
+api.MapAuthEndpoints();
 
 if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {

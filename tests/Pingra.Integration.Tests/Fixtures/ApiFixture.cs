@@ -61,6 +61,8 @@ public sealed class PingraApiFactory(
             ["Database:ConnectionString"] = databaseConnectionString,
             ["Redis:ConnectionString"] = redisConnectionString,
             ["Jwt:SigningKey"] = jwtSigningKey,
+            ["Email:Host"] = "127.0.0.1",
+            ["Email:FromAddress"] = "no-reply@pingra.localhost",
         }));
 
         if (applyMigrations is { } apply)
