@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Pingra.Domain\Pingra.Domain.csproj" />
+  </ItemGroup>
+</Project>
