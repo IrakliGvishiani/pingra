@@ -3,6 +3,7 @@ using Pingra.Api.Health;
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Infrastructure.Security;
+using Microsoft.Extensions.Options;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -42,9 +43,9 @@ if (app.Environment.IsDevelopment())
 
 app.MapPingraHealthEndpoints();
 
-if (app.Environment.IsDevelopment())
+if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {
-    // Only in Development: other environments run migrations as an explicit deployment step.
+    // Off by default: deployments run migrations as an explicit step.
     await app.Services.MigratePingraDatabaseAsync();
 }
 

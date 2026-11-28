@@ -10,4 +10,7 @@ public sealed class DatabaseOptions
     /// <summary>Npgsql connection string. Supply real passwords through environment variables or user secrets.</summary>
     [Required]
     public string ConnectionString { get; set; } = string.Empty;
+
+    /// <summary>Apply pending migrations when the API starts. Off unless enabled explicitly.</summary>
+    public bool ApplyMigrationsOnStartup { get; set; }
 }

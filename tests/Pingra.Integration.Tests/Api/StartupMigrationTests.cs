@@ -10,10 +10,12 @@ public sealed class StartupMigrationTests(ApiFixture fixture)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task Development_applies_migrations_at_startup()
+    [Theory]
+    [InlineData("Development", null)]
+    [InlineData("Production", true)]
+    public async Task Migrations_are_applied_when_enabled(string environment, bool? apply)
     {
-        await using var factory = await fixture.CreateFactoryAsync("Development");
+        await using var factory = await fixture.CreateFactoryAsync(environment, applyMigrations: apply);
         _ = factory.Server; // starts the host
 
         await using var scope = factory.Services.CreateAsyncScope();
@@ -22,10 +24,12 @@ public sealed class StartupMigrationTests(ApiFixture fixture)
         Assert.True(await db.SchemaInfo.AnyAsync(Ct));
     }
 
-    [Fact]
-    public async Task Production_does_not_apply_migrations_at_startup()
+    [Theory]
+    [InlineData("Production", null)]
+    [InlineData("Development", false)]
+    public async Task Migrations_are_not_applied_when_disabled(string environment, bool? apply)
     {
-        await using var factory = await fixture.CreateFactoryAsync("Production");
+        await using var factory = await fixture.CreateFactoryAsync(environment, applyMigrations: apply);
         _ = factory.Server;
 
         await using var scope = factory.Services.CreateAsyncScope();

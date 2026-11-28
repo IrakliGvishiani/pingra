@@ -69,9 +69,9 @@ services:
       dockerfile: docker/api.Dockerfile
     image: pingra-api:local
     environment:
-      # Development applies EF Core migrations at startup (see ADR / README).
       ASPNETCORE_ENVIRONMENT: ${API_ENVIRONMENT:-Development}
       Database__ConnectionString: *db-connection
+      Database__ApplyMigrationsOnStartup: "true"
       Redis__ConnectionString: "redis:6379"
     ports:
       - "127.0.0.1:${API_PORT:-5080}:8080"

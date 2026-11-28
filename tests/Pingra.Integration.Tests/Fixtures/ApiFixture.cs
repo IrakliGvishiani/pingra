@@ -35,10 +35,11 @@ public sealed class ApiFixture : IAsyncLifetime
         string? redisConnectionString = null,
         Action<IServiceCollection>? configureServices = null,
         string? jwtSigningKey = null,
-        string? databaseConnectionString = null)
+        string? databaseConnectionString = null,
+        bool? applyMigrations = null)
     {
         var database = databaseConnectionString ?? await Postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
-        return new PingraApiFactory(environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey());
+        return new PingraApiFactory(environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey(), applyMigrations);
     }
 }
 
@@ -47,7 +48,8 @@ public sealed class PingraApiFactory(
     string databaseConnectionString,
     string redisConnectionString,
     Action<IServiceCollection>? configureServices,
-    string jwtSigningKey) : WebApplicationFactory<ApiAssembly>
+    string jwtSigningKey,
+    bool? applyMigrations) : WebApplicationFactory<ApiAssembly>
 {
     public string DatabaseConnectionString => databaseConnectionString;
 
@@ -60,6 +62,12 @@ public sealed class PingraApiFactory(
             ["Redis:ConnectionString"] = redisConnectionString,
             ["Jwt:SigningKey"] = jwtSigningKey,
         }));
+
+        if (applyMigrations is { } apply)
+        {
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = apply.ToString() }));
+        }
 
         if (configureServices is not null)
         {

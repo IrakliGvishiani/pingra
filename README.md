@@ -58,7 +58,8 @@ dotnet run --project src/Pingra.Worker     # logs a heartbeat per loop
 dotnet run --project src/Pingra.DemoTarget # http://localhost:5090 (optional)
 ```
 
-In the Development environment the API applies pending EF Core migrations at startup. Useful URLs:
+The API applies pending migrations at startup when `Database:ApplyMigrationsOnStartup` is true (set in the
+Development settings and in the compose "app" profile, off everywhere else). Useful URLs:
 
 - <http://localhost:5080/health/live>: process is up
 - <http://localhost:5080/health/ready>: PostgreSQL and Redis are reachable
@@ -129,7 +130,7 @@ dotnet ef migrations add <Name> \
   --project src/Pingra.Infrastructure --startup-project src/Pingra.Api \
   --output-dir Persistence/Migrations
 
-# Apply migrations (the API also does this at startup in Development)
+# Apply migrations (the API also does this when Database:ApplyMigrationsOnStartup is true)
 export Database__ConnectionString="Host=127.0.0.1;Port=5433;Database=pingra;Username=pingra;Password=pingra_dev_change_me"
 dotnet ef database update --project src/Pingra.Infrastructure --startup-project src/Pingra.Api
 
@@ -137,7 +138,7 @@ dotnet ef database update --project src/Pingra.Infrastructure --startup-project 
 dotnet ef migrations list --project src/Pingra.Infrastructure --startup-project src/Pingra.Api
 ```
 
-Outside Development, migrations are not applied automatically; run `database update` (or a migration bundle)
+With `Database:ApplyMigrationsOnStartup` off (the default), run `database update` (or a migration bundle)
 as an explicit deployment step. A test fails if the model has changes without a migration.
 
 ## Configuration and secrets
