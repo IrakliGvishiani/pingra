@@ -8,8 +8,8 @@ This is a portfolio project that shows production-style backend engineering: bac
 with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
 SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
 
-> **Status: phase 0 (skeleton).** Hosts, infrastructure, migrations, web shell and CI are in place. No product
-> features yet.
+> **Status: phase 1a.** Accounts, sessions, organizations, members and invitations exist in the API. The web client is
+> still the phase 0 shell.
 
 ## Tech stack
 
@@ -149,7 +149,7 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 ## Configuration and secrets
 
-- Options classes bind the `Database`, `Redis` and `Worker` sections and are validated at startup.
+- Options classes bind the `Database`, `Redis`, `Jwt`, `Email`, `Web` and `Worker` sections and are validated at startup.
 - Environment variables override files (for example `Database__ConnectionString`).
 - `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
   defaults are obvious placeholders containing `change_me`.
@@ -189,3 +189,6 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0005](docs/adr/0005-modular-monolith.md) | Modular monolith |
 | [0006](docs/adr/0006-multi-tenancy.md) | Multi-tenancy with a shared schema |
 | [0007](docs/adr/0007-uuidv7-and-timestamptz.md) | UUIDv7 ids and `timestamptz` |
+| [0008](docs/adr/0008-refresh-token-cookie.md) | Rotating refresh token in an HttpOnly cookie |
+
+Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).

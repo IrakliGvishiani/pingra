@@ -1,0 +1,31 @@
+# Role matrix
+
+Roles belong to a membership (one user in one organization) and are read from the database on every request. They are
+never part of a token, so a change applies at once. The single definition in code is
+`Pingra.Domain.Organizations.OrganizationPermissions`.
+
+| Action | Endpoint (below `/api/v1/organizations/{orgId}`) | Owner | Admin | Member | Viewer | Not a member |
+|---|---|:-:|:-:|:-:|:-:|:-:|
+| View organization | `GET /` | yes | yes | yes | yes | 404 |
+| List members | `GET /members` | yes | yes | yes | yes | 404 |
+| Update name, slug | `PATCH /` | yes | 403 | 403 | 403 | 404 |
+| Delete organization | `DELETE /` | yes | 403 | 403 | 403 | 404 |
+| Transfer ownership | `POST /transfer-ownership` | yes | 403 | 403 | 403 | 404 |
+| Change a role | `PATCH /members/{userId}` | yes ¹ | 403 | 403 | 403 | 404 |
+| Remove an Owner or Admin | `DELETE /members/{userId}` | yes ¹ | 403 | 403 | 403 | 404 |
+| Remove a Member or Viewer | `DELETE /members/{userId}` | yes | yes | 403 | 403 | 404 |
+| List invitations | `GET /invitations` | yes | yes | 403 | 403 | 404 |
+| Invite an Admin | `POST /invitations` | yes | 403 | 403 | 403 | 404 |
+| Invite a Member or Viewer | `POST /invitations` | yes | yes | 403 | 403 | 404 |
+| Invite an Owner | `POST /invitations` | 400 | 400 | 403 | 403 | 404 |
+| Revoke an invitation | `DELETE /invitations/{id}` | yes | yes | 403 | 403 | 404 |
+
+¹ At least one Owner must remain, otherwise `409 last_owner`.
+
+Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
+
+Rules that the specification leaves open:
+
+- Only Owners update the organization. Admins invite only roles below their own, so an Admin cannot create more Admins.
+- Ownership is never given by invitation, only by a role change or a transfer. After a transfer the old Owner is Admin.
+- Members and Viewers cannot leave on their own, they "can only read".

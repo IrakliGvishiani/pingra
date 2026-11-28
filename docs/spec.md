@@ -113,6 +113,9 @@ erDiagram
 | `api_keys` | id, organization_id, name, key_prefix, key_hash (SHA-256), scopes, created_by, created_at, last_used_at, revoked_at |
 | `status_pages` / `status_page_monitors` | slug (unique), title, is_public; display_name and sort order per monitor |
 | `audit_log` | organization_id, user_id, action, entity, entity_id, details, created_at (no foreign keys, like FinCore) |
+| `refresh_tokens` | user_id, family_id, previous_id, token_hash (SHA-256), created_at, expires_at, used_at, replaced_by, revoked_at, ip, user_agent |
+| `one_time_tokens` | user_id, purpose (ConfirmEmail/ResetPassword), token_hash, created_at, expires_at |
+| `organization_invitations` | organization_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at |
 
 Important indexes: `monitors (next_run_at) WHERE NOT is_paused`, `check_results (monitor_id, checked_at DESC)`, unique `status_pages (slug)`, unique `api_keys (key_prefix)`, `alert_deliveries (next_attempt_at) WHERE status = 'Pending'`.
 
