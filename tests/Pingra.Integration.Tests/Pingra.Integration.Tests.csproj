@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\src\Pingra.Infrastructure\Pingra.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Pingra.Api\Pingra.Api.csproj" />
     <ProjectReference Include="..\..\src\Pingra.Worker\Pingra.Worker.csproj" />
+    <ProjectReference Include="..\..\src\Pingra.DemoTarget\Pingra.DemoTarget.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
