@@ -150,6 +150,20 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     }
 
     [Fact]
+    public async Task An_invitation_to_the_caller_from_elsewhere_does_not_show_up_inside_their_own_organization()
+    {
+        var mine = await NewTenantAsync();
+        var other = await NewTenantAsync();
+        var token = await InviteAsync(other.Id, other.Owner, mine.Owner.Email, "Viewer");
+
+        var list = await GetAsync($"{Orgs}/{mine.Id}/invitations", mine.Owner);
+
+        Assert.Equal(1, list.Json.GetProperty("totalCount").GetInt32());
+        Assert.DoesNotContain(mine.Owner.Email, list.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(token, mine.Owner)).Status);
+    }
+
+    [Fact]
     public async Task Queries_see_only_the_current_tenant()
     {
         var a = await NewTenantAsync();
