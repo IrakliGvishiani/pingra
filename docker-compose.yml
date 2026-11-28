@@ -9,7 +9,8 @@
 
 name: pingra
 
-x-db-connection: &db-connection "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pingra};Username=${POSTGRES_USER:-pingra};Password=${POSTGRES_PASSWORD:-pingra_dev_change_me}"
+# GSS encryption is disabled because Kerberos is not used and the .NET images do not ship libgssapi.
+x-db-connection: &db-connection "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pingra};Username=${POSTGRES_USER:-pingra};Password=${POSTGRES_PASSWORD:-pingra_dev_change_me};Gss Encryption Mode=Disable"
 
 services:
   postgres:
