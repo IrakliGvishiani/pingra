@@ -1,0 +1,60 @@
+namespace Pingra.Domain.Organizations;
+
+/// <summary>Stored and serialized by name.</summary>
+public enum OrganizationRole
+{
+    Viewer,
+    Member,
+    Admin,
+    Owner,
+}
+
+public enum OrganizationAction
+{
+    Read,
+    ViewInvitations,
+    Invite,
+    RevokeInvitation,
+    RemoveMember,
+    UpdateOrganization,
+    ChangeRole,
+    TransferOwnership,
+    DeleteOrganization,
+}
+
+/// <summary>
+/// The role matrix (docs/role-matrix.md). Both the authorization handlers and the use cases ask here,
+/// so there is exactly one definition.
+/// </summary>
+public static class OrganizationPermissions
+{
+    public static bool Can(OrganizationRole role, OrganizationAction action) => action switch
+    {
+        OrganizationAction.Read => Enum.IsDefined(role),
+        OrganizationAction.ViewInvitations
+            or OrganizationAction.Invite
+            or OrganizationAction.RevokeInvitation
+            or OrganizationAction.RemoveMember => role is OrganizationRole.Owner or OrganizationRole.Admin,
+        OrganizationAction.UpdateOrganization
+            or OrganizationAction.ChangeRole
+            or OrganizationAction.TransferOwnership
+            or OrganizationAction.DeleteOrganization => role is OrganizationRole.Owner,
+        _ => false,
+    };
+
+    /// <summary>Admins may only invite roles below their own; ownership is never given by invitation.</summary>
+    public static bool CanInvite(OrganizationRole actor, OrganizationRole invited) => actor switch
+    {
+        OrganizationRole.Owner => invited is not OrganizationRole.Owner,
+        OrganizationRole.Admin => invited is OrganizationRole.Member or OrganizationRole.Viewer,
+        _ => false,
+    };
+
+    /// <summary>Owners remove anyone (the last-owner rule still applies), Admins remove Members and Viewers.</summary>
+    public static bool CanRemove(OrganizationRole actor, OrganizationRole target) => actor switch
+    {
+        OrganizationRole.Owner => true,
+        OrganizationRole.Admin => target is OrganizationRole.Member or OrganizationRole.Viewer,
+        _ => false,
+    };
+}

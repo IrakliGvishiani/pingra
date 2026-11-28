@@ -1,0 +1,52 @@
+using Pingra.Domain.Organizations;
+using static Pingra.Domain.Organizations.OrganizationAction;
+using static Pingra.Domain.Organizations.OrganizationRole;
+
+namespace Pingra.Domain.Tests;
+
+/// <summary>Spells out docs/role-matrix.md completely, so every cell is pinned.</summary>
+public sealed class OrganizationPermissionsTests
+{
+    private static readonly OrganizationAction[] _adminActions = [Read, ViewInvitations, Invite, RevokeInvitation, RemoveMember];
+
+    [Fact]
+    public void Owner_can_do_everything() =>
+        Assert.All(Enum.GetValues<OrganizationAction>(), action => Assert.True(OrganizationPermissions.Can(Owner, action)));
+
+    [Fact]
+    public void Admin_can_only_read_and_manage_invitations_and_removals() =>
+        Assert.All(
+            Enum.GetValues<OrganizationAction>(),
+            action => Assert.Equal(_adminActions.Contains(action), OrganizationPermissions.Can(Admin, action)));
+
+    [Theory]
+    [InlineData(Member)]
+    [InlineData(Viewer)]
+    public void Member_and_viewer_can_only_read(OrganizationRole role) =>
+        Assert.All(
+            Enum.GetValues<OrganizationAction>(),
+            action => Assert.Equal(action is Read, OrganizationPermissions.Can(role, action)));
+
+    [Fact]
+    public void An_undefined_role_can_do_nothing() =>
+        Assert.All(Enum.GetValues<OrganizationAction>(), action => Assert.False(OrganizationPermissions.Can((OrganizationRole)99, action)));
+
+    [Theory]
+    [InlineData(Owner, "Admin,Member,Viewer")]
+    [InlineData(Admin, "Member,Viewer")]
+    [InlineData(Member, "")]
+    [InlineData(Viewer, "")]
+    public void Invitable_roles(OrganizationRole actor, string expected) =>
+        Assert.Equal(expected, Names(role => OrganizationPermissions.CanInvite(actor, role)));
+
+    [Theory]
+    [InlineData(Owner, "Owner,Admin,Member,Viewer")]
+    [InlineData(Admin, "Member,Viewer")]
+    [InlineData(Member, "")]
+    [InlineData(Viewer, "")]
+    public void Removable_roles(OrganizationRole actor, string expected) =>
+        Assert.Equal(expected, Names(role => OrganizationPermissions.CanRemove(actor, role)));
+
+    private static string Names(Func<OrganizationRole, bool> allowed) =>
+        string.Join(',', new[] { Owner, Admin, Member, Viewer }.Where(allowed));
+}
