@@ -146,6 +146,9 @@ as an explicit deployment step. A test fails if the model has changes without a 
 - Environment variables override files (for example `Database__ConnectionString`).
 - `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
   defaults are obvious placeholders containing `change_me`.
+- **Placeholders are for local use only.** Outside the Development environment the API and the Worker refuse to
+  start while any value in the `Database`, `Redis`, `Jwt`, `Email` or `ConnectionStrings` sections contains a
+  placeholder (`change_me`, `change-me`, `changeme`). `Jwt:SigningKey` must be at least 32 bytes everywhere.
 - `scripts/check-secrets.sh` blocks commits containing passwords, connection-string passwords, JWTs, API keys,
   private keys or a tracked `.env` file (pre-commit hook locally, `--all` in CI).
 

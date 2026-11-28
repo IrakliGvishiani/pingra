@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Pingra.Infrastructure.Health;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Infrastructure.Redis;
+using Pingra.Infrastructure.Security;
 using StackExchange.Redis;
 
 namespace Pingra.Infrastructure;
@@ -39,6 +40,16 @@ public static class DependencyInjection
             config.AbortOnConnectFail = false; // keep retrying in the background instead of crashing the host
             return ConnectionMultiplexer.Connect(config);
         });
+
+        return services;
+    }
+
+    public static IServiceCollection AddPingraJwtOptions(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         return services;
     }

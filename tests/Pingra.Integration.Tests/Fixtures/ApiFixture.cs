@@ -27,14 +27,18 @@ public sealed class ApiFixture : IAsyncLifetime
         await _redis.DisposeAsync();
     }
 
+    public static string RandomKey() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
     /// <summary>Creates an API host with its own fresh database.</summary>
     public async Task<PingraApiFactory> CreateFactoryAsync(
         string environment = "Development",
         string? redisConnectionString = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        string? jwtSigningKey = null,
+        string? databaseConnectionString = null)
     {
-        var database = await Postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
-        return new PingraApiFactory(environment, database, redisConnectionString ?? RedisConnectionString, configureServices);
+        var database = databaseConnectionString ?? await Postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        return new PingraApiFactory(environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey());
     }
 }
 
@@ -42,7 +46,8 @@ public sealed class PingraApiFactory(
     string environment,
     string databaseConnectionString,
     string redisConnectionString,
-    Action<IServiceCollection>? configureServices) : WebApplicationFactory<ApiAssembly>
+    Action<IServiceCollection>? configureServices,
+    string jwtSigningKey) : WebApplicationFactory<ApiAssembly>
 {
     public string DatabaseConnectionString => databaseConnectionString;
 
@@ -53,6 +58,7 @@ public sealed class PingraApiFactory(
         {
             ["Database:ConnectionString"] = databaseConnectionString,
             ["Redis:ConnectionString"] = redisConnectionString,
+            ["Jwt:SigningKey"] = jwtSigningKey,
         }));
 
         if (configureServices is not null)

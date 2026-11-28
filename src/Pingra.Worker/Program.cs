@@ -1,3 +1,4 @@
+using Pingra.Infrastructure.Security;
 using Pingra.Worker;
 using Serilog;
 
@@ -13,4 +14,5 @@ builder.Services.AddSerilog((services, logger) => logger
     .Enrich.WithProperty("WorkerId", services.GetRequiredService<WorkerIdentity>().Id));
 
 var host = builder.Build();
+host.EnsureNoDevelopmentPlaceholders();
 await host.RunAsync();

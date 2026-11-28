@@ -2,6 +2,7 @@ using Pingra.Api.Diagnostics;
 using Pingra.Api.Health;
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Persistence;
+using Pingra.Infrastructure.Security;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,10 +17,13 @@ builder.Services.AddPingraProblemDetails();
 builder.Services.AddOpenApi();
 
 builder.Services.AddPingraPersistence(builder.Configuration);
+builder.Services.AddPingraJwtOptions(builder.Configuration);
 builder.Services.AddPingraRedis(builder.Configuration);
 builder.Services.AddHealthChecks().AddPingraReadinessChecks();
 
 var app = builder.Build();
+
+app.EnsureNoDevelopmentPlaceholders();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevels.ForRequest);
