@@ -1,0 +1,22 @@
+<section class="hero">
+  <h1>Pingra</h1>
+  <p class="tagline">Uptime and API monitoring for teams.</p>
+</section>
+
+<section class="card" aria-labelledby="api-status-title">
+  @let status = apiStatus();
+  <div class="card-header">
+    <h2 id="api-status-title">API status</h2>
+    <button type="button" (click)="refresh()" [disabled]="status.kind === 'loading'">Check again</button>
+  </div>
+
+  @if (status.kind === 'ok') {
+    <p class="status status-ok" data-testid="api-status"><span class="dot" aria-hidden="true"></span>{{ status.status }}</p>
+    <p class="meta">Checked at {{ status.checkedAt | date: 'mediumTime' }} via <code>/health/live</code></p>
+  } @else if (status.kind === 'error') {
+    <p class="status status-error" data-testid="api-status"><span class="dot" aria-hidden="true"></span>{{ status.message }}</p>
+    <p class="meta">Is the API running on port 5080? See the README.</p>
+  } @else {
+    <p class="status" data-testid="api-status">Checking…</p>
+  }
+</section>

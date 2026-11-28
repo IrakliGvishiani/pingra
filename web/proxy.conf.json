@@ -1,0 +1,14 @@
+{
+  "/health": {
+    "target": "http://127.0.0.1:5080",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "info"
+  },
+  "/api": {
+    "target": "http://127.0.0.1:5080",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "info"
+  }
+}
