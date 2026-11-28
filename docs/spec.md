@@ -13,7 +13,7 @@ Working name: **Pingra**. Repository: one monorepo (backend, worker, web client,
 **Goals**
 - Show production-style backend engineering: background workers, scheduling, distributed safety, multi-tenancy,
   time-series data, API keys and rate limiting, security of server-side outbound requests (SSRF).
-- Be demoable on a laptop with `docker compose up`, without any hosting (see section 11).
+- Be demoable on a laptop with `docker compose --profile app up -d --build`, without any hosting (see section 11).
 - Be well documented (ADRs, C4 diagrams, README) and well tested (including concurrency tests on a real PostgreSQL).
 
 **Non-goals**
@@ -219,14 +219,17 @@ Angular with standalone components and signals, lazy-loaded routes, Chart.js for
 - **Concurrency tests**: several workers and many monitors: every monitor is checked exactly once per interval; a crashed worker's monitors are recovered after lease expiry;
   two dispatchers never send the same alert twice.
 - **API tests** with `WebApplicationFactory`: authorization, tenant isolation, rate limiting, API keys.
-- **Web**: component and service tests; Playwright end-to-end later.
+- **Web**: component and service tests with Vitest in headless Chromium (Playwright provider); Playwright end-to-end later.
+- **Runner**: xUnit v3 on Microsoft Testing Platform (selected in `global.json`; run one project with `dotnet test --project <path>`).
+- **Test project layout**: `Domain.Tests` and `Application.Tests` hold pure unit tests; `Integration.Tests` holds everything that needs
+  a database or a host, in one folder per area (Persistence, Api, Auth, Organizations, Worker, DemoTarget, Security, Architecture).
 - Mutation checks on critical logic (break it on purpose, the test must fail), as in FinCore.
 
 ## 10. Phases and acceptance criteria
 
 | Phase | Content | Done when |
 |---|---|---|
-| **0 Skeleton** | Monorepo, solution, Docker Compose (PostgreSQL, Redis), API and Worker hosts, Angular shell, migrations, CI | `docker compose up` works; CI is green; one Testcontainers test applies migrations |
+| **0 Skeleton** | Monorepo, solution, Docker Compose (PostgreSQL, Redis), API and Worker hosts, Angular shell, migrations, CI | `docker compose up -d` (infrastructure) and `--profile app` (everything) work; CI is green; one Testcontainers test applies migrations |
 | **1 Accounts and organizations** | Identity, JWT plus cookie refresh, organizations, members, roles, tenant resolution, query filters | A user creates an org, invites a member; cross-tenant access tests fail as required |
 | **2 Monitors** | Monitor CRUD, plans and limits, secrets, validation, UI list and form | Limits enforced (monitors and minimum interval); secrets never returned |
 | **3 Check engine** | Lease claiming, runner, SSRF guard, results, DemoTarget, results UI | **Demoable**: monitors check themselves; two workers never double-check |
@@ -240,7 +243,8 @@ Every phase ends with working, tested software and a short report. After phase 3
 
 ## 11. Demo mode (no hosting needed)
 
-- `docker compose up` starts everything, including **Pingra.DemoTarget** (endpoints such as `/ok`, `/slow?ms=`, `/flaky?rate=`, `/status/{code}`, and a switch that makes `/health` fail on demand).
+- `docker compose up -d` starts the infrastructure only (PostgreSQL, Redis, Mailpit).
+- `docker compose --profile app up -d --build` starts everything, including **Pingra.DemoTarget** (endpoints such as `/ok`, `/slow?ms=`, `/flaky?rate=`, `/status/{code}`, and a switch that makes `/health` fail on demand).
 - A **seeder** creates a demo organization, monitors, 30 days of synthetic history, a few incidents and a status page, so graphs are populated immediately.
 - Demo script: start, show the dashboard, flip DemoTarget to failing, watch an incident open and the alert arrive in Mailpit, flip it back, watch it resolve.
 - Deliverables for the portfolio: README with GIF/video, screenshots, C4 diagrams, ADRs, CI badge. Hosting, if any, is decided later (and must be checked against current free tiers).
@@ -253,10 +257,11 @@ pingra/
     Pingra.Domain/  Pingra.Application/  Pingra.Infrastructure/
     Pingra.Api/  Pingra.Worker/  Pingra.DemoTarget/
   tests/
-    Pingra.Domain.Tests/  Pingra.Application.Tests/  Pingra.Integration.Tests/
+    Pingra.Domain.Tests/  Pingra.Application.Tests/  Pingra.Integration.Tests/   see section 9 for what goes where
   web/                     Angular application
   docs/                    spec, ADRs, C4 diagrams
   docker/                  Dockerfiles, nginx config
+  scripts/                 secret check, git hook installer
   docker-compose.yml
   .github/workflows/
   Pingra.sln  Directory.Build.props  Directory.Packages.props  global.json

@@ -25,6 +25,8 @@ SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/sp
 
 - [.NET SDK 10.0.302](https://dotnet.microsoft.com/download) or a later 10.0 feature band (see `global.json`)
 - [Node.js](https://nodejs.org/) 22.22.3+ or 24.15+ (required by Angular CLI 22)
+  (`.nvmrc` pins the major version; `engines` in `web/package.json` states the supported range. Node 22 reaches end of
+  life in April 2027)
 - Docker (Docker Desktop on Windows/macOS)
 
 After cloning, install the local secret-check hook once:
@@ -93,6 +95,10 @@ docker compose --profile app down            # stop everything (add -v to delete
 The containers use the same ports as `dotnet run` (API 5080, DemoTarget 5090), so run one or the other.
 
 ### Demo target
+
+> [!WARNING]
+> **The control endpoints of DemoTarget are unauthenticated. Never expose DemoTarget publicly.** Anyone who can
+> reach it can switch it to failing or keep connections busy with `/slow`. Compose binds it to 127.0.0.1 only.
 
 `Pingra.DemoTarget` is a tiny API with controllable failures for demos and tests. It never calls other hosts.
 
@@ -182,3 +188,4 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0004](docs/adr/0004-outbox-for-alerts.md) | Transactional outbox for alerts |
 | [0005](docs/adr/0005-modular-monolith.md) | Modular monolith |
 | [0006](docs/adr/0006-multi-tenancy.md) | Multi-tenancy with a shared schema |
+| [0007](docs/adr/0007-uuidv7-and-timestamptz.md) | UUIDv7 ids and `timestamptz` |
