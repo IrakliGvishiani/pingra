@@ -1,0 +1,54 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using Pingra.Infrastructure.Health;
+using Pingra.Infrastructure.Persistence;
+using Pingra.Infrastructure.Redis;
+using StackExchange.Redis;
+
+namespace Pingra.Infrastructure;
+
+public static class DependencyInjection
+{
+    public const string ReadyTag = "ready";
+
+    public static IServiceCollection AddPingraPersistence(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<DatabaseOptions>()
+            .Bind(configuration.GetSection(DatabaseOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddDbContext<PingraDbContext>((sp, options) =>
+            options.UsePingraPostgres(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
+
+        return services;
+    }
+
+    public static IServiceCollection AddPingraRedis(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<RedisOptions>()
+            .Bind(configuration.GetSection(RedisOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddSingleton<IConnectionMultiplexer>(sp =>
+        {
+            var config = ConfigurationOptions.Parse(sp.GetRequiredService<IOptions<RedisOptions>>().Value.ConnectionString);
+            config.AbortOnConnectFail = false; // keep retrying in the background instead of crashing the host
+            return ConnectionMultiplexer.Connect(config);
+        });
+
+        return services;
+    }
+
+    /// <summary>Readiness checks for the infrastructure the hosts depend on, tagged "ready".</summary>
+    public static IHealthChecksBuilder AddPingraReadinessChecks(this IHealthChecksBuilder builder)
+    {
+        var timeout = TimeSpan.FromSeconds(3);
+        builder.AddCheck<PostgresHealthCheck>("postgres", HealthStatus.Unhealthy, [ReadyTag], timeout);
+        builder.AddCheck<RedisHealthCheck>("redis", HealthStatus.Unhealthy, [ReadyTag], timeout);
+        return builder;
+    }
+}

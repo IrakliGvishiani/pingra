@@ -1,0 +1,93 @@
+using Microsoft.EntityFrameworkCore;
+using Pingra.Infrastructure.Persistence;
+using Pingra.Integration.Tests.Fixtures;
+
+namespace Pingra.Integration.Tests.Persistence;
+
+[Collection(PostgresCollection.Name)]
+public sealed class MigrationTests(PostgresFixture postgres)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static PingraDbContext CreateContext(string connectionString)
+    {
+        var builder = new DbContextOptionsBuilder<PingraDbContext>();
+        builder.UsePingraPostgres(connectionString);
+        return new PingraDbContext(builder.Options);
+    }
+
+    [Fact]
+    public async Task Migrations_apply_to_an_empty_database_and_a_trivial_query_works()
+    {
+        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        await using var db = CreateContext(connectionString);
+
+        await db.Database.MigrateAsync(Ct);
+
+        var applied = await db.Database.GetAppliedMigrationsAsync(Ct);
+        Assert.Contains(applied, m => m.EndsWith("_InitialSchema", StringComparison.Ordinal));
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
+
+        var createdBy = await db.SchemaInfo.AsNoTracking().SingleAsync(x => x.Key == "schema.created_by", Ct);
+        Assert.Equal("phase-0", createdBy.Value);
+    }
+
+    [Fact]
+    public async Task Schema_uses_snake_case_names_and_timestamptz()
+    {
+        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        await using var db = CreateContext(connectionString);
+        await db.Database.MigrateAsync(Ct);
+
+        var columns = await db.Database
+            .SqlQuery<ColumnInfo>($"""
+                SELECT column_name AS "Name", data_type AS "Type"
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'schema_info'
+                """)
+            .ToDictionaryAsync(c => c.Name, c => c.Type, Ct);
+
+        Assert.Equal(["id", "key", "updated_at", "value"], columns.Keys.Order());
+        Assert.Equal("uuid", columns["id"]);
+        Assert.Equal("timestamp with time zone", columns["updated_at"]);
+    }
+
+    [Fact]
+    public async Task Inserted_rows_get_a_UUIDv7_key_and_round_trip_timestamps_in_UTC()
+    {
+        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        await using (var db = CreateContext(connectionString))
+        {
+            await db.Database.MigrateAsync(Ct);
+        }
+
+        var updatedAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        Guid id;
+        await using (var db = CreateContext(connectionString))
+        {
+            var row = new SchemaInfo { Key = "test.key", Value = "v", UpdatedAt = updatedAt };
+            db.SchemaInfo.Add(row);
+            await db.SaveChangesAsync(Ct);
+            id = row.Id;
+        }
+
+        Assert.Equal(7, id.Version);
+
+        await using (var db = CreateContext(connectionString))
+        {
+            var loaded = await db.SchemaInfo.AsNoTracking().SingleAsync(x => x.Id == id, Ct);
+            Assert.Equal(updatedAt, loaded.UpdatedAt);
+            Assert.Equal(TimeSpan.Zero, loaded.UpdatedAt.Offset);
+        }
+    }
+
+    [Fact]
+    public void The_model_has_no_changes_missing_from_the_migrations()
+    {
+        // Fails when an entity or configuration changed without "dotnet ef migrations add".
+        using var db = CreateContext(postgres.ConnectionString);
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    private sealed record ColumnInfo(string Name, string Type);
+}
