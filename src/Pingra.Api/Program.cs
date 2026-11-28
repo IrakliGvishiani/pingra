@@ -1,6 +1,7 @@
 using Pingra.Api.Auth;
 using Pingra.Api.Diagnostics;
 using Pingra.Api.Health;
+using Pingra.Api.Organizations;
 using Pingra.Application;
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Persistence;
@@ -28,7 +29,7 @@ builder.Services.AddPingraApplication();
 builder.Services.AddPingraAccounts();
 builder.Services.AddPingraEmail(builder.Configuration);
 builder.Services.AddPingraAuthentication();
-builder.Services.AddAuthorization();
+builder.Services.AddOrganizationAuthorization();
 builder.Services.AddHealthChecks().AddPingraReadinessChecks();
 
 var app = builder.Build();
@@ -56,6 +57,7 @@ app.MapPingraHealthEndpoints();
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
+api.MapOrganizationEndpoints();
 
 if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {
