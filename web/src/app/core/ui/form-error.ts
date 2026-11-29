@@ -10,6 +10,8 @@ const VALIDATOR_CODES: Readonly<Record<string, string>> = {
   maxlength: 'too_long',
   pattern: 'invalid_format',
   mismatch: 'mismatch',
+  min: 'out_of_range',
+  max: 'out_of_range',
 };
 
 /** The message of one control (inside mat-error), or the general message of a failed submit. */
@@ -53,10 +55,10 @@ export class FormError {
   }
 }
 
-/** Puts the field codes of the API on the controls with the same name. */
+/** Puts the field codes of the API on the controls with the same name, also inside lists: headers[0].name. */
 export function applyFieldErrors(form: FormGroup, error: ApiError): void {
   for (const [field, codes] of Object.entries(error.fields)) {
-    const control = form.get(field);
+    const control = form.get(field.replace(/\[(\d+)\]/g, '.$1'));
     if (control && codes.length > 0) {
       control.setErrors({ api: codes });
       control.markAsTouched();
@@ -72,6 +74,12 @@ function controlMessage(control: AbstractControl): string | null {
   const api: unknown = control.errors['api'];
   if (Array.isArray(api)) {
     return api.map((code) => fieldMessage(String(code))).join(' ');
+  }
+
+  // Our own validators name the code of the API directly.
+  const own: unknown = control.errors['field'];
+  if (typeof own === 'string') {
+    return fieldMessage(own);
   }
 
   return fieldMessage(VALIDATOR_CODES[Object.keys(control.errors)[0]] ?? '');

@@ -1,6 +1,7 @@
 import { EnvironmentProviders, Provider } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { MonitorDto } from '../app/core/api/models';
 import { authInterceptor } from '../app/core/auth/auth.interceptor';
 import { ToastService } from '../app/core/ui/toast.service';
 import {
@@ -163,4 +164,33 @@ export function organization(role = 'Owner', slug = 'acme') {
 
 export function page<T>(...items: T[]) {
   return { items, page: 1, pageSize: 100, totalCount: items.length };
+}
+
+export function monitor(changes: Partial<MonitorDto> = {}): MonitorDto {
+  return {
+    id: 'm-1',
+    name: 'API',
+    url: 'https://example.com/',
+    method: 'GET',
+    headers: [],
+    body: null,
+    expectedStatus: '200-299',
+    maxResponseMs: null,
+    bodyContains: null,
+    intervalSeconds: 300,
+    timeoutSeconds: 10,
+    failureThreshold: 3,
+    recoveryThreshold: 2,
+    isPaused: false,
+    state: 'Unknown',
+    lastCheckedAt: null,
+    createdAt: '2026-11-29T12:00:00Z',
+    updatedAt: '2026-11-29T12:00:00Z',
+    ...changes,
+  };
+}
+
+export function monitorList(items: readonly MonitorDto[], totalCount = items.length) {
+  const paused = items.filter((m) => m.isPaused).length;
+  return { items, page: 1, pageSize: 20, totalCount, summary: { limit: 5, total: totalCount, paused, unknown: totalCount, up: 0, down: 0 } };
 }

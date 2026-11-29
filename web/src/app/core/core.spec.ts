@@ -53,6 +53,7 @@ describe('Permissions mirror docs/role-matrix.md', () => {
     'change-role': ['Owner'],
     'transfer-ownership': ['Owner'],
     delete: ['Owner'],
+    'manage-monitors': ['Owner', 'Admin', 'Member'],
   };
   const roles: Role[] = ['Owner', 'Admin', 'Member', 'Viewer'];
 

@@ -32,6 +32,9 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   invitation_expired: 'This invitation has expired. Ask for a new one.',
   invitation_revoked: 'This invitation was revoked.',
   invitation_already_accepted: 'This invitation was already accepted.',
+
+  monitor_not_found: 'This monitor does not exist any more.',
+  plan_limit_reached: 'Your plan does not allow more monitors.',
 };
 
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {
@@ -48,9 +51,24 @@ const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   password_requires_symbol: 'Add a symbol.',
   password_policy: 'This password does not meet the rules.',
   mismatch: 'This does not match.',
+
+  scheme_not_allowed: 'Use an HTTP or HTTPS address.',
+  credentials_not_allowed: 'Remove the user name and password from the address. Use a secret header instead.',
+  interval_below_plan_minimum: 'Your plan does not allow such a short interval.',
+  exceeds_interval: 'The timeout must not be longer than the interval.',
+  too_many_items: 'Use at most 10 codes or ranges.',
+  too_many: 'These are too many.',
+  invalid_name: 'This is not a valid header name.',
+  forbidden_header: 'This header cannot be set.',
+  duplicate_name: 'This name is used more than once.',
+  secret_header_value_required: 'Enter the value of the secret header.',
+  not_allowed_for_method: 'Only POST requests can have a body.',
 };
 
 export function errorMessage(error: ApiError): string {
+  if (error.code === 'plan_limit_reached' && error.usage) {
+    return `Your plan allows ${error.usage.limit} monitors and ${error.usage.usage} are in use. Delete one to make room.`;
+  }
   return lookup(ERROR_MESSAGES, error.code) ?? GENERIC_ERROR;
 }
 

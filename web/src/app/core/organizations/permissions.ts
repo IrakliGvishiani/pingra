@@ -11,14 +11,25 @@ export type OrganizationAction =
   | 'update'
   | 'change-role'
   | 'transfer-ownership'
-  | 'delete';
+  | 'delete'
+  | 'manage-monitors';
 
 export const ALL_ROLES: readonly Role[] = ['Owner', 'Admin', 'Member', 'Viewer'];
 
-const ADMIN_ACTIONS: readonly OrganizationAction[] = ['view-invitations', 'invite', 'revoke-invitation'];
+const ADMIN_ACTIONS: readonly OrganizationAction[] = ['view-invitations', 'invite', 'revoke-invitation', 'manage-monitors'];
+const MEMBER_ACTIONS: readonly OrganizationAction[] = ['manage-monitors'];
 
 export function can(role: Role | null, action: OrganizationAction): boolean {
-  return role === 'Owner' || (role === 'Admin' && ADMIN_ACTIONS.includes(action));
+  switch (role) {
+    case 'Owner':
+      return true;
+    case 'Admin':
+      return ADMIN_ACTIONS.includes(action);
+    case 'Member':
+      return MEMBER_ACTIONS.includes(action);
+    default:
+      return false;
+  }
 }
 
 export function invitableRoles(role: Role | null): readonly Role[] {

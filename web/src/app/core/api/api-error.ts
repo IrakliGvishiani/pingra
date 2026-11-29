@@ -1,5 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
+export interface PlanUsage {
+  readonly limit: number;
+  readonly usage: number;
+}
+
 /** A failed API call. Code decides by `code` and `fields`, never by the text the server sent. */
 export class ApiError extends Error {
   constructor(
@@ -10,6 +15,8 @@ export class ApiError extends Error {
     /** Field name to field codes. */
     readonly fields: Readonly<Record<string, readonly string[]>> = {},
     readonly correlationId: string | null = null,
+    /** Of a reached plan limit. */
+    readonly usage: PlanUsage | null = null,
   ) {
     super(code);
     this.name = 'ApiError';
@@ -32,8 +39,14 @@ export class ApiError extends Error {
       typeof code === 'string' ? code : 'unexpected_response',
       fieldCodes(problem['errors']),
       typeof correlationId === 'string' ? correlationId : null,
+      planUsage(problem),
     );
   }
+}
+
+function planUsage(problem: Record<string, unknown>): PlanUsage | null {
+  const { limit, usage } = problem;
+  return typeof limit === 'number' && typeof usage === 'number' ? { limit, usage } : null;
 }
 
 function fieldCodes(errors: unknown): Record<string, string[]> {

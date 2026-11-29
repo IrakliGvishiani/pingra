@@ -74,3 +74,82 @@ export interface Page<T> {
   readonly pageSize: number;
   readonly totalCount: number;
 }
+
+export type MonitorState = 'Unknown' | 'Up' | 'Down';
+export type MonitorMethod = 'GET' | 'HEAD' | 'POST';
+
+/** The value of a secret header is always null. */
+export interface MonitorHeaderDto {
+  readonly name: string;
+  readonly isSecret: boolean;
+  readonly hasValue: boolean;
+  readonly value: string | null;
+}
+
+export interface MonitorDto {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+  readonly method: MonitorMethod;
+  readonly headers: readonly MonitorHeaderDto[];
+  readonly body: string | null;
+  readonly expectedStatus: string;
+  readonly maxResponseMs: number | null;
+  readonly bodyContains: string | null;
+  readonly intervalSeconds: number;
+  readonly timeoutSeconds: number;
+  readonly failureThreshold: number;
+  readonly recoveryThreshold: number;
+  readonly isPaused: boolean;
+  readonly state: MonitorState;
+  readonly lastCheckedAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface MonitorListItemDto {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+  readonly method: MonitorMethod;
+  readonly state: MonitorState;
+  readonly isPaused: boolean;
+  readonly intervalSeconds: number;
+  readonly lastCheckedAt: string | null;
+}
+
+/** Counts of all monitors of the organization, regardless of filters. */
+export interface MonitorSummaryDto {
+  readonly limit: number;
+  readonly total: number;
+  readonly paused: number;
+  readonly unknown: number;
+  readonly up: number;
+  readonly down: number;
+}
+
+export interface MonitorListDto extends Page<MonitorListItemDto> {
+  readonly summary: MonitorSummaryDto;
+}
+
+/** A secret header without a value keeps the stored one. */
+export interface MonitorHeaderInput {
+  readonly name: string;
+  readonly value: string | null;
+  readonly isSecret: boolean;
+}
+
+export interface MonitorInput {
+  readonly name: string;
+  readonly url: string;
+  readonly method: MonitorMethod;
+  readonly headers: readonly MonitorHeaderInput[];
+  readonly body: string | null;
+  readonly expectedStatus: string;
+  readonly maxResponseMs: number | null;
+  readonly bodyContains: string | null;
+  readonly intervalSeconds: number;
+  readonly timeoutSeconds: number | null;
+  readonly failureThreshold: number | null;
+  readonly recoveryThreshold: number | null;
+}
