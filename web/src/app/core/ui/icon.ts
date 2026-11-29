@@ -5,6 +5,7 @@ const PATHS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   expand: 'M7 10l5 5 5-5',
   overview: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z',
+  monitors: 'M3 12h4l3-7 4 14 3-7h4',
   members: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c1.8.9 3 2.9 3 5.5',
   invitations: 'M4 6h16v12H4zM4 7l8 6 8-6',
   settings: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 5.5v5M9 13.5v5',

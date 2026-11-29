@@ -81,10 +81,10 @@ describe('Organization pages', () => {
 
   describe('navigation', () => {
     const expected: Record<Role, string[]> = {
-      Owner: ['Overview', 'Members', 'Invitations', 'Settings'],
-      Admin: ['Overview', 'Members', 'Invitations'],
-      Member: ['Overview', 'Members'],
-      Viewer: ['Overview', 'Members'],
+      Owner: ['Overview', 'Monitors', 'Members', 'Invitations', 'Settings'],
+      Admin: ['Overview', 'Monitors', 'Members', 'Invitations'],
+      Member: ['Overview', 'Monitors', 'Members'],
+      Viewer: ['Overview', 'Monitors', 'Members'],
     };
     for (const role of ROLES) {
       it(`offers a ${role} only what the role can use`, async () => {

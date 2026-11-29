@@ -26,6 +26,7 @@ interface NavItem {
 
 const NAVIGATION: readonly NavItem[] = [
   { path: 'overview', label: 'Overview', icon: 'overview' },
+  { path: 'monitors', label: 'Monitors', icon: 'monitors' },
   { path: 'members', label: 'Members', icon: 'members' },
   { path: 'invitations', label: 'Invitations', icon: 'invitations', needs: 'view-invitations' },
   { path: 'settings', label: 'Settings', icon: 'settings', needs: 'update' },

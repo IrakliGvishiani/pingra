@@ -7,6 +7,7 @@ import { SettingsPage } from './settings-page';
 export const ORGANIZATION_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'overview' },
   { path: 'overview', component: OverviewPage, title: 'Overview · Pingra' },
+  { path: 'monitors', loadChildren: () => import('../monitors/monitors.routes').then((m) => m.MONITOR_ROUTES) },
   { path: 'members', component: MembersPage, title: 'Members · Pingra' },
   { path: 'invitations', component: InvitationsPage, title: 'Invitations · Pingra' },
   { path: 'settings', component: SettingsPage, title: 'Settings · Pingra' },
