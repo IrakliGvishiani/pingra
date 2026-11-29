@@ -15,7 +15,8 @@ value object. Domain exceptions carry stable codes.
 - `RefreshToken.Evaluate` decides between rotation, grace, reuse and fork. The service only carries the decision out.
 - `EmailAddress` and `OrganizationSlug` are value objects: an invalid one cannot exist, and the email normalization rule
   has one home. `Plan` can only be created with valid limits.
-- *Planned:* `MonitorUrl` and `CheckInterval` as value objects.
+- `Monitor` changes through `ChangeTarget`, `ChangeSchedule` and the like, which take validated value objects (`MonitorUrl`,
+  `CheckInterval`, `ExpectedStatus`, `MonitorHeader`). It holds secrets as `ProtectedValue`, so plain text cannot get in.
 
 ## Single responsibility
 
@@ -114,6 +115,9 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `PingraDbContext` | Defines the model and enforces tenants on save. | Move the enforcement to an interceptor together with row-level security (phase 7). |
 | `UserAccounts` | Implements five role interfaces. | Acceptable while each is small. Split when one of them grows. |
 | `OrganizationInvitation.Create`, `Organization.Create` | Take raw strings and parse them, so that all field errors are reported together. | Keep. Parsing in the endpoint would spread the error collection. |
-| `SettingsPage` (web) | Rename, transfer and delete in one component. | Split when monitors add more settings. |
+| `SettingsPage` (web) | Rename, transfer and delete in one component. | Split when a later phase adds settings. Monitors did not. |
 | `InviteForm` (web) | Calls the API itself, so it is not purely presentational. | Keep until a second place invites people. |
 | Web boundaries | The fakes for clock, locks, channel and storage share no contract tests with the browser implementations. | Together with the next change of these boundaries. |
+| `UpdateMonitor` | Reads, checks and applies up to twelve optional properties in one class. | Keep while there is one caller. Split by aggregate method when API keys get scopes per property (phase 6). |
+| `MonitorSettings.cs` (Domain) | Several small value objects in one file, unlike the rest. | Split with the next change. |
+| `MonitorStore` | Commands, queries and plans behind three role interfaces. | Same as `UserAccounts`. |

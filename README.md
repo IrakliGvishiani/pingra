@@ -8,7 +8,8 @@ This is a portfolio project that shows production-style backend engineering: bac
 with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
 SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
 
-> **Status: phase 1.** Accounts, sessions, organizations, members and invitations work in the API and in the web client.
+> **Status: phase 2.** Accounts, sessions, organizations, members, invitations and monitors (management only) work in the
+> API and in the web client. Nothing is checked yet, that is phase 3.
 
 ## Tech stack
 
@@ -119,6 +120,9 @@ cd web && npm run build           # production build
 cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API and `npm start`
 ```
 
+`tests/shared` holds what both sides use: the test vectors of the expected-status grammar are read by the .NET and the web
+tests, so the two parsers cannot drift apart.
+
 The first web test run needs Playwright's Chromium: `cd web && npx playwright install chromium`.
 `global.json` switches `dotnet test` to Microsoft.Testing.Platform; run one project with
 `dotnet test --project tests/Pingra.Integration.Tests`.
@@ -154,8 +158,11 @@ as an explicit deployment step. A test fails if the model has changes without a 
 - `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
   defaults are obvious placeholders containing `change_me`.
 - **Placeholders are for local use only.** Outside the Development environment the API and the Worker refuse to
-  start while any value in the `Database`, `Redis`, `Jwt`, `Email` or `ConnectionStrings` sections contains a
+  start while any value in the `Database`, `Redis`, `Jwt`, `Email`, `Secrets` or `ConnectionStrings` sections contains a
   placeholder (`change_me`, `change-me`, `changeme`). `Jwt:SigningKey` must be at least 32 bytes everywhere.
+- **Encryption of stored secrets** ([ADR 0010](docs/adr/0010-secret-encryption.md)): API and Worker both need
+  `Secrets__Encryption__ActiveKeyId` and `Secrets__Encryption__Keys__<id>` (base64 of 32 random bytes, for example from
+  `openssl rand -base64 32`). Losing the key loses the stored secrets. Development has a committed placeholder key.
 - `scripts/check-secrets.sh` blocks commits containing passwords, connection-string passwords, JWTs, API keys,
   private keys or a tracked `.env` file (pre-commit hook locally, `--all` in CI).
 
@@ -167,6 +174,9 @@ as an explicit deployment step. A test fails if the model has changes without a 
 - Unconfirmed accounts are not purged yet.
 - `POST /api/v1/invitations/preview` is anonymous: whoever holds an invitation link sees the organization name, the role
   and a masked address.
+- The URL of a monitor is checked for its syntax only. The SSRF guard comes with the checks (phase 3), works when a
+  request is made, and is the authoritative one.
+- A changed URL keeps the stored secret headers of a monitor. Open before phase 3, see ADR 0010.
 - All residual risks of the session design are listed in [ADR 0008](docs/adr/0008-refresh-token-cookie.md).
 
 ## Project layout
@@ -201,6 +211,7 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0007](docs/adr/0007-uuidv7-and-timestamptz.md) | UUIDv7 ids and `timestamptz` |
 | [0008](docs/adr/0008-refresh-token-cookie.md) | Rotating refresh token in an HttpOnly cookie |
 | [0009](docs/adr/0009-engineering-standards.md) | Engineering standards: pragmatic OOP and SOLID |
+| [0010](docs/adr/0010-secret-encryption.md) | AES-256-GCM with versioned keys for stored secrets |
 | [0011](docs/adr/0011-one-class-per-use-case.md) | One class per use case, no mediator |
 
 Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).

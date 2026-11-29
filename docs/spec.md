@@ -105,7 +105,7 @@ erDiagram
 | `organizations` | id, name, slug (unique), plan_id, created_at |
 | `organization_members` | organization_id, user_id, role (Owner/Admin/Member/Viewer), PK (organization_id, user_id) |
 | `plans` | id, name, max_monitors, min_interval_seconds, raw_retention_days, max_channels, max_api_keys, max_status_pages |
-| `monitors` | id, organization_id, name, url, method, headers (jsonb, secret values encrypted), body, expected_status (int or range), max_response_ms, body_contains, interval_seconds, timeout_seconds, failure_threshold (default 3), recovery_threshold (default 2), is_paused, state (Unknown/Up/Down), consecutive_failures, consecutive_successes, last_checked_at, **next_run_at, lease_owner, lease_until** |
+| `monitors` | id, organization_id, name, url, method, headers (jsonb, secret values encrypted), body, expected_status (codes and ranges, see 6.10), max_response_ms, body_contains, interval_seconds, timeout_seconds, failure_threshold (default 3), recovery_threshold (default 2), is_paused, state (Unknown/Up/Down), consecutive_failures, consecutive_successes, last_checked_at, **next_run_at, lease_owner, lease_until** |
 | `check_results` | id (bigint), monitor_id, organization_id, checked_at, success, status_code, response_ms, error_type, error_message, worker_id |
 | `check_rollups` | monitor_id, granularity (hour/day), bucket_start, total, failures, avg_ms, min_ms, max_ms, p95_ms; PK (monitor_id, granularity, bucket_start) |
 | `incidents` | id, monitor_id, organization_id, started_at, resolved_at, status (Open/Resolved), cause, failed_checks |
@@ -192,6 +192,24 @@ Monthly partitioning is a stretch goal.
 ### 6.9 Secrets
 Header values marked secret (for example `Authorization` of the monitored API) are encrypted at rest and never returned by the API (masked).
 Signing secrets and SMTP credentials come from configuration and are never logged.
+Details: ADR 0010 (AES-256-GCM, versioned keys).
+
+### 6.10 Monitors (phase 2 notes)
+- **URL**: absolute `http` or `https`, host required, no user info, at most 2048 characters, stored normalized without fragment.
+  This checks syntax only. The SSRF guard of 6.7 works at execution time (phase 3) and is authoritative.
+- **Expected status**: up to 10 comma separated codes (100 to 599) or ranges; spaces and tabs are tolerated; stored sorted, without
+  spaces and duplicates; ranges are not merged. Default `200-299`. Test vectors: `tests/shared/expected-status.json`.
+- **Headers**: RFC 9110 token names (at most 100 characters), unique regardless of case, at most 20; values are printable ASCII and
+  tab, at most 1024 characters. `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `Keep-Alive`, `TE`, `Trailer`,
+  `Proxy-*` and `Sec-*` are forbidden.
+- **Secret headers**: responses contain `value: null`. On update, a missing or empty value keeps the stored one of the same name.
+  Making a secret header plain requires the value.
+- **PATCH**: a missing property stays unchanged, null clears an optional one. Changing the method away from POST drops a stored body;
+  a body that is sent with another method is an error.
+- **Plan**: paused monitors count. Count and insert run under the row lock of the organization. The interval minimum is checked when the
+  interval changes, so a monitor can still be edited after a downgrade.
+- **List**: carries a `summary` with the counts of all monitors (regardless of filters) and the limit of the plan.
+- Pause and resume are idempotent. Resume sets `next_run_at` to now. State and lease columns exist and are unused until phase 3.
 
 ## 7. API surface (v1)
 

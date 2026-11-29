@@ -20,8 +20,15 @@ never part of a token, so a change applies at once. The single definition in cod
 | Invite a Member or Viewer | `POST /invitations` | yes | yes | 403 | 403 | 404 |
 | Invite an Owner | `POST /invitations` | 400 | 400 | 403 | 403 | 404 |
 | Revoke an invitation | `DELETE /invitations/{id}` | yes | yes | 403 | 403 | 404 |
+| List, view monitors | `GET /monitors`, `GET /monitors/{id}` | yes | yes | yes | yes | 404 |
+| Create a monitor | `POST /monitors` | yes ² | yes ² | yes ² | 403 | 404 |
+| Edit a monitor | `PATCH /monitors/{id}` | yes | yes | yes | 403 | 404 |
+| Pause, resume a monitor | `POST /monitors/{id}/pause`, `/resume` | yes | yes | yes | 403 | 404 |
+| Delete a monitor | `DELETE /monitors/{id}` | yes | yes | yes | 403 | 404 |
 
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
+
+² Up to the limit of the plan, otherwise `403 plan_limit_reached`. Paused monitors count.
 
 Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
 `POST /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.
@@ -31,3 +38,5 @@ Rules that the specification leaves open:
 - Only Owners update the organization. Admins invite only roles below their own, so an Admin cannot create more Admins.
 - Ownership is never given by invitation, only by a role change or a transfer. After a transfer the old Owner is Admin.
 - Every member can leave. The last Owner cannot.
+- Monitors are the daily work of a team, so Members manage them. Secret header values are not shown to anybody, also not
+  to Owners.
