@@ -1,4 +1,7 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Pingra.Application.Auth;
+using Pingra.Application.Email;
 using Pingra.Integration.Tests.Fixtures;
 
 namespace Pingra.Integration.Tests.Auth;
@@ -81,6 +84,27 @@ public sealed class PendingAccountTests(AccountsFixture fixture) : AccountsTest(
             {
                 AssertProblem(await LoginAsync(email, Second), HttpStatusCode.Forbidden, "email_not_confirmed");
             }
+        }
+    }
+
+    [Fact]
+    public async Task The_old_link_is_dead_before_the_next_email_is_prepared()
+    {
+        var email = await RegisterAsync();
+        var firstLink = TokenFrom(await Emails.WaitAsync(email));
+
+        // The emails of this registration are never sent, as if the queue were slow.
+        await using var scope = Fixture.Factory.Services.CreateAsyncScope();
+        await ActivatorUtilities.CreateInstance<AuthService>(scope.ServiceProvider, new SilentQueue())
+            .RegisterAsync(email, Second, "Second Name", Ct);
+
+        AssertProblem(await PostAsync($"{Auth}/confirm-email", new { token = firstLink }), HttpStatusCode.BadRequest, "invalid_token");
+    }
+
+    private sealed class SilentQueue : IEmailQueue
+    {
+        public void Enqueue(EmailJob job)
+        {
         }
     }
 }

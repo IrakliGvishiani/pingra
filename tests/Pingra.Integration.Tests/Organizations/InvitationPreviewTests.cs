@@ -1,4 +1,9 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pingra.Application.Common;
+using Pingra.Application.Organizations;
+using Pingra.Infrastructure.Persistence;
 using Pingra.Integration.Tests.Fixtures;
 
 namespace Pingra.Integration.Tests.Organizations;
@@ -107,5 +112,46 @@ public sealed class InvitationPreviewTests(AccountsFixture fixture) : AccountsTe
 
         AssertProblem(await AcceptAsync(token, stranger), HttpStatusCode.NotFound, "invitation_not_found");
         Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(token, invitee)).Status);
+    }
+
+    [Fact]
+    public async Task A_presented_token_opens_exactly_one_invitation_and_its_organization()
+    {
+        var owner = await NewUserAsync();
+        var org = await NewOrganizationAsync(owner);
+        var token = await InviteAsync(org, owner, NewEmail(), "Viewer");
+        await InviteAsync(org, owner, NewEmail(), "Viewer");
+        await InviteAsync(await NewOrganizationAsync(owner), owner, NewEmail(), "Viewer");
+
+        await using var scope = Fixture.Factory.Services.CreateAsyncScope();
+        var hash = scope.ServiceProvider.GetRequiredService<ITokenGenerator>().Hash(token);
+        scope.ServiceProvider.GetRequiredService<IPresentedInvitation>().Present(hash);
+        var db = scope.ServiceProvider.GetRequiredService<PingraDbContext>();
+
+        Assert.Equal([hash], await db.OrganizationInvitations.Select(i => i.TokenHash).ToListAsync(Ct));
+        Assert.Equal([org], await db.Organizations.Select(o => o.Id).ToListAsync(Ct));
+        Assert.False(await db.OrganizationMembers.AnyAsync(Ct));
+        Assert.False(await db.AuditLog.AnyAsync(Ct));
+    }
+
+    [Fact]
+    public async Task The_invitee_sees_the_invitation_of_the_token_also_when_there_are_several_from_one_organization()
+    {
+        var owner = await NewUserAsync();
+        var org = await NewOrganizationAsync(owner);
+        var invitee = await NewUserAsync();
+        var first = await InviteAsync(org, owner, invitee.Email, "Viewer");
+        var id = (await GetAsync($"{Orgs}/{org}/invitations", owner)).Json.GetProperty("items")[0].GetProperty("id").GetGuid();
+        await DeleteAsync($"{Orgs}/{org}/invitations/{id}", owner);
+        var second = await InviteAsync(org, owner, invitee.Email, "Admin");
+
+        Assert.Equal(("Viewer", "Revoked"), await Seen(first));
+        Assert.Equal(("Admin", "Pending"), await Seen(second));
+
+        async Task<(string Role, string Status)> Seen(string token)
+        {
+            var preview = await PreviewAsync(token, invitee);
+            return (preview.Text("role"), preview.Text("status"));
+        }
     }
 }
