@@ -44,6 +44,10 @@ public static class AccountServices
             .AddEntityFrameworkStores<PingraDbContext>();
 
         services.AddScoped<IUserAccounts, UserAccounts>();
+        services.AddScoped<IPasswordPolicy, IdentityPasswordPolicy>();
+        services.AddScoped<IProfileWriter, ProfileWriter>();
+        services.AddScoped<IPasswordChanger, PasswordChanger>();
+        services.AddScoped<IOtherSessions, OtherSessions>();
         services.AddScoped<IAuthTokenStore, AuthTokenStore>();
         services.AddScoped<IOrganizationStore, OrganizationStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();

@@ -12,11 +12,14 @@ public interface IUserAccounts
 
     Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>Checks the password policy; independent of whether the account exists.</summary>
-    Task<IReadOnlyList<FieldError>> CheckPasswordPolicyAsync(string password, string field);
+    /// <summary>Creates an unconfirmed account. False when the address is taken.</summary>
+    Task<bool> TryCreateAsync(string email, string displayName, string password, CancellationToken cancellationToken);
 
-    /// <summary>Creates an unconfirmed account. Does nothing but comparable work when the address is taken.</summary>
-    Task CreateIfNewAsync(string email, string displayName, string password, CancellationToken cancellationToken);
+    /// <summary>
+    /// Replaces password and name of an account that is still unconfirmed and returns its id. A confirmed account stays
+    /// untouched, at the same cost. Must run in a transaction: the row is locked against a concurrent confirmation.
+    /// </summary>
+    Task<Guid?> OverwritePendingAsync(string email, string displayName, string password, CancellationToken cancellationToken);
 
     /// <summary>
     /// Verifies the password and counts failures towards the lockout. Null for an unknown user, a wrong password and a

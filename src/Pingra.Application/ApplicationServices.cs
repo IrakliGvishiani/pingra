@@ -12,6 +12,9 @@ public static class ApplicationServices
     {
         services.AddScoped<AuthService>();
         services.AddScoped<OrganizationService>();
+        services.AddScoped<PasswordRules>();
+        services.AddScoped<ChangePassword>();
+        services.AddScoped<UpdateProfile>();
         services.AddScoped<EmailJobHandler>();
         return services;
     }

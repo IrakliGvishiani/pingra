@@ -16,6 +16,10 @@ public sealed record LoginRequest(string? Email, string? Password);
 
 public sealed record ResetPasswordRequest(string? Token, string? NewPassword);
 
+public sealed record UpdateProfileRequest(string? DisplayName);
+
+public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+
 public sealed record AcceptedResponse(string Status);
 
 public sealed record SessionResponse(string AccessToken, string TokenType, int ExpiresIn);
@@ -112,13 +116,35 @@ public static class AuthEndpoints
 
         auth.MapGet("/me", async (ICurrentUser user, IUserAccounts accounts, CancellationToken ct) =>
                 await accounts.FindByIdAsync(user.Id!.Value, ct) is { } account
-                    ? Results.Ok(new MeResponse(account.Id, account.Email, account.DisplayName, account.IsPlatformAdmin))
+                    ? Results.Ok(Me(account))
                     : throw DomainException.NotFound(ErrorCodes.NotFound, "Not found."))
             .RequireAuthorization()
             .WithSummary("The signed-in user.")
             .Produces<MeResponse>()
             .WithProblems(401);
+
+        auth.MapPatch("/me", async (UpdateProfileRequest request, ICurrentUser user, UpdateProfile useCase, CancellationToken ct) =>
+                Results.Ok(Me(await useCase.ExecuteAsync(user.Id!.Value, request.DisplayName, ct))))
+            .RequireAuthorization()
+            .WithSummary("Change the display name.")
+            .Produces<MeResponse>()
+            .WithProblems(400, 401);
+
+        auth.MapPost("/change-password", async (
+                ChangePasswordRequest request, HttpContext context, ICurrentUser user, ChangePassword useCase, CancellationToken ct) =>
+            {
+                await useCase.ExecuteAsync(
+                    user.Id!.Value, request.CurrentPassword, request.NewPassword, RefreshCookie.Read(context), ct);
+                return Results.NoContent();
+            })
+            .RequireAuthorization()
+            .WithSummary("Change the password. Ends all sessions except the one of the refresh cookie.")
+            .Produces(StatusCodes.Status204NoContent)
+            .WithProblems(400, 401);
     }
+
+    private static MeResponse Me(UserAccount account) =>
+        new(account.Id, account.Email, account.DisplayName, account.IsPlatformAdmin);
 
     private static IResult Session(HttpContext context, SessionTokens session)
     {

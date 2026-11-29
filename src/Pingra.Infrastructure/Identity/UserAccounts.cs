@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Pingra.Application.Auth;
-using Pingra.Domain.Common;
 using Pingra.Infrastructure.Persistence;
 
 namespace Pingra.Infrastructure.Identity;
@@ -29,25 +28,11 @@ internal sealed class UserAccounts(
         return user is null ? null : ToAccount(user);
     }
 
-    public async Task<IReadOnlyList<FieldError>> CheckPasswordPolicyAsync(string password, string field)
-    {
-        var errors = new List<FieldError>();
-        foreach (var validator in users.PasswordValidators)
-        {
-            var result = await validator.ValidateAsync(users, _nobody, password);
-            errors.AddRange(result.Errors.Select(e => new FieldError(field, PolicyCode(e.Code), e.Description)));
-        }
-
-        return errors;
-    }
-
-    public async Task CreateIfNewAsync(string email, string displayName, string password, CancellationToken cancellationToken)
+    public async Task<bool> TryCreateAsync(string email, string displayName, string password, CancellationToken cancellationToken)
     {
         if (await FindByEmailAsync(email, cancellationToken) is not null)
         {
-            // Same cost as creating an account, so timing does not reveal that the address is taken.
-            hasher.HashPassword(_nobody, password);
-            return;
+            return false;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -68,12 +53,43 @@ internal sealed class UserAccounts(
                 throw new InvalidOperationException(
                     $"Creating a user failed: {string.Join(", ", result.Errors.Select(e => e.Code))}");
             }
+
+            if (!result.Succeeded)
+            {
+                // The duplicate check tracked the other account. Later reads under its row lock must not see that stale copy.
+                db.ChangeTracker.Clear();
+            }
+
+            return result.Succeeded;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Two registrations of the same address raced. The answer stays generic.
+            // Two registrations of the same address raced.
             db.ChangeTracker.Clear();
+            return false;
         }
+    }
+
+    public async Task<Guid?> OverwritePendingAsync(
+        string email, string displayName, string password, CancellationToken cancellationToken)
+    {
+        // Always one hash, as for a new account, so timing does not tell new, pending and confirmed addresses apart.
+        var hash = hasher.HashPassword(_nobody, password);
+        if (await FindByEmailAsync(email, cancellationToken) is not { } account || !await LockAsync(account.Id, cancellationToken))
+        {
+            return null;
+        }
+
+        var user = await db.Users.SingleAsync(u => u.Id == account.Id, cancellationToken);
+        if (user.EmailConfirmed)
+        {
+            return null;
+        }
+
+        user.PasswordHash = hash;
+        user.DisplayName = displayName;
+        EnsureSucceeded(await users.UpdateSecurityStampAsync(user));
+        return user.Id;
     }
 
     public async Task<UserAccount?> VerifyPasswordAsync(string email, string password, CancellationToken cancellationToken)
@@ -136,16 +152,6 @@ internal sealed class UserAccounts(
             throw new InvalidOperationException($"Updating a user failed: {string.Join(", ", result.Errors.Select(e => e.Code))}");
         }
     }
-
-    private static string PolicyCode(string identityCode) => identityCode switch
-    {
-        nameof(IdentityErrorDescriber.PasswordTooShort) => "password_too_short",
-        nameof(IdentityErrorDescriber.PasswordRequiresUpper) => "password_requires_upper",
-        nameof(IdentityErrorDescriber.PasswordRequiresLower) => "password_requires_lower",
-        nameof(IdentityErrorDescriber.PasswordRequiresDigit) => "password_requires_digit",
-        nameof(IdentityErrorDescriber.PasswordRequiresNonAlphanumeric) => "password_requires_symbol",
-        _ => ErrorCodes.PasswordPolicy,
-    };
 
     private static UserAccount ToAccount(ApplicationUser user) =>
         new(user.Id, user.Email!, user.DisplayName, user.IsPlatformAdmin, user.EmailConfirmed);

@@ -13,22 +13,37 @@ public sealed partial class AuthService(
     IAccessTokenIssuer accessTokens,
     IEmailQueue emails,
     IUnitOfWork unitOfWork,
+    PasswordRules rules,
     SessionLimits limits,
     TimeProvider timeProvider,
     ILogger<AuthService> logger)
 {
     public const int DisplayNameMaxLength = 100;
-    public const int PasswordMaxLength = 128;
 
     public async Task RegisterAsync(string? email, string? password, string? displayName, CancellationToken ct)
     {
         var errors = new List<FieldError>();
         var validEmail = FieldRules.Email(email, "email", errors);
         var validName = FieldRules.Text(displayName, "displayName", DisplayNameMaxLength, errors);
-        await CheckPasswordAsync(password, "password", errors);
+        await rules.CheckAsync(password, "password", errors);
         FieldRules.ThrowIfAny(errors);
 
-        await accounts.CreateIfNewAsync(validEmail, validName, password!, ct);
+        if (!await accounts.TryCreateAsync(validEmail, validName, password!, ct))
+        {
+            await unitOfWork.InTransactionAsync(
+                async () =>
+                {
+                    // The links die together with the password they would have activated.
+                    if (await accounts.OverwritePendingAsync(validEmail, validName, password!, ct) is { } userId)
+                    {
+                        await store.DeleteOneTimeTokensAsync(userId, OneTimeTokenPurpose.ConfirmEmail, ct);
+                    }
+
+                    return true;
+                },
+                ct);
+        }
+
         emails.Enqueue(new EmailJob.Confirmation(validEmail, NotifyIfConfirmed: true));
     }
 
@@ -50,7 +65,7 @@ public sealed partial class AuthService(
     public async Task ResetPasswordAsync(string? token, string? newPassword, CancellationToken ct)
     {
         var errors = new List<FieldError>();
-        await CheckPasswordAsync(newPassword, "newPassword", errors);
+        await rules.CheckAsync(newPassword, "newPassword", errors);
         FieldRules.ThrowIfAny(errors);
 
         await unitOfWork.InTransactionAsync(
@@ -74,9 +89,9 @@ public sealed partial class AuthService(
         {
             errors.Add(new FieldError("password", ErrorCodes.Required, "This field is required."));
         }
-        else if (password.Length > PasswordMaxLength)
+        else if (password.Length > PasswordRules.MaxLength)
         {
-            errors.Add(new FieldError("password", ErrorCodes.TooLong, $"At most {PasswordMaxLength} characters are allowed."));
+            errors.Add(new FieldError("password", ErrorCodes.TooLong, $"At most {PasswordRules.MaxLength} characters are allowed."));
         }
 
         FieldRules.ThrowIfAny(errors);
@@ -202,23 +217,6 @@ public sealed partial class AuthService(
                 ? userId
                 : throw new DomainException(
                     ErrorKind.Validation, ErrorCodes.InvalidToken, "The link is invalid, expired or was already used.");
-    }
-
-    private async Task CheckPasswordAsync(string? password, string field, List<FieldError> errors)
-    {
-        if (string.IsNullOrEmpty(password))
-        {
-            errors.Add(new FieldError(field, ErrorCodes.Required, "This field is required."));
-        }
-        else if (password.Length > PasswordMaxLength)
-        {
-            // Bounds the cost of hashing.
-            errors.Add(new FieldError(field, ErrorCodes.TooLong, $"At most {PasswordMaxLength} characters are allowed."));
-        }
-        else
-        {
-            errors.AddRange(await accounts.CheckPasswordPolicyAsync(password, field));
-        }
     }
 
     private static string RequireEmail(string? email)
