@@ -10,12 +10,12 @@ namespace Pingra.Infrastructure.Identity;
 internal sealed class UserAccounts(
     UserManager<ApplicationUser> users,
     IPasswordHasher<ApplicationUser> hasher,
+    CredentialCheck credentials,
     PingraDbContext db,
     TimeProvider timeProvider)
     : IAccountReader, IAccountRegistration, IAccountLock, IPasswordVerifier, IMailboxOwnerActions
 {
     private static readonly ApplicationUser _nobody = new();
-    private static string? _dummyHash;
 
     public async Task<UserAccount?> FindByEmailAsync(EmailAddress email, CancellationToken cancellationToken)
     {
@@ -90,7 +90,7 @@ internal sealed class UserAccounts(
 
         user.PasswordHash = hash;
         user.DisplayName = displayName;
-        EnsureSucceeded(await users.UpdateSecurityStampAsync(user));
+        (await users.UpdateSecurityStampAsync(user)).EnsureSucceeded();
         return user.Id;
     }
 
@@ -98,28 +98,7 @@ internal sealed class UserAccounts(
     {
         var normalized = EmailAddress.Normalize(email);
         var id = await db.Users.Where(u => u.NormalizedEmail == normalized).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(cancellationToken);
-        if (id is null || !await LockAsync(id.Value, cancellationToken))
-        {
-            SimulateVerification(password);
-            return null;
-        }
-
-        var user = await db.Users.SingleAsync(u => u.Id == id, cancellationToken);
-        if (await users.IsLockedOutAsync(user))
-        {
-            // Even the right password gets the same answer, otherwise guessing could go on during a lockout.
-            SimulateVerification(password);
-            return null;
-        }
-
-        if (!await users.CheckPasswordAsync(user, password))
-        {
-            EnsureSucceeded(await users.AccessFailedAsync(user));
-            return null;
-        }
-
-        EnsureSucceeded(await users.ResetAccessFailedCountAsync(user));
-        return ToAccount(user);
+        return await credentials.AcceptAsync(id, password, cancellationToken) is { } user ? ToAccount(user) : null;
     }
 
     public Task<bool> LockAsync(Guid userId, CancellationToken cancellationToken) => db.LockUserAsync(userId, cancellationToken);
@@ -128,7 +107,7 @@ internal sealed class UserAccounts(
     {
         var user = await db.Users.SingleAsync(u => u.Id == userId, cancellationToken);
         user.EmailConfirmed = true;
-        EnsureSucceeded(await users.UpdateAsync(user));
+        (await users.UpdateAsync(user)).EnsureSucceeded();
     }
 
     public async Task ResetPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken)
@@ -138,21 +117,7 @@ internal sealed class UserAccounts(
         user.EmailConfirmed = true;
         user.AccessFailedCount = 0;
         user.LockoutEnd = null;
-        EnsureSucceeded(await users.UpdateSecurityStampAsync(user));
-    }
-
-    private void SimulateVerification(string password)
-    {
-        _dummyHash ??= hasher.HashPassword(_nobody, Guid.NewGuid().ToString());
-        hasher.VerifyHashedPassword(_nobody, _dummyHash, password);
-    }
-
-    private static void EnsureSucceeded(IdentityResult result)
-    {
-        if (!result.Succeeded)
-        {
-            throw new InvalidOperationException($"Updating a user failed: {string.Join(", ", result.Errors.Select(e => e.Code))}");
-        }
+        (await users.UpdateSecurityStampAsync(user)).EnsureSucceeded();
     }
 
     private static UserAccount ToAccount(ApplicationUser user) =>

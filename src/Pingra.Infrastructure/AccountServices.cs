@@ -44,6 +44,7 @@ public static class AccountServices
             })
             .AddEntityFrameworkStores<PingraDbContext>();
 
+        services.AddScoped<CredentialCheck>();
         services.AddScoped<IAccountReader, UserAccounts>();
         services.AddScoped<IAccountRegistration, UserAccounts>();
         services.AddScoped<IAccountLock, UserAccounts>();

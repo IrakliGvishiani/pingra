@@ -20,40 +20,18 @@ internal sealed class ProfileWriter(PingraDbContext db) : IProfileWriter
 }
 
 internal sealed class PasswordChanger(
-    UserManager<ApplicationUser> users, IPasswordHasher<ApplicationUser> hasher, PingraDbContext db) : IPasswordChanger
+    CredentialCheck credentials, UserManager<ApplicationUser> users, IPasswordHasher<ApplicationUser> hasher) : IPasswordChanger
 {
     public async Task<bool> TryChangeAsync(
         Guid userId, string currentPassword, string newPassword, CancellationToken cancellationToken)
     {
-        // The row lock serializes guesses with each other and with logins, so the counter cannot be bypassed.
-        if (!await db.LockUserAsync(userId, cancellationToken))
+        if (await credentials.AcceptAsync(userId, currentPassword, cancellationToken) is not { } user)
         {
             return false;
         }
 
-        var user = await db.Users.SingleAsync(u => u.Id == userId, cancellationToken);
-        if (await users.IsLockedOutAsync(user))
-        {
-            return false;
-        }
-
-        if (!await users.CheckPasswordAsync(user, currentPassword))
-        {
-            Ensure(await users.AccessFailedAsync(user));
-            return false;
-        }
-
-        user.AccessFailedCount = 0;
         user.PasswordHash = hasher.HashPassword(user, newPassword);
-        Ensure(await users.UpdateSecurityStampAsync(user));
+        (await users.UpdateSecurityStampAsync(user)).EnsureSucceeded();
         return true;
-    }
-
-    private static void Ensure(IdentityResult result)
-    {
-        if (!result.Succeeded)
-        {
-            throw new InvalidOperationException($"Updating a user failed: {string.Join(", ", result.Errors.Select(e => e.Code))}");
-        }
     }
 }
