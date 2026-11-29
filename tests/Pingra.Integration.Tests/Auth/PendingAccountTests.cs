@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Pingra.Application.Auth;
-using Pingra.Application.Email;
 using Pingra.Integration.Tests.Fixtures;
 
 namespace Pingra.Integration.Tests.Auth;
@@ -99,12 +98,5 @@ public sealed class PendingAccountTests(AccountsFixture fixture) : AccountsTest(
             .ExecuteAsync(email, Second, "Second Name", Ct);
 
         AssertProblem(await PostAsync($"{Auth}/confirm-email", new { token = firstLink }), HttpStatusCode.BadRequest, "invalid_token");
-    }
-
-    private sealed class SilentQueue : IEmailQueue
-    {
-        public void Enqueue(EmailJob job)
-        {
-        }
     }
 }

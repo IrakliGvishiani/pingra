@@ -19,6 +19,7 @@ public sealed class FakeEmailSender : IEmailSender
 
     public Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         _messages.Enqueue(message);
         return Task.CompletedTask;
     }
@@ -40,6 +41,14 @@ public sealed class FakeEmailSender : IEmailSender
         }
 
         throw new TimeoutException($"Email {count} to {address} did not arrive.");
+    }
+}
+
+/// <summary>Drops every job, as if the emails were never prepared.</summary>
+public sealed class SilentQueue : IEmailQueue
+{
+    public void Enqueue(EmailJob job)
+    {
     }
 }
 
