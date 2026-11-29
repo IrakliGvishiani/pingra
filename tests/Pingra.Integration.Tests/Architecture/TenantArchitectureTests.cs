@@ -37,7 +37,7 @@ public sealed partial class TenantModelTests
             .ToList();
 
         Assert.Equal(
-            ["AuditLogEntry", "OrganizationInvitation", "OrganizationMember"],
+            ["AuditLogEntry", "Monitor", "OrganizationInvitation", "OrganizationMember"],
             candidates.Select(t => t.ClrType.Name).Order(StringComparer.Ordinal));
         Assert.All(candidates, type =>
         {

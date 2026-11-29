@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Pingra.Application.Auth;
 using Pingra.Application.Common;
 using Pingra.Application.Email;
+using Pingra.Application.Monitors;
 using Pingra.Application.Organizations;
 using Pingra.Infrastructure.Email;
 using Pingra.Infrastructure.Identity;
@@ -15,7 +16,7 @@ namespace Pingra.Infrastructure;
 
 public static class AccountServices
 {
-    /// <summary>Accounts, sessions and organizations (API only).</summary>
+    /// <summary>Accounts, sessions, organizations and monitors (API only).</summary>
     public static IServiceCollection AddPingraAccounts(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<AuthOptions>()
@@ -64,6 +65,9 @@ public static class AccountServices
         services.AddScoped<IMemberQueries, MemberStore>();
         services.AddScoped<IInvitations, InvitationStore>();
         services.AddScoped<IInvitationQueries, InvitationStore>();
+        services.AddScoped<IMonitors, MonitorStore>();
+        services.AddScoped<IMonitorQueries, MonitorStore>();
+        services.AddScoped<IPlans, MonitorStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddSingleton<ITokenGenerator, TokenGenerator>();
         services.AddSingleton<IAccessTokenIssuer, AccessTokenIssuer>();

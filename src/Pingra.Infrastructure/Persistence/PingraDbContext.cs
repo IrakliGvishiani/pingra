@@ -6,6 +6,7 @@ using Pingra.Application.Organizations;
 using Pingra.Domain.Auditing;
 using Pingra.Domain.Auth;
 using Pingra.Domain.Common;
+using Pingra.Domain.Monitors;
 using Pingra.Domain.Organizations;
 using Pingra.Infrastructure.Identity;
 
@@ -33,6 +34,8 @@ public sealed class PingraDbContext(
     public DbSet<OrganizationInvitation> OrganizationInvitations => Set<OrganizationInvitation>();
 
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+
+    public DbSet<Monitor> Monitors => Set<Monitor>();
 
     // Evaluated by the query filters on every query, so they follow ICurrentTenant.Enter.
     private Guid? TenantId => tenant.OrganizationId;
@@ -64,10 +67,16 @@ public sealed class PingraDbContext(
         // Value objects are stored as their plain value.
         configurationBuilder.Properties<OrganizationSlug>().HaveConversion<OrganizationSlugConverter>();
         configurationBuilder.Properties<EmailAddress>().HaveConversion<EmailAddressConverter, EmailAddressComparer>();
+        configurationBuilder.Properties<MonitorName>().HaveConversion<MonitorNameConverter>();
+        configurationBuilder.Properties<MonitorUrl>().HaveConversion<MonitorUrlConverter>();
+        configurationBuilder.Properties<CheckInterval>().HaveConversion<CheckIntervalConverter>();
+        configurationBuilder.Properties<ExpectedStatus>().HaveConversion<ExpectedStatusConverter>();
 
         // Enums are stored by name.
         configurationBuilder.Properties<OrganizationRole>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<OneTimeTokenPurpose>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<MonitorState>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<MonitorMethod>().HaveConversion<string>().HaveMaxLength(10);
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -103,6 +112,7 @@ public sealed class PingraDbContext(
             i.OrganizationId == TenantId || (TenantId == null && (i.NormalizedEmail == UserEmail
                 || (PresentedHash != null && i.TokenHash == PresentedHash))));
         SetFilter<AuditLogEntry>(builder, a => a.OrganizationId == TenantId);
+        SetFilter<Monitor>(builder, m => m.OrganizationId == TenantId);
 
         // A new tenant entity without a filter must not go unnoticed.
         foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType)))

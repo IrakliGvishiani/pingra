@@ -21,6 +21,7 @@ public enum OrganizationAction
     ChangeRole,
     TransferOwnership,
     DeleteOrganization,
+    ManageMonitors,
 }
 
 /// <summary>
@@ -40,6 +41,8 @@ public static class OrganizationPermissions
             or OrganizationAction.ChangeRole
             or OrganizationAction.TransferOwnership
             or OrganizationAction.DeleteOrganization => role is OrganizationRole.Owner,
+        OrganizationAction.ManageMonitors =>
+            role is OrganizationRole.Owner or OrganizationRole.Admin or OrganizationRole.Member,
         _ => false,
     };
 

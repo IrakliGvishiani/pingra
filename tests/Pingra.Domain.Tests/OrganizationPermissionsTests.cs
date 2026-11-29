@@ -7,25 +7,29 @@ namespace Pingra.Domain.Tests;
 /// <summary>Spells out docs/role-matrix.md completely, so every cell is pinned.</summary>
 public sealed class OrganizationPermissionsTests
 {
-    private static readonly OrganizationAction[] _adminActions = [Read, Leave, ViewInvitations, Invite, RevokeInvitation, RemoveMember];
+    private static readonly OrganizationAction[] _adminActions = [Read, Leave, ViewInvitations, Invite, RevokeInvitation, RemoveMember, ManageMonitors];
 
     [Fact]
     public void Owner_can_do_everything() =>
         Assert.All(Enum.GetValues<OrganizationAction>(), action => Assert.True(OrganizationPermissions.Can(Owner, action)));
 
     [Fact]
-    public void Admin_can_only_read_leave_and_manage_invitations_and_removals() =>
+    public void Admin_can_only_read_leave_and_manage_invitations_removals_and_monitors() =>
         Assert.All(
             Enum.GetValues<OrganizationAction>(),
             action => Assert.Equal(_adminActions.Contains(action), OrganizationPermissions.Can(Admin, action)));
 
-    [Theory]
-    [InlineData(Member)]
-    [InlineData(Viewer)]
-    public void Member_and_viewer_can_only_read_and_leave(OrganizationRole role) =>
+    [Fact]
+    public void Member_can_only_read_leave_and_manage_monitors() =>
         Assert.All(
             Enum.GetValues<OrganizationAction>(),
-            action => Assert.Equal(action is Read or Leave, OrganizationPermissions.Can(role, action)));
+            action => Assert.Equal(action is Read or Leave or ManageMonitors, OrganizationPermissions.Can(Member, action)));
+
+    [Fact]
+    public void Viewer_can_only_read_and_leave() =>
+        Assert.All(
+            Enum.GetValues<OrganizationAction>(),
+            action => Assert.Equal(action is Read or Leave, OrganizationPermissions.Can(Viewer, action)));
 
     [Fact]
     public void An_undefined_role_can_do_nothing() =>

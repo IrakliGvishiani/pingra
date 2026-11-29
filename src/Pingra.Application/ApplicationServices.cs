@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pingra.Application.Auth;
 using Pingra.Application.Common;
 using Pingra.Application.Email;
+using Pingra.Application.Monitors;
 using Pingra.Application.Organizations;
 
 namespace Pingra.Application;
@@ -43,6 +44,14 @@ public static class ApplicationServices
         services.AddScoped<UpdateProfile>();
         services.AddScoped<LeaveOrganization>();
         services.AddScoped<PreviewInvitation>();
+        services.AddScoped<CreateMonitor>();
+        services.AddScoped<UpdateMonitor>();
+        services.AddScoped<GetMonitor>();
+        services.AddScoped<ListMonitors>();
+        services.AddScoped<PauseMonitor>();
+        services.AddScoped<ResumeMonitor>();
+        services.AddScoped<DeleteMonitor>();
+        services.AddScoped<MonitorInputReader>();
         services.AddScoped<EmailJobHandler>();
         return services;
     }
