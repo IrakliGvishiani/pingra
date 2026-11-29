@@ -57,17 +57,3 @@ internal sealed class PasswordChanger(
         }
     }
 }
-
-internal sealed class OtherSessions(PingraDbContext db) : IOtherSessions
-{
-    public Task RevokeAsync(Guid userId, string? keepTokenHash, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        // The token may have been rotated meanwhile by another tab, so the family is kept, not the token.
-        var keep = db.RefreshTokens
-            .Where(t => t.UserId == userId && t.TokenHash == keepTokenHash)
-            .Select(t => t.FamilyId);
-        return db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null && !keep.Contains(t.FamilyId))
-            .ExecuteUpdateAsync(set => set.SetProperty(t => t.RevokedAt, now), cancellationToken);
-    }
-}

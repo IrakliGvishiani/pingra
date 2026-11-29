@@ -11,7 +11,8 @@ internal sealed class UserAccounts(
     UserManager<ApplicationUser> users,
     IPasswordHasher<ApplicationUser> hasher,
     PingraDbContext db,
-    TimeProvider timeProvider) : IUserAccounts
+    TimeProvider timeProvider)
+    : IAccountReader, IAccountRegistration, IAccountLock, IPasswordVerifier, IMailboxOwnerActions
 {
     private static readonly ApplicationUser _nobody = new();
     private static string? _dummyHash;
@@ -93,7 +94,7 @@ internal sealed class UserAccounts(
         return user.Id;
     }
 
-    public async Task<UserAccount?> VerifyPasswordAsync(string email, string password, CancellationToken cancellationToken)
+    public async Task<UserAccount?> VerifyAsync(string email, string password, CancellationToken cancellationToken)
     {
         var normalized = EmailAddress.Normalize(email);
         var id = await db.Users.Where(u => u.NormalizedEmail == normalized).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(cancellationToken);

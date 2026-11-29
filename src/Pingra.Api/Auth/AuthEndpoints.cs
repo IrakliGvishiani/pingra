@@ -1,7 +1,6 @@
 using Pingra.Api.Diagnostics;
 using Pingra.Application.Auth;
 using Pingra.Application.Common;
-using Pingra.Domain.Common;
 
 namespace Pingra.Api.Auth;
 
@@ -34,49 +33,49 @@ public static class AuthEndpoints
     {
         var auth = api.MapGroup("/auth").WithTags("Auth").AddEndpointFilter<NoStoreFilter>();
 
-        auth.MapPost("/register", async (RegisterRequest request, AuthService service, CancellationToken ct) =>
+        auth.MapPost("/register", async (RegisterRequest request, RegisterAccount useCase, CancellationToken ct) =>
             {
-                await service.RegisterAsync(request.Email, request.Password, request.DisplayName, ct);
+                await useCase.ExecuteAsync(request.Email, request.Password, request.DisplayName, ct);
                 return Results.Accepted(value: _accepted);
             })
             .WithSummary("Create an account. The answer is the same whether or not the address is registered.")
             .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
             .WithProblems(400);
 
-        auth.MapPost("/confirm-email", async (TokenRequest request, AuthService service, CancellationToken ct) =>
+        auth.MapPost("/confirm-email", async (TokenRequest request, ConfirmEmail useCase, CancellationToken ct) =>
             {
-                await service.ConfirmEmailAsync(request.Token, ct);
+                await useCase.ExecuteAsync(request.Token, ct);
                 return Results.NoContent();
             })
             .WithSummary("Confirm an email address with the token from the email.")
             .Produces(StatusCodes.Status204NoContent)
             .WithProblems(400);
 
-        auth.MapPost("/resend-confirmation", (EmailRequest request, AuthService service) =>
+        auth.MapPost("/resend-confirmation", (EmailRequest request, ResendConfirmation useCase) =>
             {
-                service.ResendConfirmation(request.Email);
+                useCase.Execute(request.Email);
                 return Results.Accepted(value: _accepted);
             })
             .WithSummary("Send a new confirmation link. Generic answer.")
             .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
             .WithProblems(400);
 
-        auth.MapPost("/login", async (LoginRequest request, HttpContext context, AuthService service, CancellationToken ct) =>
-                Session(context, await service.LoginAsync(request.Email, request.Password, Client(context), ct)))
+        auth.MapPost("/login", async (LoginRequest request, HttpContext context, SignIn useCase, CancellationToken ct) =>
+                Session(context, await useCase.ExecuteAsync(request.Email, request.Password, Client(context), ct)))
             .WithSummary("Sign in. Sets the refresh cookie and returns the access token.")
             .Produces<SessionResponse>()
             .WithProblems(400, 401, 403);
 
-        auth.MapPost("/refresh", async (HttpContext context, AuthService service, CancellationToken ct) =>
-                Session(context, await service.RefreshAsync(RefreshCookie.Read(context), Client(context), ct)))
+        auth.MapPost("/refresh", async (HttpContext context, RefreshSession useCase, CancellationToken ct) =>
+                Session(context, await useCase.ExecuteAsync(RefreshCookie.Read(context), Client(context), ct)))
             .AddEndpointFilter<CsrfGuardFilter>()
             .WithSummary("Rotate the refresh cookie. Needs X-Pingra-Client: web and a JSON content type.")
             .Produces<SessionResponse>()
             .WithProblems(400, 401, 415);
 
-        auth.MapPost("/logout", async (HttpContext context, AuthService service, CancellationToken ct) =>
+        auth.MapPost("/logout", async (HttpContext context, SignOut useCase, CancellationToken ct) =>
             {
-                await service.LogoutAsync(RefreshCookie.Read(context), ct);
+                await useCase.ExecuteAsync(RefreshCookie.Read(context), ct);
                 RefreshCookie.Delete(context);
                 return Results.NoContent();
             })
@@ -85,9 +84,9 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .WithProblems(400, 415);
 
-        auth.MapPost("/logout-all", async (HttpContext context, ICurrentUser user, AuthService service, CancellationToken ct) =>
+        auth.MapPost("/logout-all", async (HttpContext context, ICurrentUser user, SignOutEverywhere useCase, CancellationToken ct) =>
             {
-                await service.LogoutAllAsync(user.Id!.Value, ct);
+                await useCase.ExecuteAsync(user.Id!.Value, ct);
                 RefreshCookie.Delete(context);
                 return Results.NoContent();
             })
@@ -96,28 +95,26 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .WithProblems(401);
 
-        auth.MapPost("/forgot-password", (EmailRequest request, AuthService service) =>
+        auth.MapPost("/forgot-password", (EmailRequest request, RequestPasswordReset useCase) =>
             {
-                service.ForgotPassword(request.Email);
+                useCase.Execute(request.Email);
                 return Results.Accepted(value: _accepted);
             })
             .WithSummary("Send a password reset link. Generic answer.")
             .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
             .WithProblems(400);
 
-        auth.MapPost("/reset-password", async (ResetPasswordRequest request, AuthService service, CancellationToken ct) =>
+        auth.MapPost("/reset-password", async (ResetPasswordRequest request, ResetPassword useCase, CancellationToken ct) =>
             {
-                await service.ResetPasswordAsync(request.Token, request.NewPassword, ct);
+                await useCase.ExecuteAsync(request.Token, request.NewPassword, ct);
                 return Results.NoContent();
             })
             .WithSummary("Set a new password with the token from the email. Ends all sessions.")
             .Produces(StatusCodes.Status204NoContent)
             .WithProblems(400);
 
-        auth.MapGet("/me", async (ICurrentUser user, IUserAccounts accounts, CancellationToken ct) =>
-                await accounts.FindByIdAsync(user.Id!.Value, ct) is { } account
-                    ? Results.Ok(Me(account))
-                    : throw DomainException.NotFound(ErrorCodes.NotFound, "Not found."))
+        auth.MapGet("/me", async (ICurrentUser user, GetProfile useCase, CancellationToken ct) =>
+                Results.Ok(Me(await useCase.ExecuteAsync(user.Id!.Value, ct))))
             .RequireAuthorization()
             .WithSummary("The signed-in user.")
             .Produces<MeResponse>()

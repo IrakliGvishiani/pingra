@@ -95,8 +95,8 @@ public sealed class PendingAccountTests(AccountsFixture fixture) : AccountsTest(
 
         // The emails of this registration are never sent, as if the queue were slow.
         await using var scope = Fixture.Factory.Services.CreateAsyncScope();
-        await ActivatorUtilities.CreateInstance<AuthService>(scope.ServiceProvider, new SilentQueue())
-            .RegisterAsync(email, Second, "Second Name", Ct);
+        await ActivatorUtilities.CreateInstance<RegisterAccount>(scope.ServiceProvider, new SilentQueue())
+            .ExecuteAsync(email, Second, "Second Name", Ct);
 
         AssertProblem(await PostAsync($"{Auth}/confirm-email", new { token = firstLink }), HttpStatusCode.BadRequest, "invalid_token");
     }

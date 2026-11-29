@@ -10,7 +10,18 @@ public static class ApplicationServices
 {
     public static IServiceCollection AddPingraApplication(this IServiceCollection services)
     {
-        services.AddScoped<AuthService>();
+        services.AddScoped<RegisterAccount>();
+        services.AddScoped<ConfirmEmail>();
+        services.AddScoped<ResendConfirmation>();
+        services.AddScoped<SignIn>();
+        services.AddScoped<RefreshSession>();
+        services.AddScoped<SignOut>();
+        services.AddScoped<SignOutEverywhere>();
+        services.AddScoped<RequestPasswordReset>();
+        services.AddScoped<ResetPassword>();
+        services.AddScoped<GetProfile>();
+        services.AddScoped<SessionIssuer>();
+        services.AddScoped<OneTimeTokenRedeemer>();
         services.AddScoped<OrganizationService>();
         services.AddScoped<PasswordRules>();
         services.AddScoped<ChangePassword>();

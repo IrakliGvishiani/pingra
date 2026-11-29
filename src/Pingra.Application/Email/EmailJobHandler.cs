@@ -6,8 +6,9 @@ namespace Pingra.Application.Email;
 
 /// <summary>Turns a queued job into a message and sends it. Runs in its own scope, after the response.</summary>
 public sealed class EmailJobHandler(
-    IUserAccounts accounts,
-    IAuthTokenStore store,
+    IAccountReader accounts,
+    IAccountLock accountLock,
+    IOneTimeTokenStore oneTimeTokens,
     ITokenGenerator tokens,
     IUnitOfWork unitOfWork,
     IEmailSender sender,
@@ -64,10 +65,10 @@ public sealed class EmailJobHandler(
     private Task<string> IssueAsync(Guid userId, OneTimeTokenPurpose purpose, CancellationToken ct) => unitOfWork.InTransactionAsync(
         async () =>
         {
-            await accounts.LockAsync(userId, ct);
-            await store.DeleteOneTimeTokensAsync(userId, purpose, ct);
+            await accountLock.LockAsync(userId, ct);
+            await oneTimeTokens.DeleteAllAsync(userId, purpose, ct);
             var raw = tokens.Create();
-            store.Add(OneTimeToken.Create(userId, purpose, tokens.Hash(raw), timeProvider.GetUtcNow()));
+            oneTimeTokens.Add(OneTimeToken.Create(userId, purpose, tokens.Hash(raw), timeProvider.GetUtcNow()));
             return raw;
         },
         ct);

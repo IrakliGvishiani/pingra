@@ -44,13 +44,18 @@ public static class AccountServices
             })
             .AddEntityFrameworkStores<PingraDbContext>();
 
-        services.AddScoped<IUserAccounts, UserAccounts>();
+        services.AddScoped<IAccountReader, UserAccounts>();
+        services.AddScoped<IAccountRegistration, UserAccounts>();
+        services.AddScoped<IAccountLock, UserAccounts>();
+        services.AddScoped<IPasswordVerifier, UserAccounts>();
+        services.AddScoped<IMailboxOwnerActions, UserAccounts>();
         services.AddScoped<IPasswordPolicy, IdentityPasswordPolicy>();
         services.AddScoped<IProfileWriter, ProfileWriter>();
         services.AddScoped<IPasswordChanger, PasswordChanger>();
-        services.AddScoped<IOtherSessions, OtherSessions>();
         services.AddScoped<IInvitationPreviewReader, InvitationPreviewReader>();
-        services.AddScoped<IAuthTokenStore, AuthTokenStore>();
+        services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
+        services.AddScoped<ISessionRevocation, RefreshTokenStore>();
+        services.AddScoped<IOneTimeTokenStore, OneTimeTokenStore>();
         services.AddScoped<IOrganizationStore, OrganizationStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddSingleton<ITokenGenerator, TokenGenerator>();

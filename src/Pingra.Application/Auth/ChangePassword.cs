@@ -13,16 +13,10 @@ public interface IPasswordChanger
     Task<bool> TryChangeAsync(Guid userId, string currentPassword, string newPassword, CancellationToken cancellationToken);
 }
 
-/// <summary>Ends the sessions of a user, except the one the request came from.</summary>
-public interface IOtherSessions
-{
-    Task RevokeAsync(Guid userId, string? keepTokenHash, DateTimeOffset now, CancellationToken cancellationToken);
-}
-
 public sealed class ChangePassword(
     IPasswordChanger passwords,
-    IOtherSessions sessions,
-    IAuthTokenStore tokenStore,
+    ISessionRevocation sessions,
+    IOneTimeTokenStore oneTimeTokens,
     PasswordRules rules,
     ITokenGenerator tokens,
     IUnitOfWork unitOfWork,
@@ -55,8 +49,8 @@ public sealed class ChangePassword(
                 }
 
                 var keep = string.IsNullOrEmpty(refreshToken) ? null : tokens.Hash(refreshToken);
-                await sessions.RevokeAsync(userId, keep, timeProvider.GetUtcNow(), ct);
-                await tokenStore.DeleteOneTimeTokensAsync(userId, OneTimeTokenPurpose.ResetPassword, ct);
+                await sessions.RevokeOthersAsync(userId, keep, timeProvider.GetUtcNow(), ct);
+                await oneTimeTokens.DeleteAllAsync(userId, OneTimeTokenPurpose.ResetPassword, ct);
                 return true;
             },
             ct);

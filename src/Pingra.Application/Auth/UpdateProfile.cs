@@ -13,7 +13,7 @@ public sealed class UpdateProfile(IProfileWriter profiles)
     public async Task<UserAccount> ExecuteAsync(Guid userId, string? displayName, CancellationToken ct)
     {
         var errors = new List<FieldError>();
-        var name = FieldRules.Text(displayName, "displayName", AuthService.DisplayNameMaxLength, errors);
+        var name = FieldRules.Text(displayName, "displayName", UserAccount.DisplayNameMaxLength, errors);
         FieldRules.ThrowIfAny(errors);
 
         return await profiles.SetDisplayNameAsync(userId, name, ct)
