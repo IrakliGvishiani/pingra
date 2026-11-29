@@ -48,7 +48,7 @@ const THEMES: readonly { value: Theme; label: string }[] = [
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      vertical-align: bottom;
+      vertical-align: middle;
     }
     @media (max-width: 599px) {
       .name {

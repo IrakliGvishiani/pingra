@@ -119,6 +119,10 @@ form {
     overflow-wrap: anywhere;
   }
 
+  .main .tag {
+    margin-left: 0.5rem;
+  }
+
   .sub {
     color: var(--mat-sys-on-surface-variant);
     font: var(--mat-sys-body-medium);

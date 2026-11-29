@@ -26,6 +26,7 @@ export type IconName = keyof typeof PATHS;
       width: 1.5rem;
       height: 1.5rem;
       flex: none;
+      vertical-align: middle;
     }
     svg {
       width: 100%;

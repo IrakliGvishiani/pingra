@@ -10,7 +10,8 @@
     "watch": "ng build --watch --configuration development",
     "pretest": "npm run -s check:source",
     "test": "ng test --watch=false",
-    "test:watch": "ng test"
+    "test:watch": "ng test",
+    "smoke": "node e2e/smoke.mjs"
   },
   "private": true,
   "packageManager": "npm@10.9.9",

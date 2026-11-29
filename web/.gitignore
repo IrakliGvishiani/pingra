@@ -45,3 +45,4 @@ Thumbs.db
 
 # Vitest browser-mode artifacts (failure screenshots)
 /.vitest
+/e2e/screenshots
