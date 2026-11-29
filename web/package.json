@@ -4,8 +4,11 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "check:source": "node scripts/check-source.mjs",
+    "prebuild": "npm run -s check:source",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
+    "pretest": "npm run -s check:source",
     "test": "ng test --watch=false",
     "test:watch": "ng test"
   },
