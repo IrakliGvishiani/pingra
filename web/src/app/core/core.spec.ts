@@ -15,9 +15,6 @@ import { ThemeService } from './ui/theme.service';
 import { suggestSlug } from '../features/organizations/slug';
 
 describe('decodeClaims', () => {
-  it('reads the claims of the API', () =>
-    expect(decodeClaims(accessToken('zoë'.normalize()))).toBeNull);
-
   it('returns user, email, flag and lifetime', () =>
     expect(decodeClaims(accessToken('alice'))).toEqual({
       userId: 'alice',

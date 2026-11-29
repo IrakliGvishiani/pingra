@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormGroupDirective, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -40,7 +40,7 @@ import { ToastService } from '../../core/ui/toast.service';
 
     <section aria-labelledby="password">
       <h2 id="password">Change password</h2>
-      <form class="narrow" [formGroup]="passwordForm" (ngSubmit)="changePassword()" novalidate>
+      <form class="narrow" [formGroup]="passwordForm" (ngSubmit)="changePassword(passwordView)" #passwordView="ngForm" novalidate>
         <app-form-error [error]="passwordSubmission.error()" />
         <mat-form-field>
           <mat-label>Current password</mat-label>
@@ -102,10 +102,10 @@ export class ProfilePage {
     }
   }
 
-  protected async changePassword(): Promise<void> {
+  protected async changePassword(view: FormGroupDirective): Promise<void> {
     const { currentPassword, newPassword } = this.passwordForm.getRawValue();
     if (await this.passwordSubmission.run(() => this.accounts.changePassword(currentPassword, newPassword))) {
-      this.passwordForm.reset();
+      view.resetForm();
       this.toast.show('Your password was changed. Other sessions are signed out.');
     }
   }

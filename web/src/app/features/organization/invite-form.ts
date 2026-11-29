@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormGroupDirective, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -15,7 +15,7 @@ import { ApiError } from '../../core/api/api-error';
   selector: 'app-invite-form',
   imports: [ReactiveFormsModule, MatFormFieldModule, MatInput, MatSelectModule, MatButton, FormError],
   template: `
-    <form [formGroup]="form" (ngSubmit)="submit()" novalidate aria-label="Invite someone">
+    <form [formGroup]="form" (ngSubmit)="submit(view)" #view="ngForm" novalidate aria-label="Invite someone">
       <app-form-error [error]="submission.error()" />
       <div class="inline">
         <mat-form-field>
@@ -52,11 +52,12 @@ export class InviteForm {
   });
   protected readonly submission = new Submission(this.form);
 
-  protected async submit(): Promise<void> {
+  protected async submit(view: FormGroupDirective): Promise<void> {
     const { email, role } = this.form.getRawValue();
     const result = await this.submission.run(() => this.api.invite(this.organizationId(), email, role));
     if (result) {
-      this.form.reset();
+      // Not form.reset(): the view would stay "submitted" and show the empty field as an error.
+      view.resetForm();
       this.invited.emit(result.value);
       return;
     }

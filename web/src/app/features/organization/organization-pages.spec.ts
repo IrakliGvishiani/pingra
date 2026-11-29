@@ -234,6 +234,22 @@ describe('Organization pages', () => {
       expect(text()).toContain('There are no open invitations.');
     });
 
+    it('is ready for the next invitation after a success, without showing errors', async () => {
+      await show(InvitationsPage, 'Owner');
+      await answer();
+      const input = element().querySelector<HTMLInputElement>('input[type=email]')!;
+      input.value = 'new@example.com';
+      input.dispatchEvent(new Event('input'));
+      await click('Invite');
+      http.expectOne((r) => r.url === `${ORG}/invitations` && r.method === 'POST').flush(INVITATION);
+      await stable();
+      await answer(INVITATION);
+
+      expect(input.value).toBe('');
+      expect(element().querySelector('mat-error')).toBeNull();
+      expect(text()).toContain('new@example.com');
+    });
+
     it('shows the field errors and conflicts of the API', async () => {
       await show(InvitationsPage, 'Owner');
       await answer();
