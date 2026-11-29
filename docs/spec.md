@@ -60,7 +60,7 @@ Angular web client ──HTTPS/JSON──► Pingra.Api ────────
 - **PostgreSQL**: source of truth. **Redis**: rate limiting, cache of public status pages, distributed lock, later SignalR backplane.
 - **Pingra.DemoTarget**: tiny API with controllable failure modes used for demos and tests.
 
-Clean Architecture again: `Domain` (no dependencies), `Application` (use cases, interfaces), `Infrastructure` (EF Core/Npgsql, Redis, HTTP, email), `Api` and `Worker` (hosts).
+Clean Architecture again: `Domain` (no dependencies), `Application` (one class per use case, role interfaces; no mediator, see ADR 0011), `Infrastructure` (EF Core/Npgsql, Redis, HTTP, email), `Api` and `Worker` (hosts).
 
 ### Decisions (to be recorded as ADRs in `docs/adr/`)
 
@@ -76,6 +76,7 @@ Clean Architecture again: `Domain` (no dependencies), `Application` (use cases, 
 | 8 | Refresh token in an HttpOnly, SameSite cookie (web and API share one origin through a proxy) | Closes the known token-storage gap of FinCore |
 | 9 | Engineering standards: pragmatic OOP and SOLID | Code that is simple to change and to test, without speculative abstractions |
 | 10 | Monitor secrets (header values) encrypted at rest | ASP.NET Data Protection or AES-GCM with a key from configuration |
+| 11 | One class per use case, no mediator | Small files with visible dependencies; endpoints call use cases directly |
 
 ## 5. Data model (PostgreSQL)
 

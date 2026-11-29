@@ -174,7 +174,7 @@ as an explicit deployment step. A test fails if the model has changes without a 
 ```
 src/
   Pingra.Domain/           entities and rules (no dependencies)
-  Pingra.Application/      use cases and interfaces (depends on Domain)
+  Pingra.Application/      one class per use case, and the interfaces they need (depends on Domain)
   Pingra.Infrastructure/   EF Core/Npgsql, Redis, health checks (depends on Application)
   Pingra.Api/              REST API host
   Pingra.Worker/           background host: CheckRunner, AlertDispatcher, Maintenance
@@ -201,6 +201,7 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0007](docs/adr/0007-uuidv7-and-timestamptz.md) | UUIDv7 ids and `timestamptz` |
 | [0008](docs/adr/0008-refresh-token-cookie.md) | Rotating refresh token in an HttpOnly cookie |
 | [0009](docs/adr/0009-engineering-standards.md) | Engineering standards: pragmatic OOP and SOLID |
+| [0011](docs/adr/0011-one-class-per-use-case.md) | One class per use case, no mediator |
 
 Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).
 Engineering standards: [docs/engineering-standards.md](docs/engineering-standards.md).

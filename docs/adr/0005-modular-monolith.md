@@ -15,7 +15,7 @@ was made in an earlier project (FinCore).
 Build a modular monolith with Clean Architecture layers:
 
 - `Pingra.Domain`: entities and rules, no dependencies.
-- `Pingra.Application`: use cases and interfaces, depends on Domain.
+- `Pingra.Application`: one class per use case (ADR 0011) and their interfaces, depends on Domain.
 - `Pingra.Infrastructure`: EF Core/Npgsql, Redis, HTTP, email, depends on Application.
 - Two hosts on the same code base: `Pingra.Api` and `Pingra.Worker`, each depending on Application and
   Infrastructure. They scale independently but share one database.

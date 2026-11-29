@@ -2,8 +2,8 @@
 
 Object-oriented design and SOLID are used where they make code simpler to change and to test. A layer, interface or
 pattern needs a reason: a second implementation, a test seam or an architectural boundary. The decision is recorded in
-[ADR 0009](adr/0009-engineering-standards.md). Examples marked *planned* do not exist yet. Older code does not follow
-every rule; each phase report lists known violations.
+[ADR 0009](adr/0009-engineering-standards.md). Examples marked *planned* do not exist yet. Guardrail tests
+check what a machine can check; the known violations are listed at the end.
 
 ## Encapsulation and a rich domain model
 
@@ -13,6 +13,8 @@ value object. Domain exceptions carry stable codes.
 
 - `Organization` owns its members: `ChangeRole`, `RemoveMember` and `TransferOwnership` keep the last-owner rule.
 - `RefreshToken.Evaluate` decides between rotation, grace, reuse and fork. The service only carries the decision out.
+- `EmailAddress` and `OrganizationSlug` are value objects: an invalid one cannot exist, and the email normalization rule
+  has one home. `Plan` can only be created with valid limits.
 - *Planned:* `MonitorUrl` and `CheckInterval` as value objects.
 
 ## Single responsibility
@@ -22,6 +24,9 @@ Orchestration, business rules and I/O are separate.
 
 - `OrganizationPermissions` holds the role matrix and nothing else; authorization handlers and use cases both ask it.
 - `EmailTemplates` writes messages, `SmtpEmailSender` delivers them, `EmailQueueService` runs the queue.
+- Every use case is one sealed class with one method ([ADR 0011](adr/0011-one-class-per-use-case.md)): `SignIn`,
+  `InviteMember`, `TransferOwnership`.
+- `CredentialCheck` is the only place that decides about a password and the lockout.
 - `RefreshCookie` is the only class that knows the cookie's name, path and flags.
 
 ## Open/closed
@@ -40,7 +45,9 @@ Several implementations (a real one and a fake) share contract tests.
 
 - `HttpCurrentUser` and `AnonymousUser` both express "no caller" as null and never throw.
 - `ShiftedTimeProvider` (tests) only moves the clock forward and keeps the behaviour of `TimeProvider`.
-- *Planned:* contract tests shared by `SmtpEmailSender` and `FakeEmailSender`, and by all alert senders.
+- `EmailSenderContract` runs against `FakeEmailSender` and against `SmtpEmailSender` with a real Mailpit. It found that the
+  fake ignored cancellation. Clock, caller and email queue have contracts, too.
+- *Planned:* the same for all alert senders.
 
 ## Interface segregation
 
@@ -48,7 +55,8 @@ Interfaces are small and role-specific. Consumers depend only on what they use.
 
 - `IEmailSender` (deliver) and `IEmailQueue` (enqueue) are separate: use cases cannot send synchronously.
 - `ICurrentUser` (who calls) and `ICurrentTenant` (where) are separate.
-- `IAccessTokenIssuer` has one method and says nothing about refresh tokens.
+- `IOrganizations`, `IOrganizationQueries`, `IMemberQueries`, `IInvitations` and `IMembershipResolver` replace one store
+  interface with 17 members. The authorization handler depends on the single method it needs.
 
 ## Dependency inversion
 
@@ -56,8 +64,9 @@ Domain and Application depend on abstractions they own, and Infrastructure imple
 Time comes from `TimeProvider`. There is no static access to clock, random values, HTTP or database inside Domain or
 Application logic, and no service locator.
 
-- `IUserAccounts` belongs to Application, so ASP.NET Core Identity stays inside Infrastructure.
+- `IAccountReader` and `IPasswordVerifier` belong to Application, so ASP.NET Core Identity stays inside Infrastructure.
 - `ITokenGenerator` supplies random tokens; domain factories receive the hash and the current time as arguments.
+- Exempt: `Guid.CreateVersion7(now)` in Domain, for ids only. No rule depends on the value of an id.
 - Architecture tests fail when Domain references a package or Application references Infrastructure or a host.
 
 ## Composition, records, sealed classes
@@ -90,9 +99,21 @@ BroadcastChannel); container and presentational components kept apart; no busine
 
 | Not done | Reason |
 |---|---|
-| An interface for every class | `AuthService` has one implementation and is tested through the API. An interface would only be a second place to edit. |
+| An interface for every class | `SignIn` has one implementation and is tested through the API. An interface would only be a second place to edit. |
 | A generic repository around EF Core | `DbContext` already is one. Stores expose the few queries the use cases need, for example "lock, then load". |
-| Mediator-style indirection | Endpoints call the use case directly. A dispatcher would hide that without giving anything back. |
+| Mediator-style indirection | Endpoints call the use case directly. A dispatcher would hide that without giving anything back (ADR 0011). |
 | Deep inheritance hierarchies | They couple variants to a shared base. One abstract base class is enough so far. |
 | Abstractions "for the future" | The second case usually has a different shape than expected. They are added when it exists. |
 | A mocking library | Small fakes are readable and behave like the real thing. |
+
+## Known violations
+
+| Where | What | Plan |
+|---|---|---|
+| `EmailJobHandler` | Handles three kinds of jobs and sends them. | One handler per job when auth emails move to the outbox (phase 4). |
+| `PingraDbContext` | Defines the model and enforces tenants on save. | Move the enforcement to an interceptor together with row-level security (phase 7). |
+| `UserAccounts` | Implements five role interfaces. | Acceptable while each is small. Split when one of them grows. |
+| `OrganizationInvitation.Create`, `Organization.Create` | Take raw strings and parse them, so that all field errors are reported together. | Keep. Parsing in the endpoint would spread the error collection. |
+| `SettingsPage` (web) | Rename, transfer and delete in one component. | Split when monitors add more settings. |
+| `InviteForm` (web) | Calls the API itself, so it is not purely presentational. | Keep until a second place invites people. |
+| Web boundaries | The fakes for clock, locks, channel and storage share no contract tests with the browser implementations. | Together with the next change of these boundaries. |
