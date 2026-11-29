@@ -130,6 +130,105 @@ try {
   check(a.page.url().endsWith('/profile'), 'reload stays on the profile');
   await shot(a.page, 'profile');
 
+  // Monitors: create with a secret header, reload, edit, pause, resume, plan limit, delete.
+  const monitors = `${WEB}/o/acme-${id}/monitors`;
+  const secret = `smoke-header-value-${id}`;
+  const answers = [];
+  a.page.on('response', async (r) => {
+    if (r.url().includes('/monitors')) answers.push(await r.text().catch(() => ''));
+  });
+  const row = (name) => a.page.locator('.rows li').filter({ has: a.page.getByRole('link', { name, exact: true }) });
+  const newMonitor = async (name) => {
+    await a.page.goto(`${monitors}/new`);
+    await fill(a.page, 'name', name);
+    await fill(a.page, 'url', 'https://example.com/health');
+  };
+
+  await a.page.goto(`${WEB}/o/acme-${id}/overview`);
+  await a.page.getByRole('link', { name: 'Monitors', exact: true }).click();
+  await a.page.getByText('There are no monitors yet.').waitFor();
+  await a.page.getByText('0 of 5 monitors').waitFor();
+  await shot(a.page, 'monitors-empty');
+  await a.page.getByRole('link', { name: 'New monitor' }).click();
+  await fill(a.page, 'name', 'Checkout');
+  await fill(a.page, 'url', 'https://example.com/health');
+  await a.page.locator('mat-select[formControlName=intervalSeconds]').click();
+  check((await a.page.getByRole('option').first().textContent()).trim() === '5 minutes', 'only intervals of the plan are offered');
+  await a.page.keyboard.press('Escape');
+  await fill(a.page, 'expectedStatus', '2xx');
+  await a.page.locator('[formControlName=expectedStatus]').blur();
+  await a.page.getByText('This does not have the right format.').waitFor();
+  await fill(a.page, 'expectedStatus', '301, 200-204');
+  check(true, 'the expected status is checked while typing');
+  await click(a.page, 'Add header');
+  await a.page.locator('app-headers-editor [formControlName=name]').fill('X-Token');
+  await a.page.getByLabel('Secret').check();
+  await a.page.locator('app-headers-editor [formControlName=value]').fill(secret);
+  await shot(a.page, 'monitor-new');
+  await click(a.page, 'Save');
+  await a.page.getByRole('heading', { name: 'Checkout' }).waitFor();
+  await a.page.reload();
+  await a.page.getByRole('heading', { name: 'Checkout' }).waitFor();
+  await a.page.getByText('200-204,301').waitFor();
+  check((await a.page.getByText('••••••').count()) === 1, 'the secret header is masked after a reload');
+  await shot(a.page, 'monitor-detail');
+
+  await a.page.getByRole('link', { name: 'Edit' }).click();
+  await a.page.getByText('leave empty to keep').waitFor();
+  check((await a.page.locator('app-headers-editor [formControlName=value]').inputValue()) === '', 'the form does not know the secret');
+  await fill(a.page, 'name', 'Checkout 2');
+  await shot(a.page, 'monitor-edit');
+  await click(a.page, 'Save');
+  await a.page.getByRole('heading', { name: 'Checkout 2' }).waitFor();
+  check((await a.page.getByText('••••••').count()) === 1, 'the secret header survives an edit without a value');
+  await click(a.page, 'Pause');
+  await a.page.getByText('Paused', { exact: true }).waitFor();
+  await click(a.page, 'Resume');
+  await a.page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  check(true, 'pause and resume');
+
+  for (const path of ['not-a-uuid', `${new URL(a.page.url()).pathname.split('/').at(-1)}/other`]) {
+    await a.page.goto(`${monitors}/${path}`);
+    await a.page.waitForFunction(() => document.title.startsWith('Not found'));
+  }
+  check(true, 'a path that is no monitor id is not found');
+
+  for (const n of [2, 3, 4, 5]) {
+    await newMonitor(`Monitor ${n}`);
+    await click(a.page, 'Save');
+    await a.page.getByRole('heading', { name: `Monitor ${n}` }).waitFor();
+  }
+  await newMonitor('One too many');
+  await click(a.page, 'Save');
+  await a.page.getByText('Your plan allows 5 monitors and 5 are in use.').waitFor();
+  check(true, 'the plan limit is explained with the usage');
+  await shot(a.page, 'monitor-limit');
+
+  await a.page.goto(`${monitors}?search=monitor`);
+  await row('Monitor 2').waitFor();
+  check((await a.page.locator('.rows li').count()) === 4, 'the search comes from the address');
+  await a.page.goto(monitors);
+  await a.page.getByText('5 of 5 monitors').waitFor();
+  await shot(a.page, 'monitors');
+  check((await a.page.getByRole('search').boundingBox()).height < 200, 'the filters need little space');
+  await row('Monitor 5').getByRole('button', { name: 'Delete Monitor 5' }).click();
+  await click(a.page, 'Delete');
+  await a.page.getByText('4 of 5 monitors').waitFor();
+  check((await row('Monitor 5').count()) === 0, 'delete after a confirmation');
+  await a.page.setViewportSize({ width: 390, height: 780 });
+  await shot(a.page, 'monitors-mobile');
+  const listOverflow = await a.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await a.page.goto(`${monitors}/new`);
+  await a.page.locator('[formControlName=url]').waitFor();
+  await shot(a.page, 'monitor-new-mobile');
+  const formOverflow = await a.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(listOverflow <= 0 && formOverflow <= 0, 'monitors: no horizontal scrolling on a phone');
+  await a.page.setViewportSize({ width: 1100, height: 760 });
+  await a.page.goto(`${WEB}/o/acme-${id}/overview`);
+  await a.page.getByText('4 of 5 monitors used.').waitFor();
+  await shot(a.page, 'overview-counts');
+  check(answers.length > 15 && !answers.join().includes(secret), `no answer contains the secret (${answers.length} answers)`);
+
   // The API is not reachable during the restore.
   await a.page.route('**/api/v1/auth/refresh', (r) => r.abort());
   await a.page.goto(`${WEB}/o/acme-${id}/members`);

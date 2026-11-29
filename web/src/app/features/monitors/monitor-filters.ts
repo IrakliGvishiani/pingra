@@ -19,29 +19,31 @@ export interface MonitorFilter {
   selector: 'app-monitor-filters',
   imports: [MatButton, MatFormFieldModule, MatInput, MatSelectModule],
   template: `
-    <form class="inline" role="search" (submit)="search($event, text.value)">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Search name or URL</mat-label>
-        <input #text matInput type="search" maxlength="200" autocomplete="off" [value]="filter().search" />
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>State</mat-label>
-        <mat-select [value]="filter().state" (selectionChange)="changed.emit({ state: $event.value })">
-          <mat-option [value]="null">All</mat-option>
-          @for (state of states; track state) {
-            <mat-option [value]="state">{{ state }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Paused</mat-label>
-        <mat-select [value]="filter().isPaused" (selectionChange)="changed.emit({ isPaused: $event.value })">
-          <mat-option [value]="null">All</mat-option>
-          <mat-option [value]="true">Paused</mat-option>
-          <mat-option [value]="false">Active</mat-option>
-        </mat-select>
-      </mat-form-field>
-      <button matButton="outlined" type="submit">Search</button>
+    <form role="search" (submit)="search($event, text.value)">
+      <div class="inline">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>Search name or URL</mat-label>
+          <input #text matInput type="search" maxlength="200" autocomplete="off" [value]="filter().search" />
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>State</mat-label>
+          <mat-select [value]="filter().state" (selectionChange)="changed.emit({ state: $event.value })">
+            <mat-option [value]="null">All</mat-option>
+            @for (state of states; track state) {
+              <mat-option [value]="state">{{ state }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>Paused</mat-label>
+          <mat-select [value]="filter().isPaused" (selectionChange)="changed.emit({ isPaused: $event.value })">
+            <mat-option [value]="null">All</mat-option>
+            <mat-option [value]="true">Paused</mat-option>
+            <mat-option [value]="false">Active</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <button matButton="outlined" type="submit">Search</button>
+      </div>
     </form>
   `,
 })
