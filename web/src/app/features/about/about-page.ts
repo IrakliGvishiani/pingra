@@ -1,9 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Component } from '@angular/core';
 
-/** Example of a lazily loaded feature; real feature screens arrive in later phases. */
 @Component({
   selector: 'app-about-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>About Pingra</h1>
     <p>

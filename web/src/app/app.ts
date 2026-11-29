@@ -1,32 +1,32 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import { Header } from './layout/header/header';
+import { Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { MatProgressBar } from '@angular/material/progress-bar';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, map, take } from 'rxjs';
+import { ThemeService } from './core/ui/theme.service';
 
-/** Application shell: header plus the routed page. */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, Header],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterOutlet, MatProgressBar],
   template: `
-    <app-header />
-    <main class="content">
-      <router-outlet />
-    </main>
-  `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      min-height: 100vh;
+    @if (!ready()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading Pingra" />
     }
-
-    .content {
-      flex: 1;
-      width: 100%;
-      max-width: 64rem;
-      margin: 0 auto;
-      padding: 2rem 1.5rem;
-    }
+    <router-outlet />
   `,
 })
-export class App {}
+export class App {
+  /** The first page appears after the guards have waited for the session. */
+  protected readonly ready = toSignal(
+    inject(Router).events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => true),
+      take(1),
+    ),
+    { initialValue: false },
+  );
+
+  constructor() {
+    inject(ThemeService);
+  }
+}

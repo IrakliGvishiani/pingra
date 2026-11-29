@@ -1,0 +1,13 @@
+import { Routes } from '@angular/router';
+import { InvitationsPage } from './invitations-page';
+import { MembersPage } from './members-page';
+import { OverviewPage } from './overview-page';
+import { SettingsPage } from './settings-page';
+
+export const ORGANIZATION_ROUTES: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'overview' },
+  { path: 'overview', component: OverviewPage, title: 'Overview · Pingra' },
+  { path: 'members', component: MembersPage, title: 'Members · Pingra' },
+  { path: 'invitations', component: InvitationsPage, title: 'Invitations · Pingra' },
+  { path: 'settings', component: SettingsPage, title: 'Settings · Pingra' },
+];
