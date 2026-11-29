@@ -19,8 +19,11 @@ export const organizationGuard: CanActivateFn = async (route, state) => {
   const storage = inject(LOCAL_STORAGE);
   const slug = route.paramMap.get('slug') ?? '';
 
-  if ((await auth.whenSessionReady()) !== 'signed-in') {
-    return router.createUrlTree(['/auth/login'], { queryParams: { returnUrl: state.url } });
+  const status = await auth.whenSessionReady();
+  if (status !== 'signed-in') {
+    return status === 'unavailable'
+      ? unavailableUrl(router, state.url)
+      : router.createUrlTree(['/auth/login'], { queryParams: { returnUrl: state.url } });
   }
 
   try {
