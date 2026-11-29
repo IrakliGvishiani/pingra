@@ -213,6 +213,10 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<DateTimeOffset>("FamilyCreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("family_created_at");
+
                     b.Property<Guid>("FamilyId")
                         .HasColumnType("uuid")
                         .HasColumnName("family_id");

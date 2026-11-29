@@ -11,6 +11,7 @@ public static class ErrorCodes
     public const string EmailNotConfirmed = "email_not_confirmed";
     public const string InvalidRefreshToken = "invalid_refresh_token";
     public const string InvalidToken = "invalid_token";
+    public const string WrongCurrentPassword = "wrong_current_password";
     public const string ClientHeaderRequired = "client_header_required";
 
     public const string SlugTaken = "slug_taken";

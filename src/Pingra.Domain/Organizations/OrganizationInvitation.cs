@@ -2,6 +2,14 @@ using Pingra.Domain.Common;
 
 namespace Pingra.Domain.Organizations;
 
+public enum InvitationStatus
+{
+    Pending,
+    Expired,
+    Accepted,
+    Revoked,
+}
+
 public sealed class OrganizationInvitation : ITenantEntity
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
@@ -59,6 +67,16 @@ public sealed class OrganizationInvitation : ITenantEntity
     public bool IsOpen => AcceptedAt is null && RevokedAt is null;
 
     public bool IsExpired(DateTimeOffset now) => ExpiresAt <= now;
+
+    /// <summary>Enough to recognize the own address, too little to learn somebody else's: b***@example.com.</summary>
+    public string MaskEmail() => Email[..1] + "***" + Email[Email.IndexOf('@')..];
+
+    public InvitationStatus StatusAt(DateTimeOffset now) => this switch
+    {
+        { AcceptedAt: not null } => InvitationStatus.Accepted,
+        { RevokedAt: not null } => InvitationStatus.Revoked,
+        _ => IsExpired(now) ? InvitationStatus.Expired : InvitationStatus.Pending,
+    };
 
     public void Accept(DateTimeOffset now)
     {

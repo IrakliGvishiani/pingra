@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Pingra.Application.Common;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Integration.Tests.Fixtures;
@@ -80,6 +82,33 @@ public sealed class MigrationTests(PostgresFixture postgres)
             Assert.Equal(updatedAt, loaded.UpdatedAt);
             Assert.Equal(TimeSpan.Zero, loaded.UpdatedAt.Offset);
         }
+    }
+
+    [Fact]
+    public async Task Sessions_from_before_the_absolute_lifetime_get_the_start_of_their_family()
+    {
+        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        await using var db = CreateContext(connectionString);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("AccountsAndOrganizations", Ct);
+        var user = Guid.NewGuid();
+        var family = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO users (id, display_name, is_platform_admin, created_at, email, normalized_email, email_confirmed,
+                               phone_number_confirmed, two_factor_enabled, lockout_enabled, access_failed_count)
+            VALUES ({user}, 'x', false, now(), 'a@example.com', 'A@EXAMPLE.COM', true, false, false, true, 0);
+            INSERT INTO refresh_tokens (id, user_id, family_id, token_hash, created_at, expires_at) VALUES
+              ({Guid.NewGuid()}, {user}, {family}, 'h1', '2026-11-01Z', '2026-11-15Z'),
+              ({Guid.NewGuid()}, {user}, {family}, 'h2', '2026-11-05Z', '2026-11-19Z'),
+              ({Guid.NewGuid()}, {user}, {Guid.NewGuid()}, 'h3', '2026-11-07Z', '2026-11-21Z');
+            """,
+            Ct);
+
+        await migrator.MigrateAsync(cancellationToken: Ct);
+
+        var started = await db.RefreshTokens.OrderBy(t => t.TokenHash).Select(t => t.FamilyCreatedAt.Day).ToListAsync(Ct);
+        Assert.Equal([1, 1, 7], started);
     }
 
     [Fact]

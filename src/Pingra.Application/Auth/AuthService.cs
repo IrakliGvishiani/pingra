@@ -13,6 +13,7 @@ public sealed partial class AuthService(
     IAccessTokenIssuer accessTokens,
     IEmailQueue emails,
     IUnitOfWork unitOfWork,
+    SessionLimits limits,
     TimeProvider timeProvider,
     ILogger<AuthService> logger)
 {
@@ -94,7 +95,7 @@ public sealed partial class AuthService(
                 var now = timeProvider.GetUtcNow();
                 await store.DeleteExpiredAsync(verified.Id, now, ct);
                 var raw = tokens.Create();
-                var refresh = RefreshToken.StartFamily(verified.Id, tokens.Hash(raw), now, client.Ip, client.UserAgent);
+                var refresh = RefreshToken.StartFamily(verified.Id, tokens.Hash(raw), now, limits.AbsoluteLifetime, client.Ip, client.UserAgent);
                 store.Add(refresh);
                 return (verified, new SessionTokens(accessTokens.Issue(verified), raw, refresh.ExpiresAt));
             },
@@ -175,7 +176,7 @@ public sealed partial class AuthService(
             : [];
 
         var now = timeProvider.GetUtcNow();
-        switch (token.Evaluate(successors, siblings, now))
+        switch (token.Evaluate(successors, siblings, now, limits.AbsoluteLifetime))
         {
             case RefreshDecision.RevokeFamily:
                 LogReuse(logger, userId, token.FamilyId, client.Ip);
@@ -186,7 +187,7 @@ public sealed partial class AuthService(
         }
 
         var raw = tokens.Create();
-        var next = token.IssueNext(tokens.Hash(raw), now, client.Ip, client.UserAgent);
+        var next = token.IssueNext(tokens.Hash(raw), now, limits.AbsoluteLifetime, client.Ip, client.UserAgent);
         store.Add(next);
         return new SessionTokens(accessTokens.Issue(user), raw, next.ExpiresAt);
     }

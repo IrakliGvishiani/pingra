@@ -40,6 +40,9 @@ public sealed class RefreshToken
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>When the family started (the login). Limits the life of the whole family.</summary>
+    public DateTimeOffset FamilyCreatedAt { get; private set; }
+
     public DateTimeOffset ExpiresAt { get; private set; }
 
     public DateTimeOffset? UsedAt { get; private set; }
@@ -52,13 +55,14 @@ public sealed class RefreshToken
 
     public string? UserAgent { get; private set; }
 
-    public static RefreshToken StartFamily(Guid userId, string tokenHash, DateTimeOffset now, string? ip, string? userAgent) =>
-        Create(userId, Guid.CreateVersion7(now), null, tokenHash, now, ip, userAgent);
+    public static RefreshToken StartFamily(
+        Guid userId, string tokenHash, DateTimeOffset now, TimeSpan absoluteLifetime, string? ip, string? userAgent) =>
+        Create(userId, Guid.CreateVersion7(now), now, null, tokenHash, now, absoluteLifetime, ip, userAgent);
 
     /// <summary>Issues the next token of the family. The first successor is recorded in <see cref="ReplacedBy"/>.</summary>
-    public RefreshToken IssueNext(string tokenHash, DateTimeOffset now, string? ip, string? userAgent)
+    public RefreshToken IssueNext(string tokenHash, DateTimeOffset now, TimeSpan absoluteLifetime, string? ip, string? userAgent)
     {
-        var next = Create(UserId, FamilyId, Id, tokenHash, now, ip, userAgent);
+        var next = Create(UserId, FamilyId, FamilyCreatedAt, Id, tokenHash, now, absoluteLifetime, ip, userAgent);
         UsedAt ??= now;
         ReplacedBy ??= next.Id;
         return next;
@@ -69,9 +73,9 @@ public sealed class RefreshToken
     /// <paramref name="siblings"/> for the same predecessor (there is more than one only after a tab race).
     /// </summary>
     public RefreshDecision Evaluate(
-        IReadOnlyCollection<RefreshToken> successors, IReadOnlyCollection<RefreshToken> siblings, DateTimeOffset now)
+        IReadOnlyCollection<RefreshToken> successors, IReadOnlyCollection<RefreshToken> siblings, DateTimeOffset now, TimeSpan absoluteLifetime)
     {
-        if (RevokedAt is not null || ExpiresAt <= now)
+        if (RevokedAt is not null || ExpiresAt <= now || FamilyCreatedAt + absoluteLifetime <= now)
         {
             return RefreshDecision.Reject;
         }
@@ -92,16 +96,27 @@ public sealed class RefreshToken
     }
 
     private static RefreshToken Create(
-        Guid userId, Guid familyId, Guid? previousId, string tokenHash, DateTimeOffset now, string? ip, string? userAgent) => new()
+        Guid userId,
+        Guid familyId,
+        DateTimeOffset familyCreatedAt,
+        Guid? previousId,
+        string tokenHash,
+        DateTimeOffset now,
+        TimeSpan absoluteLifetime,
+        string? ip,
+        string? userAgent) => new()
         {
             Id = Guid.CreateVersion7(now),
             UserId = userId,
             FamilyId = familyId,
+            FamilyCreatedAt = familyCreatedAt,
             PreviousId = previousId,
             TokenHash = tokenHash,
             CreatedAt = now,
-            ExpiresAt = now + Lifetime,
+            ExpiresAt = Earlier(now + Lifetime, familyCreatedAt + absoluteLifetime),
             Ip = ip,
             UserAgent = userAgent is { Length: > UserAgentMaxLength } ? userAgent[..UserAgentMaxLength] : userAgent,
         };
+
+    private static DateTimeOffset Earlier(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
 }

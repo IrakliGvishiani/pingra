@@ -16,8 +16,15 @@ namespace Pingra.Infrastructure;
 public static class AccountServices
 {
     /// <summary>Accounts, sessions and organizations (API only).</summary>
-    public static IServiceCollection AddPingraAccounts(this IServiceCollection services)
+    public static IServiceCollection AddPingraAccounts(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton(sp => new SessionLimits(
+            TimeSpan.FromDays(sp.GetRequiredService<IOptions<AuthOptions>>().Value.RefreshAbsoluteLifetimeDays)));
+
         services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.Password.RequiredLength = 10;

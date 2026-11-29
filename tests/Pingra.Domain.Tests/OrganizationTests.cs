@@ -150,6 +150,26 @@ public sealed class InvitationTests
         Assert.Equal(_now.AddDays(7), invitation.ExpiresAt);
     }
 
+    [Theory]
+    [InlineData("bob@example.com", "b***@example.com")]
+    [InlineData("a@example.com", "a***@example.com")]
+    public void The_masked_email_shows_the_first_letter_and_the_domain(string email, string masked) =>
+        Assert.Equal(masked, OrganizationInvitation.Create(email, OrganizationRole.Viewer, "h", Guid.NewGuid(), _now).MaskEmail());
+
+    [Fact]
+    public void Status_follows_acceptance_revocation_and_expiry()
+    {
+        var accepted = Create();
+        accepted.Accept(_now);
+        var revoked = Create();
+        revoked.Revoke(_now);
+
+        Assert.Equal(InvitationStatus.Pending, Create().StatusAt(_now));
+        Assert.Equal(InvitationStatus.Expired, Create().StatusAt(_now.AddDays(7)));
+        Assert.Equal(InvitationStatus.Accepted, accepted.StatusAt(_now.AddDays(8)));
+        Assert.Equal(InvitationStatus.Revoked, revoked.StatusAt(_now.AddDays(8)));
+    }
+
     [Fact]
     public void Ownership_cannot_be_given_by_invitation() =>
         Assert.Equal(ErrorCodes.ValidationFailed, Code(() => Create(OrganizationRole.Owner)));

@@ -156,6 +156,34 @@ public sealed class RefreshTokenFlowTests(AccountsFixture fixture) : AccountsTes
     }
 
     [Fact]
+    public async Task A_session_ends_30_days_after_login_however_often_it_is_refreshed()
+    {
+        var user = await NewUserAsync();
+        var cookie = user.Cookie;
+        for (var day = 0; day < 29; day += 10)
+        {
+            Advance(TimeSpan.FromDays(10).TotalSeconds - 60);
+            cookie = day < 20 ? await RotateAsync(cookie) : cookie;
+        }
+
+        // Day 30 minus a few minutes: still alive, and the new cookie ends with the family, not 14 days later.
+        var last = await RefreshAsync(cookie);
+        Assert.Equal(HttpStatusCode.OK, last.Status);
+        Assert.Equal(
+            1L,
+            await SqlAsync(
+                """
+                SELECT count(*) FROM refresh_tokens
+                WHERE user_id = @u AND used_at IS NULL AND expires_at = family_created_at + interval '30 days'
+                """,
+                ("u", user.Id)));
+
+        Advance(300);
+        await AssertRejectedAsync(last.Cookie);
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(user.Email)).Status);
+    }
+
+    [Fact]
     public async Task Logout_racing_a_refresh_never_leaves_a_usable_token()
     {
         for (var i = 0; i < 5; i++)

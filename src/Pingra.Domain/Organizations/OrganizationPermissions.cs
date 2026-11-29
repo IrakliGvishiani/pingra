@@ -12,6 +12,7 @@ public enum OrganizationRole
 public enum OrganizationAction
 {
     Read,
+    Leave,
     ViewInvitations,
     Invite,
     RevokeInvitation,
@@ -30,7 +31,7 @@ public static class OrganizationPermissions
 {
     public static bool Can(OrganizationRole role, OrganizationAction action) => action switch
     {
-        OrganizationAction.Read => Enum.IsDefined(role),
+        OrganizationAction.Read or OrganizationAction.Leave => Enum.IsDefined(role),
         OrganizationAction.ViewInvitations
             or OrganizationAction.Invite
             or OrganizationAction.RevokeInvitation

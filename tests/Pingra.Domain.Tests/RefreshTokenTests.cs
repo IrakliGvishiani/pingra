@@ -6,13 +6,15 @@ public sealed class RefreshTokenTests
 {
     private static readonly DateTimeOffset _t0 = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
 
-    private static RefreshToken Start() => RefreshToken.StartFamily(Guid.NewGuid(), "h0", _t0, "ip", "agent");
+    private static readonly TimeSpan _absolute = TimeSpan.FromDays(30);
+
+    private static RefreshToken Start() => RefreshToken.StartFamily(Guid.NewGuid(), "h0", _t0, _absolute, "ip", "agent");
 
     private static RefreshToken Next(RefreshToken token, int seconds) =>
-        token.IssueNext($"h{Guid.NewGuid()}", _t0.AddSeconds(seconds), null, null);
+        token.IssueNext($"h{Guid.NewGuid()}", _t0.AddSeconds(seconds), _absolute, null, null);
 
     private static RefreshDecision Evaluate(RefreshToken token, double seconds, RefreshToken[]? successors = null, RefreshToken[]? siblings = null) =>
-        token.Evaluate(successors ?? [], siblings ?? [], _t0.AddSeconds(seconds));
+        token.Evaluate(successors ?? [], siblings ?? [], _t0.AddSeconds(seconds), _absolute);
 
     [Fact]
     public void An_unused_token_rotates_and_links_to_its_successor()
@@ -93,9 +95,30 @@ public sealed class RefreshTokenTests
     }
 
     [Fact]
+    public void A_family_ends_at_the_absolute_lifetime_however_often_it_rotates()
+    {
+        var token = Start();
+        for (var day = 5; day < 30; day += 5)
+        {
+            token = token.IssueNext($"h{day}", _t0.AddDays(day), _absolute, null, null);
+            Assert.Equal(_t0, token.FamilyCreatedAt);
+        }
+
+        Assert.Equal(_t0.AddDays(30), token.ExpiresAt);
+        Assert.Equal(RefreshDecision.Rotate, token.Evaluate([], [], _t0.AddDays(30).AddTicks(-1), _absolute));
+        Assert.Equal(RefreshDecision.Reject, token.Evaluate([], [], _t0.AddDays(30), _absolute));
+    }
+
+    [Fact]
+    public void Shortening_the_absolute_lifetime_applies_to_existing_families()
+    {
+        Assert.Equal(RefreshDecision.Reject, Start().Evaluate([], [], _t0.AddDays(2), TimeSpan.FromDays(1)));
+    }
+
+    [Fact]
     public void A_long_user_agent_is_truncated()
     {
-        var token = RefreshToken.StartFamily(Guid.NewGuid(), "h", _t0, null, new string('x', 5000));
+        var token = RefreshToken.StartFamily(Guid.NewGuid(), "h", _t0, _absolute, null, new string('x', 5000));
         Assert.Equal(RefreshToken.UserAgentMaxLength, token.UserAgent!.Length);
     }
 }
