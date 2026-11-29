@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,7 +13,7 @@ public static class DevelopmentPlaceholderGuard
 {
     private static readonly string[] _markers = ["change_me", "change-me", "changeme"];
 
-    private static readonly string[] _guardedSections = ["ConnectionStrings", "Database", "Redis", "Jwt", "Email"];
+    private static readonly string[] _guardedSections = ["ConnectionStrings", "Database", "Redis", "Jwt", "Email", "Secrets"];
 
     /// <summary>Call right after the host is built, before anything connects or listens.</summary>
     public static void EnsureNoDevelopmentPlaceholders(this IHost host)
@@ -40,6 +41,15 @@ public static class DevelopmentPlaceholderGuard
             .Select(pair => pair.Key)
             .Order(StringComparer.Ordinal)];
 
-    public static bool IsPlaceholder(string value) =>
-        _markers.Any(marker => value.Contains(marker, StringComparison.OrdinalIgnoreCase));
+    public static bool IsPlaceholder(string value) => HasMarker(value) || HasMarker(DecodeBase64(value));
+
+    private static bool HasMarker(string text) =>
+        _markers.Any(marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Encryption keys are written in base64, which would hide the marker.</summary>
+    private static string DecodeBase64(string value)
+    {
+        var buffer = new byte[value.Length];
+        return Convert.TryFromBase64String(value, buffer, out var written) ? Encoding.ASCII.GetString(buffer, 0, written) : string.Empty;
+    }
 }

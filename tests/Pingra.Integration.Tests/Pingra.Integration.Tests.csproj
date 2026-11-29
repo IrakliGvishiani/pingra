@@ -20,4 +20,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../shared/FakeSecretProtector.cs" Link="Fixtures/FakeSecretProtector.cs" />
+  </ItemGroup>
 </Project>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Pingra.Application.Common;
 using Pingra.Application.Organizations;
+using Pingra.Application.Security;
 using Pingra.Infrastructure.Health;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Infrastructure.Redis;
@@ -59,6 +60,17 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        return services;
+    }
+
+    /// <summary>Encryption of stored secrets, for every host that writes or reads them.</summary>
+    public static IServiceCollection AddPingraSecrets(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<SecretEncryptionOptions>()
+            .Bind(configuration.GetSection(SecretEncryptionOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
         return services;
     }
 

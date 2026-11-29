@@ -25,6 +25,7 @@ builder.Services.AddPingraOpenApi();
 builder.Services.AddPingraPersistence(builder.Configuration);
 builder.Services.AddPingraJwtOptions(builder.Configuration);
 builder.Services.AddPingraRedis(builder.Configuration);
+builder.Services.AddPingraSecrets(builder.Configuration);
 builder.Services.AddPingraApplication();
 builder.Services.AddPingraAccounts(builder.Configuration);
 builder.Services.AddPingraEmail(builder.Configuration);

@@ -62,6 +62,7 @@ public sealed class StartupGuardTests(ApiFixture fixture)
     [InlineData("Redis:ConnectionString")]
     [InlineData("Jwt:SigningKey")]
     [InlineData("Email:Password")]
+    [InlineData("Secrets:Encryption:Keys:any")]
     [InlineData("ConnectionStrings:Any")]
     public void Every_secret_section_is_guarded(string key)
     {
@@ -83,6 +84,32 @@ public sealed class StartupGuardTests(ApiFixture fixture)
 
         var path = Path.Combine(root.FullName, "src", "Pingra.Worker", "bin", target.Parent!.Name, target.Name, "Pingra.Worker.dll");
         return File.Exists(path) ? path : throw new FileNotFoundException("Worker is not built.", path);
+    }
+
+    [Theory]
+    [InlineData("DEVKEY", "Refusing to start")]
+    [InlineData(null, "")]
+    [InlineData("c2hvcnQ=", "")]
+    public async Task Api_refuses_a_placeholder_missing_or_short_encryption_key(string? key, string message)
+    {
+        var value = key == "DEVKEY" ? Convert.ToBase64String("pingra_dev_change_me_32_bytes_ok"u8) : key;
+        await using var factory = await fixture.CreateFactoryAsync(
+            "Production", settings: new() { ["Secrets:Encryption:Keys:test"] = value });
+        var ex = Assert.ThrowsAny<Exception>(() => factory.Server);
+        Assert.True(ex is InvalidOperationException or OptionsValidationException, ex.GetType().Name);
+        Assert.Contains(message, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Secrets:Encryption", ex.Message, StringComparison.Ordinal);
+        if (!string.IsNullOrEmpty(value))
+        {
+            Assert.DoesNotContain(value, ex.ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_development_key_is_recognized_although_it_is_base64()
+    {
+        Assert.True(DevelopmentPlaceholderGuard.IsPlaceholder(Convert.ToBase64String("pingra_dev_change_me_32_bytes_ok"u8)));
+        Assert.False(DevelopmentPlaceholderGuard.IsPlaceholder(Convert.ToBase64String(new byte[32])));
     }
 
     [Theory]

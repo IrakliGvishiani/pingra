@@ -1,3 +1,4 @@
+using Pingra.Infrastructure;
 using Pingra.Infrastructure.Security;
 using Pingra.Worker;
 using Serilog;
@@ -5,6 +6,7 @@ using Serilog;
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddPingraWorker(builder.Configuration);
+builder.Services.AddPingraSecrets(builder.Configuration);
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)

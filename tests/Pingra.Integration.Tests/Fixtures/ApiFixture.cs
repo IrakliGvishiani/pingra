@@ -36,10 +36,11 @@ public sealed class ApiFixture : IAsyncLifetime
         Action<IServiceCollection>? configureServices = null,
         string? jwtSigningKey = null,
         string? databaseConnectionString = null,
-        bool? applyMigrations = null)
+        bool? applyMigrations = null,
+        Dictionary<string, string?>? settings = null)
     {
         var database = databaseConnectionString ?? await Postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
-        return new PingraApiFactory(environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey(), applyMigrations);
+        return new PingraApiFactory(environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey(), applyMigrations, settings);
     }
 }
 
@@ -49,7 +50,8 @@ public sealed class PingraApiFactory(
     string redisConnectionString,
     Action<IServiceCollection>? configureServices,
     string jwtSigningKey,
-    bool? applyMigrations) : WebApplicationFactory<ApiAssembly>
+    bool? applyMigrations,
+    Dictionary<string, string?>? settings) : WebApplicationFactory<ApiAssembly>
 {
     public string DatabaseConnectionString => databaseConnectionString;
 
@@ -61,9 +63,16 @@ public sealed class PingraApiFactory(
             ["Database:ConnectionString"] = databaseConnectionString,
             ["Redis:ConnectionString"] = redisConnectionString,
             ["Jwt:SigningKey"] = jwtSigningKey,
+            ["Secrets:Encryption:ActiveKeyId"] = "test",
+            ["Secrets:Encryption:Keys:test"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             ["Email:Host"] = "127.0.0.1",
             ["Email:FromAddress"] = "no-reply@pingra.localhost",
         }));
+
+        if (settings is not null)
+        {
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
+        }
 
         if (applyMigrations is { } apply)
         {
