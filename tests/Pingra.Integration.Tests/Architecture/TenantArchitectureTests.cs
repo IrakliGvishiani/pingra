@@ -141,4 +141,21 @@ public sealed class EndpointArchitectureTests(AccountsFixture fixture)
         Assert.True(paths.GetProperty("/api/v1/auth/me").GetProperty("get").TryGetProperty("security", out _));
         Assert.False(paths.GetProperty("/api/v1/auth/login").GetProperty("post").TryGetProperty("security", out _));
     }
+
+    [Fact]
+    public async Task OpenApi_document_describes_a_partial_update_like_the_json_that_is_sent()
+    {
+        var json = await fixture.Http.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        Assert.False(schemas.GetProperty("UpdateMonitorInput").TryGetProperty("required", out _));
+        Assert.False(schemas.GetProperty("MonitorHeaderInput").TryGetProperty("required", out _));
+        var optional = schemas.EnumerateObject().Where(s => s.Name.StartsWith("OptionalOf", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(optional);
+        Assert.All(optional, s => Assert.False(s.Value.TryGetProperty("properties", out _), s.Name));
+        Assert.Equal(
+            "#/components/schemas/MonitorHeaderInput",
+            schemas.GetProperty("OptionalOfIReadOnlyListOfMonitorHeaderInput").GetProperty("items").GetProperty("$ref").GetString());
+    }
 }

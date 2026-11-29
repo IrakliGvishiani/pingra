@@ -15,7 +15,7 @@ namespace Pingra.Integration.Tests.Organizations;
 [Collection(AccountsCollection.Name)]
 public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest(fixture)
 {
-    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId);
+    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId);
 
     private async Task<Tenant> NewTenantAsync()
     {
@@ -24,7 +24,8 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         var member = await NewMemberAsync(org, owner, "Member");
         var email = NewEmail();
         var invitation = await PostAsync($"{Orgs}/{org}/invitations", new { email, role = "Viewer" }, owner);
-        return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid());
+        var monitor = await PostAsync($"{Orgs}/{org}/monitors", new { name = "M", url = "https://example.com", intervalSeconds = 300 }, owner);
+        return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid(), monitor.Json.GetProperty("id").GetGuid());
     }
 
     /// <summary>Discovered from routing, so a new tenant endpoint is covered without touching this test.</summary>
@@ -38,11 +39,12 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     private static string Path(string pattern, Guid org, Tenant ids) => pattern
         .Replace("{orgId:guid}", org.ToString(), StringComparison.Ordinal)
         .Replace("{userId:guid}", ids.Member.Id.ToString(), StringComparison.Ordinal)
-        .Replace("{invitationId:guid}", ids.InvitationId.ToString(), StringComparison.Ordinal);
+        .Replace("{invitationId:guid}", ids.InvitationId.ToString(), StringComparison.Ordinal)
+        .Replace("{monitorId:guid}", ids.MonitorId.ToString(), StringComparison.Ordinal);
 
     private static object? Body(HttpMethod method, Tenant ids) => method == HttpMethod.Get || method == HttpMethod.Delete
         ? null
-        : new { name = "Hacked", role = "Viewer", email = "x@example.com", userId = ids.Member.Id };
+        : new { name = "Hacked", role = "Viewer", email = "x@example.com", userId = ids.Member.Id, url = "https://evil.example", intervalSeconds = 300 };
 
     private async Task<string?> SnapshotAsync(Guid org) => (string?)await SqlAsync(
         """
@@ -50,6 +52,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
           (SELECT o::text FROM organizations o WHERE id = @o),
           (SELECT string_agg(m::text, ',' ORDER BY m.user_id) FROM organization_members m WHERE organization_id = @o),
           (SELECT string_agg(i::text, ',' ORDER BY i.id) FROM organization_invitations i WHERE organization_id = @o),
+          (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM monitors x WHERE organization_id = @o),
           (SELECT count(*) FROM audit_log WHERE organization_id = @o))
         """,
         ("o", org));
@@ -58,10 +61,10 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     public void All_tenant_endpoints_are_discovered()
     {
         // Guards the discovery itself: an empty list would make the tests below pass vacuously.
-        Assert.Equal(11, TenantEndpoints().Count);
+        Assert.Equal(18, TenantEndpoints().Count);
         Assert.All(
             TenantEndpoints(),
-            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty)), StringComparison.Ordinal));
+            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty)), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -175,6 +178,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         Assert.Equal([a.Id], await db.Organizations.Select(o => o.Id).ToListAsync(Ct));
         Assert.Equal([a.Id], await db.OrganizationMembers.Select(m => m.OrganizationId).Distinct().ToListAsync(Ct));
         Assert.Equal([a.Id], await db.OrganizationInvitations.Select(i => i.OrganizationId).Distinct().ToListAsync(Ct));
+        Assert.Equal([a.Id], await db.Monitors.Select(m => m.OrganizationId).Distinct().ToListAsync(Ct));
         Assert.Equal([a.Id], await db.AuditLog.Select(e => e.OrganizationId).Distinct().ToListAsync(Ct));
     }
 
@@ -188,6 +192,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         Assert.False(await db.Organizations.AnyAsync(Ct));
         Assert.False(await db.OrganizationMembers.AnyAsync(Ct));
         Assert.False(await db.OrganizationInvitations.AnyAsync(Ct));
+        Assert.False(await db.Monitors.AnyAsync(Ct));
         Assert.False(await db.AuditLog.AnyAsync(Ct));
     }
 
@@ -202,6 +207,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         var db = scope.ServiceProvider.GetRequiredService<PingraDbContext>();
 
         await db.OrganizationInvitations.ExecuteDeleteAsync(Ct);
+        await db.Monitors.ExecuteDeleteAsync(Ct);
         await db.Organizations.ExecuteUpdateAsync(s => s.SetProperty(o => o.Name, "Hacked"), Ct);
         Assert.Equal(0, await db.OrganizationMembers.Where(m => m.OrganizationId == victim.Id).ExecuteDeleteAsync(Ct));
 

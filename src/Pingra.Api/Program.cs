@@ -1,6 +1,7 @@
 using Pingra.Api.Auth;
 using Pingra.Api.Diagnostics;
 using Pingra.Api.Health;
+using Pingra.Api.Monitors;
 using Pingra.Api.Organizations;
 using Pingra.Application;
 using Pingra.Infrastructure;
@@ -20,6 +21,7 @@ builder.Services.AddSerilog((services, logger) => logger
 builder.Services.AddPingraProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new OptionalJsonConverterFactory()));
 builder.Services.AddPingraOpenApi();
 
 builder.Services.AddPingraPersistence(builder.Configuration);
@@ -59,6 +61,7 @@ app.MapPingraHealthEndpoints();
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
 api.MapOrganizationEndpoints();
+api.MapMonitorEndpoints();
 
 if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {

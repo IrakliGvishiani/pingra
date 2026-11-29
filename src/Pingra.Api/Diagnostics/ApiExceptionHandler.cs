@@ -42,6 +42,11 @@ internal sealed class ApiExceptionHandler(IProblemDetailsService problemDetails)
             },
             Detail = exception.Message,
         };
+        foreach (var (name, value) in exception.Extensions)
+        {
+            problem.Extensions[name] = value;
+        }
+
         problem.Extensions["code"] = exception.Code;
         if (exception.Errors.Count > 0)
         {

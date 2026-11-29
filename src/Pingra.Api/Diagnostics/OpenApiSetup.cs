@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
+using Pingra.Application.Common;
 
 namespace Pingra.Api.Diagnostics;
 
@@ -24,6 +25,18 @@ public static class OpenApiSetup
                 Description = "Access token from POST /api/v1/auth/login.",
             };
             return Task.CompletedTask;
+        });
+        options.AddSchemaTransformer(async (schema, context, ct) =>
+        {
+            // Optional<T> is sent like T.
+            var type = context.JsonTypeInfo.Type;
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Optional<>))
+            {
+                var inner = await context.GetOrCreateSchemaAsync(type.GetGenericArguments()[0], null, ct);
+                schema.Type = inner.Type | JsonSchemaType.Null;
+                schema.Format = inner.Format;
+                schema.Items = inner.Items;
+            }
         });
         options.AddOperationTransformer((operation, context, _) =>
         {
