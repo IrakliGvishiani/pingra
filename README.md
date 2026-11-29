@@ -190,5 +190,7 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0006](docs/adr/0006-multi-tenancy.md) | Multi-tenancy with a shared schema |
 | [0007](docs/adr/0007-uuidv7-and-timestamptz.md) | UUIDv7 ids and `timestamptz` |
 | [0008](docs/adr/0008-refresh-token-cookie.md) | Rotating refresh token in an HttpOnly cookie |
+| [0009](docs/adr/0009-engineering-standards.md) | Engineering standards: pragmatic OOP and SOLID |
 
 Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).
+Engineering standards: [docs/engineering-standards.md](docs/engineering-standards.md).
