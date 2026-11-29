@@ -34,11 +34,6 @@ describe('ApiError', () => {
     expect(from(0, new ProgressEvent('error')).code).toBe('network_error');
     expect(ApiError.from(new TypeError('x')).code).toBe('network_error');
   });
-
-  it('knows temporary failures', () => {
-    expect([0, 500, 503].every((s) => new ApiError(s, 'x').isTemporary)).toBe(true);
-    expect([400, 401, 404, 429].some((s) => new ApiError(s, 'x').isTemporary)).toBe(false);
-  });
 });
 
 describe('Error messages', () => {

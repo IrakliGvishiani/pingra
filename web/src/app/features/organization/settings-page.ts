@@ -5,7 +5,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
-import { Observable, firstValueFrom } from 'rxjs';
 import { MemberDto } from '../../core/api/models';
 import { OrganizationApi } from '../../core/api/organization-api';
 import { AuthService } from '../../core/auth/auth.service';
@@ -66,7 +65,7 @@ import { SLUG_PATTERN } from '../organizations/slug';
                 }
               </mat-select>
             </mat-form-field>
-            <button matButton="outlined" type="button" [disabled]="newOwner() === null || busy()" (click)="transfer()">
+            <button matButton="outlined" type="button" [disabled]="newOwner() === null || action.busy()" (click)="transfer()">
               Transfer
             </button>
           </div>
@@ -76,7 +75,7 @@ import { SLUG_PATTERN } from '../organizations/slug';
       <section aria-labelledby="delete">
         <h2 id="delete">Delete organization</h2>
         <p>This deletes the organization with all its data. It cannot be undone.</p>
-        <button matButton="outlined" class="danger" type="button" [disabled]="busy()" (click)="remove()">
+        <button matButton="outlined" class="danger" type="button" [disabled]="action.busy()" (click)="remove()">
           Delete organization
         </button>
       </section>
@@ -100,7 +99,7 @@ export class SettingsPage {
   protected readonly submission = new Submission(this.form);
   protected readonly members = new Loadable<readonly MemberDto[]>();
   protected readonly newOwner = signal<string | null>(null);
-  protected readonly busy = signal(false);
+  protected readonly action = new Submission(null, (error) => this.errors.handle(error));
   protected readonly allowed = computed(() => can(this.current.role(), 'update'));
   protected readonly candidates = computed(() =>
     (this.members.value() ?? []).filter((m) => m.userId !== this.auth.claims()?.userId),
@@ -118,6 +117,10 @@ export class SettingsPage {
         });
       }
     });
+  }
+
+  private requireId(): string {
+    return this.current.organization()!.id;
   }
 
   protected loadMembers(): void {
@@ -157,7 +160,7 @@ export class SettingsPage {
         message: `${member.displayName} becomes Owner and you become Admin.`,
         action: 'Transfer',
       }));
-    if (confirmed && (await this.run((id) => this.api.transferOwnership(id, member.userId)))) {
+    if (confirmed && (await this.action.run(() => this.api.transferOwnership(this.requireId(), member.userId)))) {
       this.toast.show(`${member.displayName} is now the Owner.`);
       await this.current.reload().catch((error: unknown) => this.errors.handle(error));
       await this.store.refresh().catch(() => undefined);
@@ -172,29 +175,11 @@ export class SettingsPage {
       action: 'Delete forever',
       typeToConfirm: name,
     });
-    if (confirmed && (await this.run((id) => this.api.remove(id)))) {
+    if (confirmed && (await this.action.run(() => this.api.remove(this.requireId())))) {
       this.toast.show(`${name} was deleted.`);
       this.current.clear();
       await this.store.refresh().catch(() => undefined);
       await this.router.navigateByUrl('/');
-    }
-  }
-
-  private async run(action: (id: string) => Observable<unknown>): Promise<boolean> {
-    const id = this.organizationId();
-    if (id === null || this.busy()) {
-      return false;
-    }
-
-    this.busy.set(true);
-    try {
-      await firstValueFrom(action(id), { defaultValue: null });
-      return true;
-    } catch (error) {
-      await this.errors.handle(error);
-      return false;
-    } finally {
-      this.busy.set(false);
     }
   }
 }

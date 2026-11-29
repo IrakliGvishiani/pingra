@@ -1,7 +1,6 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
-import { Observable, firstValueFrom } from 'rxjs';
 import { MemberDto, Role } from '../../core/api/models';
 import { OrganizationApi } from '../../core/api/organization-api';
 import { AuthService } from '../../core/auth/auth.service';
@@ -11,6 +10,7 @@ import { OrganizationsStore } from '../../core/organizations/organizations.store
 import { ConfirmService } from '../../core/ui/confirm-dialog';
 import { Loadable } from '../../core/ui/loadable';
 import { StatePanel } from '../../core/ui/state-panel';
+import { Submission } from '../../core/ui/submission';
 import { ToastService } from '../../core/ui/toast.service';
 import { MemberList } from './member-list';
 
@@ -29,12 +29,12 @@ import { MemberList } from './member-list';
         [members]="members.value() ?? []"
         [role]="current.role()"
         [userId]="userId()"
-        [busy]="busy()"
+        [busy]="action.busy()"
         (changeRole)="changeRole($event.member, $event.role)"
         (remove)="remove($event)"
       />
     </app-state-panel>
-    <button matButton="outlined" type="button" [disabled]="busy()" (click)="leave()">Leave organization</button>
+    <button matButton="outlined" type="button" [disabled]="action.busy()" (click)="leave()">Leave organization</button>
   `,
 })
 export class MembersPage {
@@ -48,7 +48,7 @@ export class MembersPage {
   protected readonly current = inject(CurrentOrganization);
 
   protected readonly members = new Loadable<readonly MemberDto[]>();
-  protected readonly busy = signal(false);
+  protected readonly action = new Submission(null, (error) => this.errors.handle(error));
   protected readonly userId = computed(() => this.auth.claims()?.userId ?? null);
   private readonly organizationId = computed(() => this.current.organization()?.id ?? null);
 
@@ -59,6 +59,10 @@ export class MembersPage {
         untracked(() => this.load());
       }
     });
+  }
+
+  private requireId(): string {
+    return this.current.organization()!.id;
   }
 
   protected load(keep = false): Promise<unknown> {
@@ -76,7 +80,7 @@ export class MembersPage {
         action: 'Change my role',
       }));
     if (confirmed) {
-      const done = await this.run((id) => this.api.changeRole(id, member.userId, role));
+      const done = await this.action.run(() => this.api.changeRole(this.requireId(), member.userId, role));
       if (done) {
         this.toast.show(`${member.displayName} is now ${role}.`);
       }
@@ -95,7 +99,7 @@ export class MembersPage {
       action: 'Remove',
     });
     if (confirmed) {
-      if (await this.run((id) => this.api.removeMember(id, member.userId))) {
+      if (await this.action.run(() => this.api.removeMember(this.requireId(), member.userId))) {
         this.toast.show(`${member.displayName} was removed.`);
       }
       await this.load(true);
@@ -109,7 +113,7 @@ export class MembersPage {
       message: 'You will lose access until someone invites you again.',
       action: 'Leave',
     });
-    if (confirmed && (await this.run((id) => this.api.leave(id)))) {
+    if (confirmed && (await this.action.run(() => this.api.leave(this.requireId())))) {
       this.toast.show(`You left ${name}.`);
       this.current.clear();
       await this.store.refresh().catch(() => undefined);
@@ -120,23 +124,5 @@ export class MembersPage {
   private async afterOwnChange(): Promise<void> {
     await this.current.reload().catch((error: unknown) => this.errors.handle(error));
     await this.store.refresh().catch(() => undefined);
-  }
-
-  private async run(action: (id: string) => Observable<unknown>): Promise<boolean> {
-    const id = this.organizationId();
-    if (id === null || this.busy()) {
-      return false;
-    }
-
-    this.busy.set(true);
-    try {
-      await firstValueFrom(action(id), { defaultValue: null });
-      return true;
-    } catch (error) {
-      await this.errors.handle(error);
-      return false;
-    } finally {
-      this.busy.set(false);
-    }
   }
 }

@@ -15,11 +15,6 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 
-  /** The server was not reachable or broken. Says nothing about the request or the session. */
-  get isTemporary(): boolean {
-    return this.status === 0 || this.status >= 500;
-  }
-
   static from(error: unknown): ApiError {
     if (error instanceof ApiError) {
       return error;
