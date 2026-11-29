@@ -25,6 +25,9 @@ public static class ErrorCodes
     public const string InvitationAccepted = "invitation_already_accepted";
     public const string InvalidTransfer = "invalid_transfer";
 
+    public const string MonitorNotFound = "monitor_not_found";
+    public const string PlanLimitReached = "plan_limit_reached";
+
     // Field-level codes
     public const string Required = "required";
     public const string TooLong = "too_long";
@@ -33,4 +36,17 @@ public static class ErrorCodes
     public const string Reserved = "reserved";
     public const string OutOfRange = "out_of_range";
     public const string PasswordPolicy = "password_policy";
+
+    // Field-level codes of monitors
+    public const string SchemeNotAllowed = "scheme_not_allowed";
+    public const string CredentialsNotAllowed = "credentials_not_allowed";
+    public const string IntervalBelowPlanMinimum = "interval_below_plan_minimum";
+    public const string ExceedsInterval = "exceeds_interval";
+    public const string TooManyItems = "too_many_items";
+    public const string TooMany = "too_many";
+    public const string InvalidName = "invalid_name";
+    public const string ForbiddenHeader = "forbidden_header";
+    public const string DuplicateName = "duplicate_name";
+    public const string SecretHeaderValueRequired = "secret_header_value_required";
+    public const string NotAllowedForMethod = "not_allowed_for_method";
 }

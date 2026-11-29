@@ -12,4 +12,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../shared/expected-status.json" Link="shared/expected-status.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

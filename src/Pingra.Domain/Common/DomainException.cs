@@ -33,6 +33,9 @@ public sealed class DomainException : Exception
 
     public IReadOnlyList<FieldError> Errors { get; } = [];
 
+    /// <summary>Additional facts for the client, for example a limit. Never secrets.</summary>
+    public IReadOnlyDictionary<string, object> Extensions { get; init; } = new Dictionary<string, object>();
+
     public static DomainException Invalid(params IReadOnlyList<FieldError> errors) => new(errors);
 
     public static DomainException Forbidden() =>

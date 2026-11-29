@@ -1,0 +1,165 @@
+using Pingra.Domain.Common;
+
+namespace Pingra.Domain.Monitors;
+
+/// <summary>
+/// An HTTP endpoint that is checked on a schedule. OrganizationId is assigned from the current tenant on save.
+/// State, counters and the lease belong to the check engine (phase 3); here they only have their initial values.
+/// </summary>
+public sealed class Monitor : ITenantEntity
+{
+    private List<MonitorHeader> _headers = [];
+
+    private Monitor()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid OrganizationId { get; private set; }
+
+    public MonitorName Name { get; private set; } = null!;
+
+    public MonitorUrl Url { get; private set; } = null!;
+
+    public MonitorMethod Method { get; private set; }
+
+    public IReadOnlyList<MonitorHeader> Headers => _headers;
+
+    public string? Body { get; private set; }
+
+    public ExpectedStatus ExpectedStatus { get; private set; } = null!;
+
+    public int? MaxResponseMs { get; private set; }
+
+    public string? BodyContains { get; private set; }
+
+    public CheckInterval Interval { get; private set; } = null!;
+
+    public int TimeoutSeconds { get; private set; }
+
+    public int FailureThreshold { get; private set; }
+
+    public int RecoveryThreshold { get; private set; }
+
+    public bool IsPaused { get; private set; }
+
+    public MonitorState State { get; private set; }
+
+    public int ConsecutiveFailures { get; private set; }
+
+    public int ConsecutiveSuccesses { get; private set; }
+
+    public DateTimeOffset? LastCheckedAt { get; private set; }
+
+    public DateTimeOffset NextRunAt { get; private set; }
+
+    public string? LeaseOwner { get; private set; }
+
+    public DateTimeOffset? LeaseUntil { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public static Monitor Create(
+        MonitorName name,
+        MonitorTarget target,
+        MonitorSchedule schedule,
+        MonitorExpectations expectations,
+        IReadOnlyList<MonitorHeader> headers,
+        DateTimeOffset now)
+    {
+        var monitor = new Monitor { Id = Guid.CreateVersion7(now), CreatedAt = now, NextRunAt = now };
+        monitor.Rename(name, now);
+        monitor.ChangeTarget(target, now);
+        monitor.ChangeSchedule(schedule, now);
+        monitor.ChangeExpectations(expectations, now);
+        monitor.ReplaceHeaders(headers, now);
+        return monitor;
+    }
+
+    public void Rename(MonitorName name, DateTimeOffset now)
+    {
+        Name = name;
+        UpdatedAt = now;
+    }
+
+    public void ChangeTarget(MonitorTarget target, DateTimeOffset now)
+    {
+        Url = target.Url;
+        Method = target.Method;
+        Body = target.Body;
+        UpdatedAt = now;
+    }
+
+    public void ChangeSchedule(MonitorSchedule schedule, DateTimeOffset now)
+    {
+        Interval = schedule.Interval;
+        TimeoutSeconds = schedule.TimeoutSeconds;
+        UpdatedAt = now;
+
+        // A shorter interval applies at once and not only after the next run of the old one.
+        var latest = now + schedule.Interval.Duration;
+        if (NextRunAt > latest)
+        {
+            NextRunAt = latest;
+        }
+    }
+
+    public void ChangeExpectations(MonitorExpectations expectations, DateTimeOffset now)
+    {
+        ExpectedStatus = expectations.Status;
+        MaxResponseMs = expectations.MaxResponseMs;
+        BodyContains = expectations.BodyContains;
+        FailureThreshold = expectations.FailureThreshold;
+        RecoveryThreshold = expectations.RecoveryThreshold;
+        UpdatedAt = now;
+    }
+
+    public void ReplaceHeaders(IReadOnlyList<MonitorHeader> headers, DateTimeOffset now)
+    {
+        if (headers.Count > MonitorHeader.MaxCount)
+        {
+            throw DomainException.Invalid(new FieldError(
+                "headers", ErrorCodes.TooMany, $"At most {MonitorHeader.MaxCount} headers are allowed."));
+        }
+
+        if (headers.DistinctBy(h => h.Name, StringComparer.OrdinalIgnoreCase).Count() != headers.Count)
+        {
+            throw DomainException.Invalid(new FieldError("headers", ErrorCodes.DuplicateName, "Header names must be unique."));
+        }
+
+        _headers = [.. headers];
+        UpdatedAt = now;
+    }
+
+    public MonitorHeader? FindHeader(string name) => _headers.Find(h => h.HasName(name));
+
+    /// <summary>False when it was paused already.</summary>
+    public bool Pause(DateTimeOffset now)
+    {
+        if (IsPaused)
+        {
+            return false;
+        }
+
+        IsPaused = true;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>False when it was not paused. A resumed monitor is due at once.</summary>
+    public bool Resume(DateTimeOffset now)
+    {
+        if (!IsPaused)
+        {
+            return false;
+        }
+
+        IsPaused = false;
+        NextRunAt = now;
+        UpdatedAt = now;
+        return true;
+    }
+}

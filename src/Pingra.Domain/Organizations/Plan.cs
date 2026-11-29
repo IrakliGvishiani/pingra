@@ -1,3 +1,6 @@
+using Pingra.Domain.Common;
+using Pingra.Domain.Monitors;
+
 namespace Pingra.Domain.Organizations;
 
 /// <summary>Limits of a subscription plan. Plans are global reference data, not tenant data.</summary>
@@ -33,6 +36,24 @@ public sealed class Plan
     public int MaxApiKeys { get; private set; }
 
     public int MaxStatusPages { get; private set; }
+
+    /// <summary>Paused monitors count, too.</summary>
+    public void EnsureRoomForMonitor(int usage)
+    {
+        if (usage >= MaxMonitors)
+        {
+            throw new DomainException(
+                ErrorKind.Forbidden, ErrorCodes.PlanLimitReached, $"The {Name} plan allows {MaxMonitors} monitors.")
+            {
+                Extensions = new Dictionary<string, object> { ["limit"] = MaxMonitors, ["usage"] = usage },
+            };
+        }
+    }
+
+    /// <summary>Null when the plan allows the interval.</summary>
+    public FieldError? CheckInterval(CheckInterval interval, string field) => interval.Seconds < MinIntervalSeconds
+        ? new FieldError(field, ErrorCodes.IntervalBelowPlanMinimum, $"The {Name} plan allows intervals from {MinIntervalSeconds} seconds.")
+        : null;
 
     /// <summary>Plans are written by developers, so a wrong one is a programming error and not a domain error.</summary>
     public static Plan Define(
