@@ -246,6 +246,16 @@ public sealed class OrganizationTests(AccountsFixture fixture) : AccountsTest(fi
             },
             204, 204, 403, 403);
 
+        await Expect(
+            "leave",
+            async u =>
+            {
+                // The last Owner is the only one who may not.
+                var leaver = u == owner ? owner : await NewMemberAsync(org, owner, u == actors[1] ? "Admin" : u == actors[2] ? "Member" : "Viewer");
+                return await DeleteAsync($"{root}/members/me", leaver);
+            },
+            409, 204, 204, 204);
+
         await Expect("change role", u => PatchAsync($"{root}/members/{actors[3].Id}", new { role = "Viewer" }, u), 200, 403, 403, 403);
 
         foreach (var (role, statuses) in new[]

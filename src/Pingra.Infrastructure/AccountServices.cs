@@ -48,6 +48,7 @@ public static class AccountServices
         services.AddScoped<IProfileWriter, ProfileWriter>();
         services.AddScoped<IPasswordChanger, PasswordChanger>();
         services.AddScoped<IOtherSessions, OtherSessions>();
+        services.AddScoped<IInvitationPreviewReader, InvitationPreviewReader>();
         services.AddScoped<IAuthTokenStore, AuthTokenStore>();
         services.AddScoped<IOrganizationStore, OrganizationStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();

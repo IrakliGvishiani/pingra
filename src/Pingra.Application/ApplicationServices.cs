@@ -15,6 +15,8 @@ public static class ApplicationServices
         services.AddScoped<PasswordRules>();
         services.AddScoped<ChangePassword>();
         services.AddScoped<UpdateProfile>();
+        services.AddScoped<LeaveOrganization>();
+        services.AddScoped<PreviewInvitation>();
         services.AddScoped<EmailJobHandler>();
         return services;
     }

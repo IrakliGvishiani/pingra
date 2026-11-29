@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pingra.Api.Organizations;
 using Pingra.Application.Common;
+using Pingra.Application.Organizations;
 using Pingra.Domain.Common;
 using Pingra.Domain.Organizations;
 using Pingra.Infrastructure.Persistence;
@@ -24,7 +25,7 @@ public sealed partial class TenantModelTests
     {
         var builder = new DbContextOptionsBuilder<PingraDbContext>();
         builder.UsePingraPostgres("Host=unused");
-        return new PingraDbContext(builder.Options, new CurrentTenant(), new AnonymousUser());
+        return new PingraDbContext(builder.Options, new CurrentTenant(), new AnonymousUser(), new PresentedInvitation());
     }
 
     [Fact]
@@ -94,6 +95,7 @@ public sealed class EndpointArchitectureTests(AccountsFixture fixture)
     [
         "/api/v1/auth/register", "/api/v1/auth/confirm-email", "/api/v1/auth/resend-confirmation", "/api/v1/auth/login",
         "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
+        "/api/v1/invitations/preview", // the token is the authorization
     ];
 
     private List<RouteEndpoint> Endpoints() =>

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Pingra.Application.Common;
+using Pingra.Application.Organizations;
 using Pingra.Infrastructure.Health;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Infrastructure.Redis;
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<ICurrentTenant, CurrentTenant>();
         services.TryAddScoped<ICurrentUser, AnonymousUser>();
+        services.TryAddScoped<IPresentedInvitation, PresentedInvitation>();
 
         services.AddDbContext<PingraDbContext>((sp, options) =>
             options.UsePingraPostgres(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));

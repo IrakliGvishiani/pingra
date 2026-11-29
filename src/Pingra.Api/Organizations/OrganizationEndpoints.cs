@@ -34,6 +34,8 @@ public static class OrganizationEndpoints
         MapMembers(tenant.MapGroup("/members").WithTags("Members"));
         MapInvitations(tenant.MapGroup("/invitations").WithTags("Invitations"));
 
+        MapPreview(api);
+
         // Not a tenant route: the invitee is not a member yet.
         api.MapPost("/invitations/accept", async (TokenRequest request, OrganizationService service, CancellationToken ct) =>
                 Results.Ok(await service.AcceptInvitationAsync(request.Token, ct)))
@@ -43,6 +45,15 @@ public static class OrganizationEndpoints
             .Produces<OrganizationDto>()
             .WithProblems(400, 401, 404, 409);
     }
+
+    private static void MapPreview(RouteGroupBuilder api) =>
+        api.MapGet("/invitations/preview", async (string? token, PreviewInvitation useCase, CancellationToken ct) =>
+                Results.Ok(await useCase.ExecuteAsync(token, ct)))
+            .AddEndpointFilter<NoStoreFilter>()
+            .WithTags("Invitations")
+            .WithSummary("What an invitation is about. Anonymous: possession of the token is the authorization.")
+            .Produces<InvitationPreviewDto>()
+            .WithProblems(404);
 
     private static void MapOwn(RouteGroupBuilder group)
     {
@@ -116,6 +127,16 @@ public static class OrganizationEndpoints
             .WithSummary("Change the role of a member (Owner).")
             .Produces<MemberDto>()
             .WithProblems(400, 401, 403, 404, 409);
+
+        group.MapDelete("/me", async (Guid orgId, LeaveOrganization useCase, CancellationToken ct) =>
+            {
+                await useCase.ExecuteAsync(ct);
+                return Results.NoContent();
+            })
+            .RequireOrganization(OrganizationAction.Leave)
+            .WithSummary("Leave the organization (every role; not the last Owner).")
+            .Produces(StatusCodes.Status204NoContent)
+            .WithProblems(401, 404, 409);
 
         group.MapDelete("/{userId:guid}", async (
                 Guid orgId,

@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Pingra.Application.Common;
+using Pingra.Application.Organizations;
 using Pingra.Domain.Auditing;
 using Pingra.Domain.Auth;
 using Pingra.Domain.Common;
@@ -11,7 +12,7 @@ using Pingra.Infrastructure.Identity;
 namespace Pingra.Infrastructure.Persistence;
 
 public sealed class PingraDbContext(
-    DbContextOptions<PingraDbContext> options, ICurrentTenant tenant, ICurrentUser currentUser)
+    DbContextOptions<PingraDbContext> options, ICurrentTenant tenant, ICurrentUser currentUser, IPresentedInvitation presented)
     : IdentityUserContext<ApplicationUser, Guid>(options)
 {
     /// <summary>Name of the global query filter every tenant entity must have.</summary>
@@ -39,6 +40,8 @@ public sealed class PingraDbContext(
     private Guid? UserId => currentUser.Id;
 
     private string? UserEmail => currentUser.NormalizedEmail;
+
+    private string? PresentedHash => presented.TokenHash;
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -85,13 +88,16 @@ public sealed class PingraDbContext(
 
     private void ApplyTenantFilters(ModelBuilder builder)
     {
-        // Inside a tenant: that tenant only. Outside: only what belongs to the caller personally.
+        // Inside a tenant: that tenant only. Outside: only what belongs to the caller personally,
+        // and the one invitation whose token was presented, with its organization.
         SetFilter<Organization>(builder, o =>
-            o.Id == TenantId || (TenantId == null && o.Members.Any(m => m.UserId == UserId)));
+            o.Id == TenantId || (TenantId == null && (o.Members.Any(m => m.UserId == UserId)
+                || (PresentedHash != null && OrganizationInvitations.Any(i => i.OrganizationId == o.Id && i.TokenHash == PresentedHash)))));
         SetFilter<OrganizationMember>(builder, m =>
             m.OrganizationId == TenantId || (TenantId == null && m.UserId == UserId));
         SetFilter<OrganizationInvitation>(builder, i =>
-            i.OrganizationId == TenantId || (TenantId == null && i.NormalizedEmail == UserEmail));
+            i.OrganizationId == TenantId || (TenantId == null && (i.NormalizedEmail == UserEmail
+                || (PresentedHash != null && i.TokenHash == PresentedHash))));
         SetFilter<AuditLogEntry>(builder, a => a.OrganizationId == TenantId);
 
         // A new tenant entity without a filter must not go unnoticed.
