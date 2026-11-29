@@ -8,8 +8,7 @@ This is a portfolio project that shows production-style backend engineering: bac
 with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
 SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
 
-> **Status: phase 1a.** Accounts, sessions, organizations, members and invitations exist in the API. The web client is
-> still the phase 0 shell.
+> **Status: phase 1.** Accounts, sessions, organizations, members and invitations work in the API and in the web client.
 
 ## Tech stack
 
@@ -17,7 +16,7 @@ SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/sp
 |---|---|
 | Backend | .NET 10, ASP.NET Core minimal APIs, EF Core 10 with Npgsql, Serilog |
 | Data | PostgreSQL 19, Redis 8 |
-| Web | Angular 22 (standalone components, signals, zoneless), SCSS, Vitest in headless Chromium |
+| Web | Angular 22 (standalone components, signals, zoneless), Angular Material 3, SCSS, Vitest in headless Chromium |
 | Local infrastructure | Docker Compose, Mailpit (SMTP catch-all) |
 | Tests | xUnit v3 on Microsoft.Testing.Platform, Testcontainers, WebApplicationFactory |
 
@@ -82,8 +81,8 @@ npm ci
 npm start                    # http://localhost:4200
 ```
 
-The dev server proxies `/health` and `/api` to the API on port 5080 (`web/proxy.conf.json`). The home page
-shows the API status from `/health/live`.
+The dev server proxies `/health` and `/api` to the API on port 5080 (`web/proxy.conf.json`). Register an
+account, open the link in Mailpit, and sign in. `/api-status` shows whether the API can be reached.
 
 ### Everything in Docker
 
@@ -117,6 +116,7 @@ The containers use the same ports as `dotnet run` (API 5080, DemoTarget 5090), s
 dotnet test                       # all .NET tests; needs Docker for the Testcontainers tests
 cd web && npm test                # Angular unit tests in headless Chromium
 cd web && npm run build           # production build
+cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API and `npm start`
 ```
 
 The first web test run needs Playwright's Chromium: `cd web && npx playwright install chromium`.

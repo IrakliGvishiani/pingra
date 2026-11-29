@@ -80,9 +80,11 @@ Tests check behaviour, not implementation details, and prefer small fakes to hea
 Small focused services and components; injection tokens at the boundaries (HTTP wrapper, storage, clock, Web Locks,
 BroadcastChannel); container and presentational components kept apart; no business logic in templates.
 
-- `HealthService` wraps the HTTP call, so `HomePage` never builds a URL.
-- `ApiStatus` is a discriminated union: the template only chooses what to show.
-- *Planned:* injection tokens for clock, Web Locks and BroadcastChannel, needed to test a refresh shared by tabs.
+- `AuthService` knows no router and no toast; `SessionEndHandler` turns the end of a session into one message and one
+  navigation.
+- `MemberList` only shows members and emits intents; `MembersPage` loads, confirms and calls the API.
+- `CLOCK`, `WEB_LOCKS`, `BROADCAST_CHANNEL`, the storages and `API_CLIENT` are injection tokens. Tests fake several tabs
+  with them, and a source check forbids going around them.
 
 ## Deliberately not done
 
