@@ -56,7 +56,13 @@ public static class AccountServices
         services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
         services.AddScoped<ISessionRevocation, RefreshTokenStore>();
         services.AddScoped<IOneTimeTokenStore, OneTimeTokenStore>();
-        services.AddScoped<IOrganizationStore, OrganizationStore>();
+        services.AddScoped<IOrganizations, OrganizationStore>();
+        services.AddScoped<IOrganizationQueries, OrganizationStore>();
+        services.AddScoped<IAuditLog, OrganizationStore>();
+        services.AddScoped<IMembershipResolver, MemberStore>();
+        services.AddScoped<IMemberQueries, MemberStore>();
+        services.AddScoped<IInvitations, InvitationStore>();
+        services.AddScoped<IInvitationQueries, InvitationStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddSingleton<ITokenGenerator, TokenGenerator>();
         services.AddSingleton<IAccessTokenIssuer, AccessTokenIssuer>();

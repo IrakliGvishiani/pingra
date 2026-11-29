@@ -1,5 +1,4 @@
 using Pingra.Application.Common;
-using Pingra.Domain.Common;
 
 namespace Pingra.Application.Organizations;
 
@@ -44,6 +43,6 @@ public sealed class PreviewInvitation(
             }
         }
 
-        throw DomainException.NotFound(ErrorCodes.InvitationNotFound, "The invitation does not exist.");
+        throw OrganizationErrors.InvitationNotFound();
     }
 }

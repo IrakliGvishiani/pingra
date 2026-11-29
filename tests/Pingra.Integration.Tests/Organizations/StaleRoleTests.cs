@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Pingra.Application.Common;
 using Pingra.Application.Organizations;
@@ -14,14 +16,15 @@ namespace Pingra.Integration.Tests.Organizations;
 [Collection(AccountsCollection.Name)]
 public sealed class StaleRoleTests(AccountsFixture fixture) : AccountsTest(fixture)
 {
-    private sealed record StubUser(Guid? Id, string? NormalizedEmail) : ICurrentUser;
-
-    private async Task<string> CodeAsync(Guid org, TestUser actor, Func<OrganizationService, Task> act)
+    private async Task<string> CodeAsync(Guid org, TestUser actor, Func<IServiceProvider, Task> act)
     {
         await using var scope = Fixture.Factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICurrentTenant>().Enter(org, OrganizationRole.Owner);
-        var service = ActivatorUtilities.CreateInstance<OrganizationService>(scope.ServiceProvider, new StubUser(actor.Id, null));
-        return (await Assert.ThrowsAsync<DomainException>(() => act(service))).Code;
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", actor.Id.ToString())], "test")),
+        };
+        return (await Assert.ThrowsAsync<DomainException>(() => act(scope.ServiceProvider))).Code;
     }
 
     [Fact]
@@ -33,15 +36,15 @@ public sealed class StaleRoleTests(AccountsFixture fixture) : AccountsTest(fixtu
         var target = await NewMemberAsync(org, owner, "Member");
         var outsider = await NewUserAsync();
 
-        Func<OrganizationService, Task>[] mutations =
+        Func<IServiceProvider, Task>[] mutations =
         [
-            s => s.UpdateAsync("X", null, Ct),
-            s => s.DeleteAsync(Ct),
-            s => s.ChangeRoleAsync(target.Id, "Viewer", Ct),
-            s => s.RemoveMemberAsync(target.Id, Ct),
-            s => s.TransferOwnershipAsync(target.Id, Ct),
-            s => s.InviteAsync(NewEmail(), "Viewer", Ct),
-            s => s.RevokeInvitationAsync(Guid.NewGuid(), Ct),
+            s => s.GetRequiredService<UpdateOrganization>().ExecuteAsync("X", null, Ct),
+            s => s.GetRequiredService<DeleteOrganization>().ExecuteAsync(Ct),
+            s => s.GetRequiredService<ChangeMemberRole>().ExecuteAsync(target.Id, "Viewer", Ct),
+            s => s.GetRequiredService<RemoveMember>().ExecuteAsync(target.Id, Ct),
+            s => s.GetRequiredService<TransferOwnership>().ExecuteAsync(target.Id, Ct),
+            s => s.GetRequiredService<InviteMember>().ExecuteAsync(NewEmail(), "Viewer", Ct),
+            s => s.GetRequiredService<RevokeInvitation>().ExecuteAsync(Guid.NewGuid(), Ct),
         ];
         foreach (var mutation in mutations)
         {
@@ -58,6 +61,6 @@ public sealed class StaleRoleTests(AccountsFixture fixture) : AccountsTest(fixtu
         var admin = await NewMemberAsync(org, owner, "Admin");
         var promoted = await NewMemberAsync(org, owner, "Admin");
 
-        Assert.Equal(ErrorCodes.Forbidden, await CodeAsync(org, admin, s => s.RemoveMemberAsync(promoted.Id, Ct)));
+        Assert.Equal(ErrorCodes.Forbidden, await CodeAsync(org, admin, s => s.GetRequiredService<RemoveMember>().ExecuteAsync(promoted.Id, Ct)));
     }
 }

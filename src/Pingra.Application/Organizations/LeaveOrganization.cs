@@ -1,31 +1,16 @@
-using Pingra.Application.Common;
-using Pingra.Domain.Auditing;
-using Pingra.Domain.Common;
+using Pingra.Domain.Organizations;
 
 namespace Pingra.Application.Organizations;
 
 /// <summary>Any member may leave. The organization refuses it for the last Owner.</summary>
-public sealed class LeaveOrganization(
-    IOrganizationStore store, ICurrentTenant tenant, ICurrentUser currentUser, IUnitOfWork unitOfWork, TimeProvider timeProvider)
+public sealed class LeaveOrganization(OrganizationMutation mutation, AuditTrail audit)
 {
-    public Task ExecuteAsync(CancellationToken ct)
-    {
-        var organizationId = tenant.OrganizationId ?? throw new InvalidOperationException("No tenant selected.");
-        var userId = currentUser.Id ?? throw new InvalidOperationException("No authenticated user.");
-
-        return unitOfWork.InTransactionAsync(
-            async () =>
-            {
-                var organization = await store.LoadForUpdateAsync(organizationId, ct);
-                if (organization?.FindMember(userId) is null)
-                {
-                    throw DomainException.NotFound(ErrorCodes.NotFound, "Not found.");
-                }
-
-                organization.RemoveMember(userId);
-                store.Add(AuditLogEntry.Create(userId, "member.left", "member", userId, null, timeProvider.GetUtcNow()));
-                return true;
-            },
-            ct);
-    }
+    public Task ExecuteAsync(CancellationToken ct) => mutation.RunAsync(
+        OrganizationAction.Leave,
+        (organization, actor) =>
+        {
+            organization.RemoveMember(actor.UserId);
+            audit.Record("member.left", "member", actor.UserId);
+        },
+        ct);
 }

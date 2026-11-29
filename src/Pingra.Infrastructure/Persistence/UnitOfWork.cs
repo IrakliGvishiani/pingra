@@ -30,6 +30,8 @@ internal sealed class UnitOfWork(PingraDbContext db) : IUnitOfWork
         }
     }
 
+    public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
     /// <summary>Uniqueness is decided by the database, so that concurrent requests cannot get past a prior check.</summary>
     private static DomainException? ToDomainException(string? constraint) => constraint switch
     {

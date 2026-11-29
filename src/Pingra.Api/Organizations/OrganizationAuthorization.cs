@@ -16,7 +16,7 @@ public sealed class OrganizationRequirement(OrganizationAction action) : IAuthor
 /// Resolves the tenant: verifies membership, then selects the tenant for this request. Everything behind it only
 /// sees data of that organization.
 /// </summary>
-internal sealed class OrganizationAuthorizationHandler(IOrganizationStore store, ICurrentUser user, ICurrentTenant tenant)
+internal sealed class OrganizationAuthorizationHandler(IMembershipResolver memberships, ICurrentUser user, ICurrentTenant tenant)
     : AuthorizationHandler<OrganizationRequirement>
 {
     public const string RouteParameter = "orgId";
@@ -30,7 +30,7 @@ internal sealed class OrganizationAuthorizationHandler(IOrganizationStore store,
 
         // Until a tenant is entered, the query filter shows only the caller's own memberships.
         var role = Guid.TryParse(http.GetRouteValue(RouteParameter)?.ToString(), out var organizationId)
-            ? await store.FindOwnRoleAsync(organizationId, userId, http.RequestAborted)
+            ? await memberships.FindOwnRoleAsync(organizationId, userId, http.RequestAborted)
             : null;
         if (role is null)
         {

@@ -51,6 +51,9 @@ public interface IUnitOfWork
 {
     /// <summary>Runs the work in one transaction, saves and commits. An exception rolls everything back.</summary>
     Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken);
+
+    /// <summary>Writes pending changes within the running transaction, so that queries see them.</summary>
+    Task SaveAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Random URL-safe tokens and their storage hash.</summary>
