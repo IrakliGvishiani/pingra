@@ -17,7 +17,7 @@ public sealed class Organization
 
     public string Name { get; private set; } = string.Empty;
 
-    public string Slug { get; private set; } = string.Empty;
+    public OrganizationSlug Slug { get; private set; } = null!;
 
     public Guid PlanId { get; private set; }
 
@@ -30,14 +30,14 @@ public sealed class Organization
     {
         var errors = new List<FieldError>();
         var validName = FieldRules.Text(name, "name", NameMaxLength, errors);
-        var validSlug = OrganizationSlug.Validate(slug, errors);
+        var validSlug = OrganizationSlug.Parse(slug, "slug", errors);
         FieldRules.ThrowIfAny(errors);
 
         var organization = new Organization
         {
             Id = Guid.CreateVersion7(now),
             Name = validName,
-            Slug = validSlug,
+            Slug = validSlug!,
             PlanId = planId,
             CreatedAt = now,
         };
@@ -50,10 +50,10 @@ public sealed class Organization
     {
         var errors = new List<FieldError>();
         var newName = name is null ? Name : FieldRules.Text(name, "name", NameMaxLength, errors);
-        var newSlug = slug is null ? Slug : OrganizationSlug.Validate(slug, errors);
+        var newSlug = slug is null ? Slug : OrganizationSlug.Parse(slug, "slug", errors);
         FieldRules.ThrowIfAny(errors);
         Name = newName;
-        Slug = newSlug;
+        Slug = newSlug!;
     }
 
     public OrganizationMember? FindMember(Guid userId) => _members.FirstOrDefault(m => m.UserId == userId);

@@ -3,36 +3,68 @@ namespace Pingra.Domain.Organizations;
 /// <summary>Limits of a subscription plan. Plans are global reference data, not tenant data.</summary>
 public sealed class Plan
 {
+    public const int NameMaxLength = 50;
+
     public static readonly Guid FreeId = new("019ad0a8-0000-7000-8000-000000000101");
     public static readonly Guid ProId = new("019ad0a8-0000-7000-8000-000000000102");
 
+    private Plan()
+    {
+    }
+
     public static IReadOnlyList<Plan> Seed =>
     [
-        new()
-        {
-            Id = FreeId, Name = "Free", MaxMonitors = 5, MinIntervalSeconds = 300, RawRetentionDays = 7,
-            MaxChannels = 1, MaxApiKeys = 1, MaxStatusPages = 1,
-        },
-        new()
-        {
-            Id = ProId, Name = "Pro", MaxMonitors = 50, MinIntervalSeconds = 30, RawRetentionDays = 30,
-            MaxChannels = 10, MaxApiKeys = 10, MaxStatusPages = 5,
-        },
+        Define(FreeId, "Free", maxMonitors: 5, minIntervalSeconds: 300, rawRetentionDays: 7, maxChannels: 1, maxApiKeys: 1, maxStatusPages: 1),
+        Define(ProId, "Pro", maxMonitors: 50, minIntervalSeconds: 30, rawRetentionDays: 30, maxChannels: 10, maxApiKeys: 10, maxStatusPages: 5),
     ];
 
-    public Guid Id { get; init; }
+    public Guid Id { get; private set; }
 
-    public required string Name { get; init; }
+    public string Name { get; private set; } = string.Empty;
 
-    public int MaxMonitors { get; init; }
+    public int MaxMonitors { get; private set; }
 
-    public int MinIntervalSeconds { get; init; }
+    public int MinIntervalSeconds { get; private set; }
 
-    public int RawRetentionDays { get; init; }
+    public int RawRetentionDays { get; private set; }
 
-    public int MaxChannels { get; init; }
+    public int MaxChannels { get; private set; }
 
-    public int MaxApiKeys { get; init; }
+    public int MaxApiKeys { get; private set; }
 
-    public int MaxStatusPages { get; init; }
+    public int MaxStatusPages { get; private set; }
+
+    /// <summary>Plans are written by developers, so a wrong one is a programming error and not a domain error.</summary>
+    public static Plan Define(
+        Guid id,
+        string name,
+        int maxMonitors,
+        int minIntervalSeconds,
+        int rawRetentionDays,
+        int maxChannels,
+        int maxApiKeys,
+        int maxStatusPages)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, NameMaxLength, nameof(name));
+        ArgumentOutOfRangeException.ThrowIfEqual(id, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxMonitors);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minIntervalSeconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rawRetentionDays);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxChannels);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxApiKeys);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxStatusPages);
+
+        return new Plan
+        {
+            Id = id,
+            Name = name,
+            MaxMonitors = maxMonitors,
+            MinIntervalSeconds = minIntervalSeconds,
+            RawRetentionDays = rawRetentionDays,
+            MaxChannels = maxChannels,
+            MaxApiKeys = maxApiKeys,
+            MaxStatusPages = maxStatusPages,
+        };
+    }
 }

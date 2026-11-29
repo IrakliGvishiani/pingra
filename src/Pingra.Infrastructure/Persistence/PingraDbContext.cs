@@ -61,6 +61,9 @@ public sealed class PingraDbContext(
         configurationBuilder.Properties<DateTimeOffset>().HaveColumnType("timestamp with time zone");
         configurationBuilder.Properties<DateTime>().HaveColumnType("timestamp with time zone");
 
+        // Value objects are stored as their plain value.
+        configurationBuilder.Properties<OrganizationSlug>().HaveConversion<OrganizationSlugConverter>();
+
         // Enums are stored by name.
         configurationBuilder.Properties<OrganizationRole>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<OneTimeTokenPurpose>().HaveConversion<string>().HaveMaxLength(20);

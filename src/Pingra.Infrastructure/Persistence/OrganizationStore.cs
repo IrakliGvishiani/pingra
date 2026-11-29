@@ -59,7 +59,7 @@ internal sealed class OrganizationStore(PingraDbContext db) : IOrganizationStore
          select new OrganizationDto(
              o.Id,
              o.Name,
-             o.Slug,
+             o.Slug.Value,
              m.Role.ToString(),
              new PlanDto(p.Name, p.MaxMonitors, p.MinIntervalSeconds, p.RawRetentionDays, p.MaxChannels, p.MaxApiKeys, p.MaxStatusPages),
              o.CreatedAt)).FirstOrDefaultAsync(ct);
@@ -72,7 +72,7 @@ internal sealed class OrganizationStore(PingraDbContext db) : IOrganizationStore
             join p in db.Plans on o.PlanId equals p.Id
             where m.UserId == userId
             orderby o.Name, o.Id
-            select new OrganizationSummaryDto(o.Id, o.Name, o.Slug, m.Role.ToString(), p.Name, o.CreatedAt);
+            select new OrganizationSummaryDto(o.Id, o.Name, o.Slug.Value, m.Role.ToString(), p.Name, o.CreatedAt);
         return await PageAsync(query, page, ct);
     }
 

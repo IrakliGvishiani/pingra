@@ -12,7 +12,7 @@ internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
     public void Configure(EntityTypeBuilder<Plan> builder)
     {
         builder.ToTable("plans");
-        builder.Property(p => p.Name).HasMaxLength(50);
+        builder.Property(p => p.Name).HasMaxLength(Plan.NameMaxLength);
         builder.HasIndex(p => p.Name).IsUnique();
         builder.HasData(Plan.Seed);
     }
