@@ -25,6 +25,7 @@ public static class AccountServices
         services.AddSingleton(sp => new SessionLimits(
             TimeSpan.FromDays(sp.GetRequiredService<IOptions<AuthOptions>>().Value.RefreshAbsoluteLifetimeDays)));
 
+        services.AddScoped<ILookupNormalizer, EmailLookupNormalizer>(); // before AddIdentityCore, which adds the default
         services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.Password.RequiredLength = 10;

@@ -97,7 +97,7 @@ internal sealed class OrganizationStore(PingraDbContext db) : IOrganizationStore
             where i.AcceptedAt == null && i.RevokedAt == null
             orderby i.CreatedAt descending, i.Id
             select new InvitationDto(
-                i.Id, i.Email, i.Role.ToString(), i.ExpiresAt <= now ? "Expired" : "Pending", i.InvitedBy, i.CreatedAt, i.ExpiresAt),
+                i.Id, i.Email.Value, i.Role.ToString(), i.ExpiresAt <= now ? "Expired" : "Pending", i.InvitedBy, i.CreatedAt, i.ExpiresAt),
             page,
             ct);
 

@@ -23,18 +23,18 @@ public sealed partial class AuthService(
     public async Task RegisterAsync(string? email, string? password, string? displayName, CancellationToken ct)
     {
         var errors = new List<FieldError>();
-        var validEmail = FieldRules.Email(email, "email", errors);
+        var validEmail = EmailAddress.Parse(email, "email", errors);
         var validName = FieldRules.Text(displayName, "displayName", DisplayNameMaxLength, errors);
         await rules.CheckAsync(password, "password", errors);
         FieldRules.ThrowIfAny(errors);
 
-        if (!await accounts.TryCreateAsync(validEmail, validName, password!, ct))
+        if (!await accounts.TryCreateAsync(validEmail!, validName, password!, ct))
         {
             await unitOfWork.InTransactionAsync(
                 async () =>
                 {
                     // The links die together with the password they would have activated.
-                    if (await accounts.OverwritePendingAsync(validEmail, validName, password!, ct) is { } userId)
+                    if (await accounts.OverwritePendingAsync(validEmail!, validName, password!, ct) is { } userId)
                     {
                         await store.DeleteOneTimeTokensAsync(userId, OneTimeTokenPurpose.ConfirmEmail, ct);
                     }
@@ -44,13 +44,13 @@ public sealed partial class AuthService(
                 ct);
         }
 
-        emails.Enqueue(new EmailJob.Confirmation(validEmail, NotifyIfConfirmed: true));
+        emails.Enqueue(new EmailJob.Confirmation(validEmail!, NotifyIfConfirmed: true));
     }
 
     public void ResendConfirmation(string? email) =>
-        emails.Enqueue(new EmailJob.Confirmation(RequireEmail(email), NotifyIfConfirmed: false));
+        emails.Enqueue(new EmailJob.Confirmation(EmailAddress.Require(email, "email"), NotifyIfConfirmed: false));
 
-    public void ForgotPassword(string? email) => emails.Enqueue(new EmailJob.PasswordReset(RequireEmail(email)));
+    public void ForgotPassword(string? email) => emails.Enqueue(new EmailJob.PasswordReset(EmailAddress.Require(email, "email")));
 
     public Task ConfirmEmailAsync(string? token, CancellationToken ct) => unitOfWork.InTransactionAsync(
         async () =>
@@ -84,7 +84,7 @@ public sealed partial class AuthService(
     public async Task<SessionTokens> LoginAsync(string? email, string? password, ClientInfo client, CancellationToken ct)
     {
         var errors = new List<FieldError>();
-        var validEmail = FieldRules.Text(email, "email", FieldRules.EmailMaxLength, errors);
+        var validEmail = FieldRules.Text(email, "email", EmailAddress.MaxLength, errors);
         if (string.IsNullOrEmpty(password))
         {
             errors.Add(new FieldError("password", ErrorCodes.Required, "This field is required."));
@@ -217,14 +217,6 @@ public sealed partial class AuthService(
                 ? userId
                 : throw new DomainException(
                     ErrorKind.Validation, ErrorCodes.InvalidToken, "The link is invalid, expired or was already used.");
-    }
-
-    private static string RequireEmail(string? email)
-    {
-        var errors = new List<FieldError>();
-        var valid = FieldRules.Email(email, "email", errors);
-        FieldRules.ThrowIfAny(errors);
-        return valid;
     }
 
     [LoggerMessage(EventId = 2000, Level = LogLevel.Warning, Message = "Refresh token reuse detected for user {UserId}, family {FamilyId} revoked (ip {Ip})")]

@@ -22,8 +22,9 @@ public sealed class OrganizationInvitation : ITenantEntity
 
     public Guid OrganizationId { get; private set; }
 
-    public string Email { get; private set; } = string.Empty;
+    public EmailAddress Email { get; private set; } = null!;
 
+    /// <summary>Stored next to the address for the unique index and the query filter.</summary>
     public string NormalizedEmail { get; private set; } = string.Empty;
 
     public OrganizationRole Role { get; private set; }
@@ -44,7 +45,7 @@ public sealed class OrganizationInvitation : ITenantEntity
     public static OrganizationInvitation Create(string? email, OrganizationRole role, string tokenHash, Guid invitedBy, DateTimeOffset now)
     {
         var errors = new List<FieldError>();
-        var validEmail = FieldRules.Email(email, "email", errors);
+        var validEmail = EmailAddress.Parse(email, "email", errors);
         if (role is OrganizationRole.Owner || !Enum.IsDefined(role))
         {
             errors.Add(new FieldError("role", ErrorCodes.InvalidValue, "Invite as Admin, Member or Viewer."));
@@ -54,8 +55,8 @@ public sealed class OrganizationInvitation : ITenantEntity
         return new OrganizationInvitation
         {
             Id = Guid.CreateVersion7(now),
-            Email = validEmail,
-            NormalizedEmail = FieldRules.NormalizeEmail(validEmail),
+            Email = validEmail!,
+            NormalizedEmail = validEmail!.Normalized,
             Role = role,
             TokenHash = tokenHash,
             InvitedBy = invitedBy,
@@ -68,8 +69,7 @@ public sealed class OrganizationInvitation : ITenantEntity
 
     public bool IsExpired(DateTimeOffset now) => ExpiresAt <= now;
 
-    /// <summary>Enough to recognize the own address, too little to learn somebody else's: b***@example.com.</summary>
-    public string MaskEmail() => Email[..1] + "***" + Email[Email.IndexOf('@')..];
+    public string MaskEmail() => Email.Mask();
 
     public InvitationStatus StatusAt(DateTimeOffset now) => this switch
     {

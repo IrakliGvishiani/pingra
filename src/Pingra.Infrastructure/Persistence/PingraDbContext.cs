@@ -63,6 +63,7 @@ public sealed class PingraDbContext(
 
         // Value objects are stored as their plain value.
         configurationBuilder.Properties<OrganizationSlug>().HaveConversion<OrganizationSlugConverter>();
+        configurationBuilder.Properties<EmailAddress>().HaveConversion<EmailAddressConverter, EmailAddressComparer>();
 
         // Enums are stored by name.
         configurationBuilder.Properties<OrganizationRole>().HaveConversion<string>().HaveMaxLength(20);

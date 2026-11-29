@@ -15,8 +15,8 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
     {
         builder.ToTable("users");
         builder.Property(u => u.DisplayName).HasMaxLength(AuthService.DisplayNameMaxLength);
-        builder.Property(u => u.Email).HasMaxLength(FieldRules.EmailMaxLength).IsRequired();
-        builder.Property(u => u.NormalizedEmail).HasMaxLength(FieldRules.EmailMaxLength).IsRequired();
+        builder.Property(u => u.Email).HasMaxLength(EmailAddress.MaxLength).IsRequired();
+        builder.Property(u => u.NormalizedEmail).HasMaxLength(EmailAddress.MaxLength).IsRequired();
         builder.HasIndex(u => u.NormalizedEmail).HasDatabaseName("ix_users_normalized_email").IsUnique();
         builder.HasIndex(u => u.NormalizedUserName).HasDatabaseName("ix_users_normalized_user_name").IsUnique();
     }

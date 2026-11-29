@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Pingra.Application.Auth;
+using Pingra.Domain.Common;
 using Pingra.Infrastructure.Persistence;
 
 namespace Pingra.Infrastructure.Identity;
@@ -15,9 +16,9 @@ internal sealed class UserAccounts(
     private static readonly ApplicationUser _nobody = new();
     private static string? _dummyHash;
 
-    public async Task<UserAccount?> FindByEmailAsync(string email, CancellationToken cancellationToken)
+    public async Task<UserAccount?> FindByEmailAsync(EmailAddress email, CancellationToken cancellationToken)
     {
-        var normalized = users.NormalizeEmail(email);
+        var normalized = email.Normalized;
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, cancellationToken);
         return user is null ? null : ToAccount(user);
     }
@@ -28,7 +29,7 @@ internal sealed class UserAccounts(
         return user is null ? null : ToAccount(user);
     }
 
-    public async Task<bool> TryCreateAsync(string email, string displayName, string password, CancellationToken cancellationToken)
+    public async Task<bool> TryCreateAsync(EmailAddress email, string displayName, string password, CancellationToken cancellationToken)
     {
         if (await FindByEmailAsync(email, cancellationToken) is not null)
         {
@@ -39,8 +40,8 @@ internal sealed class UserAccounts(
         var user = new ApplicationUser
         {
             Id = UuidV7ValueGenerator.NewId(now),
-            UserName = email,
-            Email = email,
+            UserName = email.Value,
+            Email = email.Value,
             DisplayName = displayName,
             CreatedAt = now,
         };
@@ -71,7 +72,7 @@ internal sealed class UserAccounts(
     }
 
     public async Task<Guid?> OverwritePendingAsync(
-        string email, string displayName, string password, CancellationToken cancellationToken)
+        EmailAddress email, string displayName, string password, CancellationToken cancellationToken)
     {
         // Always one hash, as for a new account, so timing does not tell new, pending and confirmed addresses apart.
         var hash = hasher.HashPassword(_nobody, password);
@@ -94,7 +95,7 @@ internal sealed class UserAccounts(
 
     public async Task<UserAccount?> VerifyPasswordAsync(string email, string password, CancellationToken cancellationToken)
     {
-        var normalized = users.NormalizeEmail(email);
+        var normalized = EmailAddress.Normalize(email);
         var id = await db.Users.Where(u => u.NormalizedEmail == normalized).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(cancellationToken);
         if (id is null || !await LockAsync(id.Value, cancellationToken))
         {

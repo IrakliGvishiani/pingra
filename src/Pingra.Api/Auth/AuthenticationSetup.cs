@@ -43,6 +43,6 @@ internal sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentU
 
     public string? NormalizedEmail =>
         accessor.HttpContext?.User.FindFirst(JwtRegisteredClaimNames.Email)?.Value is { } email
-            ? FieldRules.NormalizeEmail(email)
+            ? EmailAddress.Normalize(email)
             : null;
 }

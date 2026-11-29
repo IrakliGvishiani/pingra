@@ -1,3 +1,5 @@
+using Pingra.Domain.Common;
+
 namespace Pingra.Application.Email;
 
 public sealed record EmailMessage(string To, string Subject, string TextBody, string HtmlBody);
@@ -15,9 +17,9 @@ public interface IEmailSender
 public abstract record EmailJob
 {
     /// <summary>Someone registered or asked to resend: confirm, remind, or (for unknown addresses) do nothing.</summary>
-    public sealed record Confirmation(string Email, bool NotifyIfConfirmed) : EmailJob;
+    public sealed record Confirmation(EmailAddress Email, bool NotifyIfConfirmed) : EmailJob;
 
-    public sealed record PasswordReset(string Email) : EmailJob;
+    public sealed record PasswordReset(EmailAddress Email) : EmailJob;
 
     public sealed record Invitation(string Email, string OrganizationName, string Role, string Token) : EmailJob
     {

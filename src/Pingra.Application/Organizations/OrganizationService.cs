@@ -129,7 +129,7 @@ public sealed class OrganizationService(
     public async Task<InvitationDto> InviteAsync(string? email, string? role, CancellationToken ct)
     {
         var errors = new List<FieldError>();
-        FieldRules.Email(email, "email", errors);
+        EmailAddress.Parse(email, "email", errors);
         if (!TryParseRole(role, out var invitedRole))
         {
             errors.Add(RoleError());

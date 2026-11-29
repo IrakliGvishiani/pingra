@@ -128,7 +128,7 @@ public sealed class OrganizationTests
     public void Emails_are_checked(string email, bool valid)
     {
         var errors = new List<FieldError>();
-        FieldRules.Email(email, "email", errors);
+        EmailAddress.Parse(email, "email", errors);
         Assert.Equal(valid, errors.Count == 0);
     }
 }

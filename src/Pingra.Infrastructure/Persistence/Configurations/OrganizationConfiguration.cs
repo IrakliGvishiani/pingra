@@ -49,8 +49,8 @@ internal sealed class OrganizationInvitationConfiguration : IEntityTypeConfigura
     public void Configure(EntityTypeBuilder<OrganizationInvitation> builder)
     {
         builder.ToTable("organization_invitations");
-        builder.Property(i => i.Email).HasMaxLength(FieldRules.EmailMaxLength);
-        builder.Property(i => i.NormalizedEmail).HasMaxLength(FieldRules.EmailMaxLength);
+        builder.Property(i => i.Email).HasMaxLength(EmailAddress.MaxLength);
+        builder.Property(i => i.NormalizedEmail).HasMaxLength(EmailAddress.MaxLength);
         builder.Property(i => i.TokenHash).HasMaxLength(64);
         builder.HasIndex(i => i.TokenHash).IsUnique();
         builder.HasIndex(i => new { i.OrganizationId, i.NormalizedEmail })
