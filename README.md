@@ -149,7 +149,7 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 ## Configuration and secrets
 
-- Options classes bind the `Database`, `Redis`, `Jwt`, `Email`, `Web` and `Worker` sections and are validated at startup.
+- Options classes bind the `Database`, `Redis`, `Jwt`, `Auth`, `Email`, `Web` and `Worker` sections and are validated at startup.
 - Environment variables override files (for example `Database__ConnectionString`).
 - `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
   defaults are obvious placeholders containing `change_me`.
@@ -158,6 +158,14 @@ as an explicit deployment step. A test fails if the model has changes without a 
   placeholder (`change_me`, `change-me`, `changeme`). `Jwt:SigningKey` must be at least 32 bytes everywhere.
 - `scripts/check-secrets.sh` blocks commits containing passwords, connection-string passwords, JWTs, API keys,
   private keys or a tracked `.env` file (pre-commit hook locally, `--all` in CI).
+
+## Known limitations
+
+- **No rate limiting until phase 6.** Emails can be requested in bulk, and an account whose address is known can be
+  locked for 15 minutes at a time.
+- Auth emails are queued in memory and lost when the process crashes. They move to the outbox in phase 4.
+- Unconfirmed accounts are not purged yet.
+- All residual risks of the session design are listed in [ADR 0008](docs/adr/0008-refresh-token-cookie.md).
 
 ## Project layout
 

@@ -15,7 +15,9 @@ Pingra web client and API share one origin through a proxy, so a cookie can be s
 in the token.
 
 **Refresh token.** 256 random bits; only the SHA-256 hash is stored. It travels only in the cookie `pingra_rt`
-(HttpOnly, Secure, SameSite=Strict, path `/api/v1/auth`, 14 days).
+(HttpOnly, Secure, SameSite=Strict, path `/api/v1/auth`, 14 days). A family ends `Auth:RefreshAbsoluteLifetimeDays`
+(default 30) after the login, however often it rotates. The limit is checked against the start of the family, so lowering
+the setting applies to existing sessions.
 
 **Rotation and reuse.** Every use replaces the token. Presenting a used token revokes its family (the chain that
 started at one login). The pure decision is `RefreshToken.Evaluate`. Refresh, login, logout, reset and logout-all lock
@@ -46,14 +48,18 @@ response. Unknown address, wrong password and locked account give the same login
   logout. If the victim never refreshes again, the theft is not noticed.
 - A response that is lost after the server rotated can be retried for 10 seconds; later it counts as reuse and the user
   has to sign in again.
-- Each rotation starts a new 14 day period, so an active session has no absolute end.
 - Anyone who knows an address can lock its account for 15 minutes at a time. Existing sessions and the password reset
   keep working. There is no rate limiting before phase 6, so emails can also be requested in bulk.
-- Whoever registers an address first chooses the password, and it becomes active if the real owner confirms an email
-  they did not ask for. A password reset by the owner ends this.
+- Registering an address that is still unconfirmed replaces its password and name, and the earlier links stop working at
+  once, so a link only ever activates the password it was sent for. Whoever registers last wins: if a stranger does, and
+  the owner then confirms the newest email, the password of the stranger is active until the owner resets it.
+- Unconfirmed accounts are kept forever for now. The maintenance loop will purge them after 7 days (phase 5).
 - Creating an account costs a few milliseconds more than finding a taken address, after equal hashing work. This was
   not measured statistically.
-- The email queue is in memory: jobs queued during a crash are lost and have to be requested again.
+- The email queue is in memory: jobs queued during a crash are lost and have to be requested again. Auth emails move to
+  the outbox in phase 4.
+- The invitation preview takes the token in the query string. It is not logged by the API, but a proxy in front of it
+  may log URLs and must be configured not to.
 - `Secure` on plain http works on `localhost` in Chromium and Firefox. Safari does not store such cookies.
 - The stored IP is the direct peer. Forwarded headers must be configured when a proxy is added, otherwise it records
   the proxy.

@@ -8,6 +8,7 @@ never part of a token, so a change applies at once. The single definition in cod
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | View organization | `GET /` | yes | yes | yes | yes | 404 |
 | List members | `GET /members` | yes | yes | yes | yes | 404 |
+| Leave | `DELETE /members/me` | yes ¹ | yes | yes | yes | 404 |
 | Update name, slug | `PATCH /` | yes | 403 | 403 | 403 | 404 |
 | Delete organization | `DELETE /` | yes | 403 | 403 | 403 | 404 |
 | Transfer ownership | `POST /transfer-ownership` | yes | 403 | 403 | 403 | 404 |
@@ -23,9 +24,10 @@ never part of a token, so a change applies at once. The single definition in cod
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
 
 Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
+`GET /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.
 
 Rules that the specification leaves open:
 
 - Only Owners update the organization. Admins invite only roles below their own, so an Admin cannot create more Admins.
 - Ownership is never given by invitation, only by a role change or a transfer. After a transfer the old Owner is Admin.
-- Members and Viewers cannot leave on their own, they "can only read".
+- Every member can leave. The last Owner cannot.
