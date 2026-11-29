@@ -58,8 +58,7 @@ response. Unknown address, wrong password and locked account give the same login
   not measured statistically.
 - The email queue is in memory: jobs queued during a crash are lost and have to be requested again. Auth emails move to
   the outbox in phase 4.
-- The invitation preview takes the token in the query string. It is not logged by the API, but a proxy in front of it
-  may log URLs and must be configured not to.
+- The invitation preview is a POST with the token in the body, so the token never appears in URLs or access logs.
 - `Secure` on plain http works on `localhost` in Chromium and Firefox. Safari does not store such cookies.
 - The stored IP is the direct peer. Forwarded headers must be configured when a proxy is added, otherwise it records
   the proxy.

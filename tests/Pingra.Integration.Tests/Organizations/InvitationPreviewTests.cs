@@ -12,7 +12,7 @@ namespace Pingra.Integration.Tests.Organizations;
 public sealed class InvitationPreviewTests(AccountsFixture fixture) : AccountsTest(fixture)
 {
     private Task<ApiResponse> PreviewAsync(string? token, TestUser? user = null) =>
-        GetAsync("/api/v1/invitations/preview" + (token is null ? "" : $"?token={token}"), user);
+        PostAsync("/api/v1/invitations/preview", new { token }, user);
 
     [Fact]
     public async Task The_holder_of_the_token_sees_organization_role_masked_email_and_status_only()

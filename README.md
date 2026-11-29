@@ -165,6 +165,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
   locked for 15 minutes at a time.
 - Auth emails are queued in memory and lost when the process crashes. They move to the outbox in phase 4.
 - Unconfirmed accounts are not purged yet.
+- `POST /api/v1/invitations/preview` is anonymous: whoever holds an invitation link sees the organization name, the role
+  and a masked address.
 - All residual risks of the session design are listed in [ADR 0008](docs/adr/0008-refresh-token-cookie.md).
 
 ## Project layout

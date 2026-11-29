@@ -24,7 +24,7 @@ never part of a token, so a change applies at once. The single definition in cod
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
 
 Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
-`GET /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.
+`POST /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.
 
 Rules that the specification leaves open:
 

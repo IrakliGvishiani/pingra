@@ -60,7 +60,7 @@ export class OrganizationApi {
   }
 
   previewInvitation(token: string): Observable<InvitationPreviewDto> {
-    return this.api.get('/invitations/preview', { query: { token } });
+    return this.api.post('/invitations/preview', { token });
   }
 
   acceptInvitation(token: string): Observable<OrganizationDto> {

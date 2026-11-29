@@ -60,7 +60,8 @@ describe('Invitation link', () => {
 
   async function preview(body: object = PREVIEW): Promise<void> {
     const request = http.expectOne((r) => r.url === '/api/v1/invitations/preview');
-    expect(request.request.params.get('token')).toBe('tok-1');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ token: 'tok-1' });
     request.flush(body);
     await stable();
   }

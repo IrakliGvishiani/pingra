@@ -47,13 +47,13 @@ public static class OrganizationEndpoints
     }
 
     private static void MapPreview(RouteGroupBuilder api) =>
-        api.MapGet("/invitations/preview", async (string? token, PreviewInvitation useCase, CancellationToken ct) =>
-                Results.Ok(await useCase.ExecuteAsync(token, ct)))
+        api.MapPost("/invitations/preview", async (TokenRequest request, PreviewInvitation useCase, CancellationToken ct) =>
+                Results.Ok(await useCase.ExecuteAsync(request.Token, ct)))
             .AddEndpointFilter<NoStoreFilter>()
             .WithTags("Invitations")
             .WithSummary("What an invitation is about. Anonymous: possession of the token is the authorization.")
             .Produces<InvitationPreviewDto>()
-            .WithProblems(404);
+            .WithProblems(400, 404);
 
     private static void MapOwn(RouteGroupBuilder group)
     {
