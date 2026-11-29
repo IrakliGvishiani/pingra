@@ -2,10 +2,11 @@ import { Location } from '@angular/common';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ApplicationInitStatus } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, Routes } from '@angular/router';
 import { Boundaries, REJECTED, accessToken, organization, page, problem, session, settle } from '../testing/fakes';
 import { App } from './app';
 import { appConfig } from './app.config';
+import { routes } from './app.routes';
 import { AuthService } from './core/auth/auth.service';
 
 const REFRESH = '/api/v1/auth/refresh';
@@ -18,6 +19,18 @@ describe('Application start', () => {
   let env: Boundaries;
   let http: HttpTestingController;
   let fixture: ComponentFixture<App>;
+
+  /** Lazy chunks come over the network of the test runner. Loading them first keeps its speed out of the tests. */
+  beforeAll(async () => {
+    const load = async (list: Routes): Promise<void> => {
+      for (const route of list) {
+        await (route.loadComponent?.() as Promise<unknown> | undefined);
+        await load(route.children ?? []);
+        await load(((await (route.loadChildren?.() as Promise<Routes> | undefined)) ?? []) as Routes);
+      }
+    };
+    await load(routes);
+  });
 
   beforeEach(() => (env = new Boundaries()));
 
@@ -36,7 +49,7 @@ describe('Application start', () => {
   }
 
   async function wait(): Promise<void> {
-    // Not whenStable(): the application is deliberately not stable while the restore is pending. Lazy chunks need time.
+    // Not whenStable(): the application is deliberately not stable while the restore is pending.
     for (let i = 0; i < 12; i++) {
       await new Promise((resolve) => setTimeout(resolve, 5));
       fixture.detectChanges();
