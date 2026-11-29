@@ -74,7 +74,8 @@ Clean Architecture again: `Domain` (no dependencies), `Application` (use cases, 
 | 6 | Shared database, shared schema, `organization_id` on tenant tables, EF global query filters, PostgreSQL RLS as defense in depth | Simple and safe; isolation is tested |
 | 7 | UUIDv7 primary keys (`Guid.CreateVersion7()`), `timestamptz` everywhere | Index locality, no time-zone ambiguity |
 | 8 | Refresh token in an HttpOnly, SameSite cookie (web and API share one origin through a proxy) | Closes the known token-storage gap of FinCore |
-| 9 | Monitor secrets (header values) encrypted at rest | ASP.NET Data Protection or AES-GCM with a key from configuration |
+| 9 | Engineering standards: pragmatic OOP and SOLID | Code that is simple to change and to test, without speculative abstractions |
+| 10 | Monitor secrets (header values) encrypted at rest | ASP.NET Data Protection or AES-GCM with a key from configuration |
 
 ## 5. Data model (PostgreSQL)
 
