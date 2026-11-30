@@ -3,9 +3,20 @@ import { ChartFactory, ChartPoint } from './chart';
 
 Chart.register(CategoryScale, LineController, LineElement, LinearScale, PointElement, Tooltip);
 
+/**
+ * Theme variables contain light-dark(), which a canvas does not understand. As the color of an element the browser
+ * resolves it.
+ */
+export function themeColor(element: HTMLElement, name: string): string {
+  element.style.color = `var(${name})`;
+  const resolved = getComputedStyle(element).color;
+  element.style.removeProperty('color');
+  return resolved;
+}
+
 /** Follows the theme of the page when it is drawn. */
 export const createLineChart: ChartFactory = (canvas) => {
-  const color = (name: string) => getComputedStyle(canvas).getPropertyValue(name).trim();
+  const color = (name: string) => themeColor(canvas, name);
   const line = color('--mat-sys-primary');
   const failed = color('--mat-sys-error');
   const text = color('--mat-sys-on-surface-variant');
