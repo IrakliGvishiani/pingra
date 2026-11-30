@@ -25,6 +25,7 @@ public sealed class UpdateMonitor(
             var now = timeProvider.GetUtcNow();
             var errors = new List<FieldError>();
             var changes = new List<Action>();
+            var keepsSecrets = true;
 
             if (input.Name.IsSet)
             {
@@ -35,6 +36,7 @@ public sealed class UpdateMonitor(
             if (input.Url.IsSet || input.Method.IsSet || input.Body.IsSet)
             {
                 var target = ReadTarget(monitor, input, errors);
+                keepsSecrets = target is null || target.Url.HasSameOrigin(monitor.Url);
                 changes.Add(() => monitor.ChangeTarget(target!, now));
             }
 
@@ -54,8 +56,13 @@ public sealed class UpdateMonitor(
 
             if (input.Headers.IsSet)
             {
-                var headers = reader.ReadHeaders(input.Headers.Value ?? [], monitor, errors);
+                // Secrets can only be kept for the origin they were entered for.
+                var headers = reader.ReadHeaders(input.Headers.Value ?? [], keepsSecrets ? monitor : null, errors);
                 changes.Add(() => monitor.ReplaceHeaders(headers, now));
+            }
+            else if (!keepsSecrets)
+            {
+                MonitorInputReader.RequireSecrets(monitor, errors);
             }
 
             FieldRules.ThrowIfAny(errors);

@@ -231,7 +231,7 @@ public sealed class MonitorCrudTests(AccountsFixture fixture) : MonitorsTest(fix
 
     [Theory]
     [InlineData("{\"name\":\"New\"}")]
-    [InlineData("{\"url\":\"https://example.org/\"}")]
+    [InlineData("{\"url\":\"https://example.com/other\"}")]
     [InlineData("{\"method\":\"HEAD\",\"body\":null}")]
     [InlineData("{\"headers\":[]}")]
     [InlineData("{\"body\":\"new\"}")]
@@ -759,6 +759,65 @@ public sealed class MonitorSecretTests(AccountsFixture fixture) : MonitorsTest(f
 
         await PatchAsync(path, new { headers = Array.Empty<object>() }, owner);
         Assert.Equal("[]", await RawAsync(path));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/other?x=1", true)]
+    [InlineData("HTTPS://EXAMPLE.com:443/health", true)]
+    [InlineData("http://example.com/health", false)]
+    [InlineData("https://example.com:8443/health", false)]
+    [InlineData("https://evil.example/health", false)]
+    public async Task A_stored_secret_stays_with_its_origin(string url, bool sameOrigin)
+    {
+        var (owner, path) = await SeedAsync(Header("Accept", "a", false), Header("Authorization", Secret, true));
+        var before = await SqlAsync("SELECT m::text FROM monitors m WHERE id = @id", ("id", Guid.Parse(path.Split('/')[^1])));
+        var kept = new[] { Header("Accept", "a", false), Header("Authorization", null, true) };
+
+        foreach (var body in new object[] { new { url }, new { url, headers = kept } })
+        {
+            var response = await PatchAsync(path, body, owner);
+            if (sameOrigin)
+            {
+                Assert.Equal(HttpStatusCode.OK, response.Status);
+                Assert.Equal(Secret, await StoredAsync(path, "Authorization"));
+            }
+            else
+            {
+                AssertField(response, "headers[1].value", "secret_header_value_required");
+                Assert.Equal(before, await SqlAsync("SELECT m::text FROM monitors m WHERE id = @id", ("id", Guid.Parse(path.Split('/')[^1]))));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_secret_that_is_omitted_with_a_new_origin_is_deleted_from_the_database(bool clearsTheList)
+    {
+        var (owner, path) = await SeedAsync(Header("Accept", "a", false), Header("Authorization", Secret, true));
+        Assert.Contains("v1:", await RawAsync(path), StringComparison.Ordinal);
+        var headers = clearsTheList ? [] : new[] { Header("Accept", "a", false) };
+
+        var response = await PatchAsync(path, new { url = "https://example.org/", headers }, owner);
+
+        Assert.Equal(HttpStatusCode.OK, response.Status);
+        var row = (string)(await SqlAsync("SELECT m::text FROM monitors m WHERE id = @id", ("id", Guid.Parse(path.Split('/')[^1]))))!;
+        Assert.Contains("example.org", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("Authorization", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("v1:", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_new_origin_is_saved_with_the_secret_that_was_entered_again()
+    {
+        var (owner, path) = await SeedAsync(Header("Authorization", Secret, true));
+
+        var response = await PatchAsync(
+            path, new { url = "https://example.org/", headers = new[] { Header("Authorization", "change_me-again", true) } }, owner);
+
+        Assert.Equal(HttpStatusCode.OK, response.Status);
+        Assert.Equal("https://example.org/", response.Text("url"));
+        Assert.Equal("change_me-again", await StoredAsync(path, "Authorization"));
     }
 
     [Fact]

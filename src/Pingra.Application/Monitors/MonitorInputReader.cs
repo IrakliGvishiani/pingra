@@ -59,6 +59,10 @@ public sealed class MonitorInputReader(ISecretProtector protector)
         return headers;
     }
 
+    /// <summary>For a change that keeps no secrets and does not bring new ones: one error for each stored secret.</summary>
+    public static void RequireSecrets(Monitor monitor, List<FieldError> errors) =>
+        errors.AddRange(monitor.Headers.Index().Where(h => h.Item.IsSecret).Select(h => SecretRequired($"headers[{h.Index}].value")));
+
     private static FieldError? CheckName(string? name, string field, HashSet<string> seen) =>
         MonitorHeader.CheckName(name, field)
         ?? (seen.Add(name!) ? null : new FieldError(field, ErrorCodes.DuplicateName, "This name is used more than once."));
@@ -71,9 +75,12 @@ public sealed class MonitorInputReader(ISecretProtector protector)
         }
 
         return StoredSecret(input.Name!, existing) is null
-            ? new FieldError(field, ErrorCodes.SecretHeaderValueRequired, "A new secret header needs a value.")
+            ? SecretRequired(field)
             : null;
     }
+
+    private static FieldError SecretRequired(string field) =>
+        new(field, ErrorCodes.SecretHeaderValueRequired, "Enter the value of this secret header.");
 
     private MonitorHeader Create(MonitorHeaderInput input, Monitor? existing)
     {

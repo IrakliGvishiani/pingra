@@ -85,8 +85,17 @@ public sealed class Monitor : ITenantEntity
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// Stored secrets belong to the origin they were entered for. They are dropped when it changes, so that nobody can
+    /// send them to another server by editing the URL.
+    /// </summary>
     public void ChangeTarget(MonitorTarget target, DateTimeOffset now)
     {
+        if (Url is not null && !Url.HasSameOrigin(target.Url))
+        {
+            _headers = [.. _headers.Where(h => !h.IsSecret)];
+        }
+
         Url = target.Url;
         Method = target.Method;
         Body = target.Body;

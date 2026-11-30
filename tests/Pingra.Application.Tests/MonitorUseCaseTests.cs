@@ -71,6 +71,91 @@ public sealed class MonitorUseCaseTests
         Assert.Equal(before, _world.Monitors[0].FindHeader("X")!.SecretValue);
     }
 
+    [Theory]
+    [InlineData("https://example.com/other?x=1")]
+    [InlineData("HTTPS://EXAMPLE.COM:443/")]
+    public async Task The_same_origin_keeps_secrets(string url)
+    {
+        var id = (await _world.Create().ExecuteAsync(Valid(new MonitorHeaderInput("X", "hidden", true)), Ct)).Id;
+        var before = _world.Monitors[0].FindHeader("X")!.SecretValue;
+
+        await _world.Update().ExecuteAsync(id, new UpdateMonitorInput { Url = url }, Ct);
+        await _world.Update().ExecuteAsync(id, new UpdateMonitorInput { Url = url, Headers = Headers("X", null) }, Ct);
+
+        Assert.Equal(before, _world.Monitors[0].FindHeader("X")!.SecretValue);
+    }
+
+    [Theory]
+    [InlineData("http://example.com/", true)]
+    [InlineData("https://evil.example/", true)]
+    [InlineData("https://example.com:8443/", true)]
+    [InlineData("http://example.com/", false)]
+    [InlineData("https://evil.example/", false)]
+    [InlineData("https://example.com:8443/", false)]
+    public async Task A_new_origin_without_the_secret_is_refused_and_changes_nothing(string url, bool sendsHeaders)
+    {
+        var created = await _world.Create().ExecuteAsync(
+            Valid(new MonitorHeaderInput("Accept", "x", false), new MonitorHeaderInput("X", "hidden", true)), Ct);
+        var input = new UpdateMonitorInput { Url = url };
+        if (sendsHeaders)
+        {
+            input = input with
+            {
+                Headers = new(true, [new MonitorHeaderInput("Accept", "x", false), new MonitorHeaderInput("X", null, true)]),
+            };
+        }
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => _world.Update().ExecuteAsync(created.Id, input, Ct));
+
+        var field = Assert.Single(error.Errors);
+        Assert.Equal(("headers[1].value", ErrorCodes.SecretHeaderValueRequired), (field.Field, field.Code));
+        Assert.Equal("https://example.com/", _world.Monitors[0].Url.Value);
+        Assert.NotNull(_world.Monitors[0].FindHeader("X")!.SecretValue);
+        Assert.Single(_world.Audit);
+    }
+
+    [Fact]
+    public async Task A_new_origin_takes_the_value_that_was_entered_again()
+    {
+        var id = (await _world.Create().ExecuteAsync(Valid(new MonitorHeaderInput("X", "hidden", true)), Ct)).Id;
+        var before = _world.Monitors[0].FindHeader("X")!.SecretValue;
+
+        await _world.Update().ExecuteAsync(
+            id, new UpdateMonitorInput { Url = "https://example.org/", Headers = Headers("X", "again") }, Ct);
+
+        Assert.Equal("https://example.org/", _world.Monitors[0].Url.Value);
+        var after = _world.Monitors[0].FindHeader("X")!.SecretValue!;
+        Assert.NotEqual(before, after);
+        Assert.Equal("again", new FakeSecretProtector().Unprotect(after));
+    }
+
+    [Fact]
+    public async Task A_new_origin_is_free_without_secrets_or_when_they_are_removed()
+    {
+        var id = (await _world.Create().ExecuteAsync(Valid(new MonitorHeaderInput("X", "hidden", true)), Ct)).Id;
+        await _world.Update().ExecuteAsync(
+            id, new UpdateMonitorInput { Url = "https://example.org/", Headers = new(true, []) }, Ct);
+        await _world.Update().ExecuteAsync(id, new UpdateMonitorInput { Url = "https://example.net/" }, Ct);
+
+        Assert.Empty(_world.Monitors[0].Headers);
+        Assert.Equal("https://example.net/", _world.Monitors[0].Url.Value);
+    }
+
+    [Fact]
+    public async Task No_result_of_a_use_case_contains_a_secret()
+    {
+        var created = await _world.Create().ExecuteAsync(Valid(new MonitorHeaderInput("X", "hidden", true)), Ct);
+        var results = new[]
+        {
+            created,
+            await new GetMonitor(_world).ExecuteAsync(created.Id, Ct),
+            await _world.Update().ExecuteAsync(created.Id, new UpdateMonitorInput { Name = "New" }, Ct),
+            await _world.Pause().ExecuteAsync(created.Id, Ct),
+            await _world.Resume().ExecuteAsync(created.Id, Ct),
+        };
+        Assert.All(results, r => Assert.Null(Assert.Single(r.Headers).Value));
+    }
+
     [Fact]
     public async Task An_invalid_update_changes_and_records_nothing()
     {

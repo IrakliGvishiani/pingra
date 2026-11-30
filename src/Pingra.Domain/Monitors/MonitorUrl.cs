@@ -72,7 +72,12 @@ public sealed record MonitorUrl
     /// <summary>For values that were validated when they were saved. Rules may become stricter later.</summary>
     public static MonitorUrl FromStorage(string value) => new(value);
 
+    /// <summary>Same scheme, host and port. Both values are normalized, so case and default ports do not matter.</summary>
+    public bool HasSameOrigin(MonitorUrl other) => Origin == other.Origin;
+
     public override string ToString() => Value;
+
+    private string Origin => new Uri(Value).GetLeftPart(UriPartial.Authority);
 
     private static string Normalize(Uri uri)
     {

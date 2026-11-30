@@ -202,4 +202,39 @@ public sealed class MonitorTests
             Immutability.AssertImmutable);
         Assert.DoesNotContain("example", Target().ToString(), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("https://example.com/other?x=1", true)]
+    [InlineData("HTTPS://EXAMPLE.com:443/", true)]
+    [InlineData("http://example.com/", false)]
+    [InlineData("https://example.org/", false)]
+    [InlineData("https://sub.example.com/", false)]
+    [InlineData("https://example.com.evil.example/", false)]
+    [InlineData("https://example.com:8443/", false)]
+    [InlineData("http://example.com:443/", false)]
+    public void A_new_origin_drops_secret_headers_and_keeps_plain_ones(string url, bool sameOrigin)
+    {
+        var monitor = Create();
+        monitor.ReplaceHeaders(
+            [MonitorHeader.Plain("Accept", "x"), MonitorHeader.Secret("X-Token", new ProtectedValue("cipher"))], _now);
+        var target = MonitorTarget.Create(MonitorUrl.Parse(url, "url", []), MonitorMethod.GET, null, [])!;
+
+        Assert.Equal(sameOrigin, monitor.Url.HasSameOrigin(target.Url));
+        monitor.ChangeTarget(target, _later);
+
+        Assert.Equal(sameOrigin ? ["Accept", "X-Token"] : ["Accept"], monitor.Headers.Select(h => h.Name));
+    }
+
+    [Theory]
+    [InlineData("http://example.com:80/a", "http://EXAMPLE.COM/b", true)]
+    [InlineData("https://example.com:8443/a", "https://Example.com:8443/b", true)]
+    [InlineData("https://b\u00fccher.example/", "https://xn--bcher-kva.example/", true)]
+    [InlineData("https://[::1]:8443/a", "https://[0:0:0:0:0:0:0:1]:8443/b", true)]
+    [InlineData("https://[::1]/", "https://[::2]/", false)]
+    [InlineData("http://example.com/", "http://example.com:8080/", false)]
+    public void Origins_are_compared_after_normalization(string a, string b, bool same)
+    {
+        Assert.Equal(same, MonitorUrl.Parse(a, "url", [])!.HasSameOrigin(MonitorUrl.Parse(b, "url", [])!));
+        Assert.Equal(same, MonitorUrl.Parse(b, "url", [])!.HasSameOrigin(MonitorUrl.Parse(a, "url", [])!));
+    }
 }
