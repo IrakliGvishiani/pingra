@@ -61,11 +61,69 @@ compose up -d --build
 
 wait_for "the API is ready (PostgreSQL and Redis are reachable)" 120 api_is_ready
 wait_for "the Worker runs in Production" 60 worker_logged "Hosting environment: Production"
-wait_for "the Worker logs a heartbeat" 90 worker_logged "heartbeat from worker"
+wait_for "the Worker has started its loops" 90 worker_logged "CheckRunner started"
 
 swagger=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:$API_PORT/swagger/index.html")
 [ "$swagger" = 404 ] || fail "the API does not run in Production (swagger answered $swagger)"
 echo "ok  the API runs in Production (no Swagger)"
+
+# A real check: an account, an organization and a monitor for the demo target, through the API. The Free plan is enough,
+# a new monitor is due at once and more checks are requested.
+API="http://127.0.0.1:$API_PORT/api/v1"
+USER_EMAIL="smoke-$(openssl rand -hex 6)@example.com"
+USER_PASS="Aa1-$(openssl rand -hex 12)"
+
+# call <method> <path> [json]: prints the answer, fails on an error status. Token and body go through stdin, so they are
+# not on the command line.
+TOKEN=''
+call() {
+  local body=${3:-}
+  body=${body//\\/\\\\}
+  body=${body//\"/\\\"}
+  {
+    printf 'header = "Authorization: Bearer %s"\n' "$TOKEN"
+    printf 'header = "Content-Type: application/json"\n'
+    [ -z "$body" ] || printf 'data-binary = "%s"\n' "$body"
+  } | curl --silent --show-error --fail-with-body --max-time 10 --request "$1" --config - "$API$2"
+}
+
+# field <name>: the first string with this name in the JSON on stdin.
+field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" | head -n 1; }
+
+confirm_token() {
+  local id
+  id=$(curl --silent --fail "http://127.0.0.1:$MAILPIT_UI_PORT/api/v1/search?query=to:$USER_EMAIL" | field ID) || return 1
+  [ -n "$id" ] || return 1
+  MAIL_TOKEN=$(curl --silent --fail "http://127.0.0.1:$MAILPIT_UI_PORT/api/v1/message/$id" \
+    | sed -n 's/.*confirm-email#token=\([A-Za-z0-9_-]*\).*/\1/p' | head -n 1)
+  [ -n "$MAIL_TOKEN" ]
+}
+
+call POST /auth/register "{\"email\":\"$USER_EMAIL\",\"password\":\"$USER_PASS\",\"displayName\":\"Smoke\"}" > /dev/null
+MAIL_TOKEN=''
+wait_for "the confirmation email arrived" 60 confirm_token
+call POST /auth/confirm-email "{\"token\":\"$MAIL_TOKEN\"}" > /dev/null
+TOKEN=$(call POST /auth/login "{\"email\":\"$USER_EMAIL\",\"password\":\"$USER_PASS\"}" | field accessToken)
+[ -n "$TOKEN" ] || fail "sign-in"
+ORG=$(call POST /organizations "{\"name\":\"Smoke\",\"slug\":\"smoke-$(openssl rand -hex 4)\"}" | field id)
+MONITOR=$(call POST "/organizations/$ORG/monitors" \
+  '{"name":"Demo","url":"http://demo-target:8080/ok","intervalSeconds":300,"failureThreshold":1,"recoveryThreshold":1}' | field id)
+[ -n "$MONITOR" ] || fail "creating a monitor"
+echo "ok  an account, an organization and a monitor"
+
+monitor_is() { [[ "$(call GET "/organizations/$ORG/monitors/$MONITOR" | field state)" == "$1" ]]; }
+newest_result_has() { [[ "$(call GET "/organizations/$ORG/monitors/$MONITOR/results?pageSize=1")" == *"$1"* ]]; }
+check_now() { sleep 11; call POST "/organizations/$ORG/monitors/$MONITOR/check-now" > /dev/null; }
+
+wait_for "a real check of the demo target succeeded" 60 newest_result_has '"success":true'
+monitor_is Up || fail "the monitor is not Up"
+curl --silent --fail --request POST --output /dev/null "http://127.0.0.1:$DEMO_TARGET_PORT/control/fail"
+check_now
+wait_for "the failing demo target takes the monitor down" 60 monitor_is Down
+newest_result_has '"statusCode":503' || fail "the result does not contain status 503"
+curl --silent --fail --request POST --output /dev/null "http://127.0.0.1:$DEMO_TARGET_PORT/control/recover"
+check_now
+wait_for "the recovered demo target brings it back up" 60 monitor_is Up
 
 # A valid key by its form (32 bytes), but with the marker of a placeholder. Nothing else differs from the run above.
 placeholder=$(printf 'placeholder_change_me_32_bytes_!' | openssl base64 -A)

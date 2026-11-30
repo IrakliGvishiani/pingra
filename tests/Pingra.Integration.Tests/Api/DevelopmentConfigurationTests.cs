@@ -43,6 +43,18 @@ public sealed class DevelopmentConfigurationTests
         Assert.Contains("\n      Secrets__Encryption__Keys__k2:\n", block, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void In_compose_the_worker_reaches_no_private_host_but_the_demo_target()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot(), "docker-compose.yml")).ReplaceLineEndings("\n");
+        var block = compose.Split("\n  worker:\n")[1].Split("\n\n")[0];
+        var development = Load("Pingra.Worker").GetSection("Checks:AllowedPrivateHosts").Get<string[]>()!;
+
+        // Every entry of the Development settings is overwritten, so localhost of the container is not open.
+        var entries = block.Split('\n').Where(l => l.Contains("Checks__AllowedPrivateHosts__", StringComparison.Ordinal)).Select(l => l.Trim());
+        Assert.Equal(development.Select((_, i) => $"Checks__AllowedPrivateHosts__{i}: demo-target"), entries);
+    }
+
     private static string Format(System.Net.EndPoint endpoint) => endpoint switch
     {
         System.Net.DnsEndPoint dns => $"{dns.Host}:{dns.Port}",

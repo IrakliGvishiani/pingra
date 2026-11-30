@@ -102,6 +102,9 @@ services:
     image: pingra-worker:local
     environment:
       DOTNET_ENVIRONMENT: ${WORKER_ENVIRONMENT:-Development}
+      # The only private host that checks may reach, for the demo. Both settings of Development are overwritten.
+      Checks__AllowedPrivateHosts__0: demo-target
+      Checks__AllowedPrivateHosts__1: demo-target
       Database__ConnectionString: *db-connection
       Redis__ConnectionString: "redis:6379"
       # Passed on from the environment or .env (not set: the Development key). The Worker needs the same keys as the API.

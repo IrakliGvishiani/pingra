@@ -54,6 +54,9 @@ public sealed class OutboundHostsGuardTests
     public void One_wrong_entry_is_enough() => Assert.NotNull(Start("Production", "demo-target", "localhost"));
 
     [Fact]
+    public void The_settings_of_compose_are_allowed_in_production() => Assert.Null(Start("Production", "demo-target", "demo-target"));
+
+    [Fact]
     public void Nothing_is_allowed_by_default() => Assert.Null(Start("Production"));
 
     [Theory]
