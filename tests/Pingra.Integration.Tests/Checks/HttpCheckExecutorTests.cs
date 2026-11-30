@@ -184,6 +184,39 @@ public sealed class HttpCheckExecutorTests : IAsyncDisposable
         Assert.Equal(["8.8.8.8", "127.0.0.1"], _lab.Connector.Attempts.Select(a => a.Address.ToString()));
     }
 
+    [Fact]
+    public async Task An_address_that_does_not_answer_leaves_time_for_the_next()
+    {
+        await using var lab = new CheckLab(new() { ["Checks:AddressConnectTimeout"] = "00:00:00.300" });
+        var server = await lab.ServeAsync(_ => Task.CompletedTask);
+        lab.Connector.Silent = IPAddress.Parse("8.8.8.8");
+        lab.Dns.Answer("dual.test", "8.8.8.8", "9.9.9.9").Answer("localhost", "8.8.8.8", "127.0.0.1");
+        await lab.Dns.ResolveAsync("localhost", TestContext.Current.CancellationToken); // uses up the first answer
+
+        Assert.Equal(200, (await lab.SendAsync(CheckLab.Request($"http://localhost:{server.Port}/"))).Observation?.StatusCode);
+        AssertFailed(CheckErrorType.Connect, await lab.SendAsync(CheckLab.Request("http://dual.test/")));
+        Assert.Equal(["8.8.8.8", "127.0.0.1", "8.8.8.8", "9.9.9.9"], lab.Connector.Attempts.Select(a => a.Address.ToString()));
+    }
+
+    [Fact]
+    public async Task A_monitor_timeout_that_is_shorter_wins()
+    {
+        _lab.Connector.Silent = IPAddress.Parse("8.8.8.8");
+        _lab.Dns.Answer("silent.test", "8.8.8.8");
+        var watch = Stopwatch.StartNew();
+        AssertFailed(CheckErrorType.Timeout, await _lab.SendAsync(CheckLab.Request("http://silent.test/", seconds: 0.5)));
+        Assert.InRange(watch.ElapsedMilliseconds, 400, 4_000);
+    }
+
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("00:00:11")]
+    public async Task An_impossible_connect_timeout_is_refused(string value)
+    {
+        await using var lab = new CheckLab(new() { ["Checks:AddressConnectTimeout"] = value });
+        Assert.Throws<Microsoft.Extensions.Options.OptionsValidationException>(() => lab.Executor);
+    }
+
     [Theory]
     [InlineData("localhost")]
     [InlineData("another.name")]

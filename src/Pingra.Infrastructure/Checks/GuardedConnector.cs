@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.Extensions.Options;
 using Pingra.Application.Checks;
 using Pingra.Domain.Checks;
 
@@ -56,7 +57,8 @@ internal sealed class ConnectRefusedException(CheckErrorType type, string messag
 /// goes to one of the addresses that were checked. Nothing resolves it again, so an answer that changes in between
 /// (DNS rebinding) has no effect.
 /// </summary>
-internal sealed class GuardedConnector(IDnsResolver resolver, OutboundTargetPolicy policy, IEndpointConnector connector)
+internal sealed class GuardedConnector(
+    IDnsResolver resolver, OutboundTargetPolicy policy, IEndpointConnector connector, IOptions<CheckOptions> options, TimeProvider time)
 {
     public async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken ct)
     {
@@ -77,11 +79,14 @@ internal sealed class GuardedConnector(IDnsResolver resolver, OutboundTargetPoli
 
         foreach (var address in addresses)
         {
+            // One address that does not answer must not use up the time of the others.
+            using var limit = new CancellationTokenSource(options.Value.AddressConnectTimeout, time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
             try
             {
-                return await connector.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct);
+                return await connector.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), linked.Token);
             }
-            catch (SocketException)
+            catch (Exception e) when (e is SocketException || (e is OperationCanceledException && !ct.IsCancellationRequested))
             {
                 // The next address may work.
             }

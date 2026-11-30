@@ -104,9 +104,17 @@ public sealed class RecordingConnector : IEndpointConnector
 {
     public ConcurrentQueue<IPEndPoint> Attempts { get; } = new();
 
+    /// <summary>An address that never answers.</summary>
+    public IPAddress? Silent { get; set; }
+
     public async Task<Stream> ConnectAsync(IPEndPoint endpoint, CancellationToken ct)
     {
         Attempts.Enqueue(endpoint);
+        if (endpoint.Address.Equals(Silent))
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+
         if (!IPAddress.IsLoopback(endpoint.Address))
         {
             throw new SocketException((int)SocketError.HostUnreachable);

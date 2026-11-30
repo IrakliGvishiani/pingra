@@ -33,7 +33,7 @@ that the monitor expects is the answer and is not followed. Towards another orig
 chain returns. 301, 302 and 303 turn POST into GET without a body. 307 and 308 keep both, and
 with a body they are `Blocked` when they lead to another origin.
 
-**Everything is limited.** One timeout for the whole chain including the body, 10 s to connect, 32 KB of response headers,
+**Everything is limited.** One timeout for the whole chain including the body, 10 s to connect (5 s per address), 32 KB of response headers,
 64 KB of decompressed body. The body is only read when a text is expected, and never for HEAD. What is not read is not
 drained, the connection is closed.
 
@@ -53,7 +53,7 @@ alerts) is decided elsewhere. `ScheduleNext` adds one interval to now, so missed
 - One handler serves all monitors. Connections are reused for at most 30 s and only for the same scheme, host and port. They carry no
   credentials, cookies or client certificates, so nothing leaks between organizations.
 - Requests use HTTP/1.1. This keeps the connection handling simple to reason about.
-- The connect timeout covers all addresses of a name together. An address that does not answer can use it up.
+- An address gets 5 s to connect (`Checks:AddressConnectTimeout`), all addresses of a name together 10 s.
 - The body is decoded as UTF-8. Texts in other encodings are only found when they are ASCII.
 - Content headers (for example `Content-Type`) are sent only with POST.
 - `IEndpointConnector` exists so that tests see where the guard connects to, and so that no test can reach the internet.

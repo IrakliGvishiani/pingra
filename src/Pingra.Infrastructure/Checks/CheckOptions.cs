@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,10 @@ public sealed class CheckOptions
 
     /// <summary>Replaces the default list. Not set by default, because the binder would add to a list that is.</summary>
     public int[]? BlockedPorts { get; set; }
+
+    /// <summary>For each address of a name. All of them together have the connect timeout of the executor.</summary>
+    [Range(typeof(TimeSpan), "00:00:00.100", "00:00:10")]
+    public TimeSpan AddressConnectTimeout { get; set; } = TimeSpan.FromSeconds(5);
 }
 
 /// <summary>An open door to the internal network must not reach production by accident.</summary>
@@ -45,7 +50,7 @@ public static class OutboundHostsGuard
 
     public static IServiceCollection AddPingraCheckOptions(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<CheckOptions>().Bind(configuration.GetSection(CheckOptions.SectionName));
+        services.AddOptions<CheckOptions>().Bind(configuration.GetSection(CheckOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         return services;
     }
 
