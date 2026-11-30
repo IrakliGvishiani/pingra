@@ -11,6 +11,7 @@ namespace Pingra.Worker.Checks;
 public sealed partial class CheckRunnerService(
     IServiceScopeFactory scopes,
     IOptions<CheckRunnerOptions> options,
+    SchemaGate gate,
     WorkerIdentity worker,
     TimeProvider time,
     ILogger<CheckRunnerService> logger) : BackgroundService
@@ -22,10 +23,11 @@ public sealed partial class CheckRunnerService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        LogStarted(logger, worker.Id);
         using var abort = new CancellationTokenSource();
         try
         {
+            await gate.WaitAsync(stoppingToken);
+            LogStarted(logger, worker.Id);
             while (!stoppingToken.IsCancellationRequested)
             {
                 await RunIterationAsync(abort.Token, stoppingToken);

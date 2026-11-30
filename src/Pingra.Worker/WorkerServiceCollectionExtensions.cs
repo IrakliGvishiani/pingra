@@ -37,6 +37,8 @@ public static class WorkerServiceCollectionExtensions
             .Configure<IOptions<WorkerOptions>>((host, worker) =>
                 host.ShutdownTimeout = worker.Value.ShutdownTimeout);
 
+        services.AddSingleton<SchemaGate>();
+        services.AddHostedService<SchemaGateService>();
         services.AddHostedService<CheckRunnerService>();
         services.AddHostedService<AlertDispatcherService>();
         services.AddHostedService<MaintenanceService>();

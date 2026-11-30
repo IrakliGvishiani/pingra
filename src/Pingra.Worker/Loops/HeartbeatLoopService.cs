@@ -9,6 +9,7 @@ namespace Pingra.Worker.Loops;
 /// </summary>
 public abstract partial class HeartbeatLoopService(
     IOptionsMonitor<LoopOptions> options,
+    SchemaGate gate,
     WorkerIdentity identity,
     TimeProvider timeProvider,
     ILogger logger) : BackgroundService
@@ -19,10 +20,11 @@ public abstract partial class HeartbeatLoopService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = options.Get(LoopName).HeartbeatInterval;
-        using var timer = new PeriodicTimer(interval, timeProvider);
-        LogStarted(logger, LoopName, identity.Id, interval);
         try
         {
+            await gate.WaitAsync(stoppingToken);
+            using var timer = new PeriodicTimer(interval, timeProvider);
+            LogStarted(logger, LoopName, identity.Id, interval);
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 await RunIterationAsync(stoppingToken);

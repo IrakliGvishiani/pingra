@@ -62,7 +62,7 @@ public sealed class NoJitter : IJitterSource
 /// <summary>One worker process: its own services and identity on a shared database.</summary>
 public sealed class WorkerNode : IAsyncDisposable
 {
-    public WorkerNode(string database, TimeProvider time, ScriptedExecutor executor, Dictionary<string, string?>? settings = null, ISecretProtector? protector = null)
+    public WorkerNode(string database, TimeProvider time, ScriptedExecutor executor, Dictionary<string, string?>? settings = null, ISecretProtector? protector = null, bool openGate = true)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -84,11 +84,17 @@ public sealed class WorkerNode : IAsyncDisposable
         services.AddSingleton(protector ?? new FakeSecretProtector());
         services.AddFakeLogging();
         Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        if (openGate)
+        {
+            Services.GetRequiredService<SchemaGate>().Open();
+        }
     }
 
     public ServiceProvider Services { get; }
 
     public string Id => Services.GetRequiredService<WorkerIdentity>().Id;
+
+    public SchemaGateService GateKeeper => Services.GetServices<IHostedService>().OfType<SchemaGateService>().Single();
 
     public CheckRunnerService Runner => Services.GetServices<IHostedService>().OfType<CheckRunnerService>().Single();
 

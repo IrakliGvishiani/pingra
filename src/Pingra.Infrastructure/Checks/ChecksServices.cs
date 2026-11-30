@@ -43,6 +43,7 @@ public static class ChecksServices
         services.AddScoped<ICheckStore, CheckStore>();
         services.TryAddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<CompleteCheck>();
+        services.AddScoped<ISchemaCheck, SchemaCheck>();
         return services;
     }
 }

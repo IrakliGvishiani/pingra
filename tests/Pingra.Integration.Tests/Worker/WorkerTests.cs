@@ -38,7 +38,7 @@ public sealed class WorkerTests
 
         var loops = services.GetServices<IHostedService>().Select(s => s.GetType()).ToList();
 
-        Assert.Equal([typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(MaintenanceService)], loops);
+        Assert.Equal([typeof(SchemaGateService), typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(MaintenanceService)], loops);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class WorkerTests
         var loop = services.GetServices<IHostedService>().OfType<AlertDispatcherService>().Single();
         int Heartbeats() => collector.GetSnapshot().Count(r => r.Message.StartsWith("AlertDispatcher heartbeat", StringComparison.Ordinal));
 
-        await StartAndWaitAsync(loop, collector, "AlertDispatcher");
+        await StartAndWaitAsync(services, loop, collector, "AlertDispatcher");
         Assert.Equal(0, Heartbeats());
 
         for (var expected = 1; expected <= 3; expected++)
@@ -78,7 +78,7 @@ public sealed class WorkerTests
         var collector = services.GetFakeLogCollector();
         var loop = services.GetServices<IHostedService>().OfType<MaintenanceService>().Single();
 
-        await StartAndWaitAsync(loop, collector, "Maintenance");
+        await StartAndWaitAsync(services, loop, collector, "Maintenance");
         time.Advance(TimeSpan.FromMinutes(1));
         await WaitUntilAsync(() => collector.GetSnapshot().Any(r => r.Message.Contains("heartbeat", StringComparison.Ordinal)));
         await loop.StopAsync(Ct);
@@ -133,8 +133,9 @@ public sealed class WorkerTests
     /// Since .NET 10, ExecuteAsync runs in the background after StartAsync returns. The loop logs
     /// "started" only after its timer exists, so the fake clock can be advanced safely afterwards.
     /// </summary>
-    private static async Task StartAndWaitAsync(IHostedService loop, FakeLogCollector collector, string loopName)
+    private static async Task StartAndWaitAsync(ServiceProvider services, IHostedService loop, FakeLogCollector collector, string loopName)
     {
+        services.GetRequiredService<SchemaGate>().Open();
         await loop.StartAsync(Ct);
         await WaitUntilAsync(() => collector.GetSnapshot().Any(r => r.Message.StartsWith($"{loopName} started", StringComparison.Ordinal)));
     }
