@@ -118,6 +118,7 @@ dotnet test                       # all .NET tests; needs Docker for the Testcon
 cd web && npm test                # Angular unit tests in headless Chromium
 cd web && npm run build           # production build
 cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API and `npm start`
+bash scripts/app-profile-smoke.sh   # the app profile in Production with throwaway keys; own compose project and ports
 ```
 
 `tests/shared` holds what both sides use: the test vectors of the expected-status grammar are read by the .NET and the web

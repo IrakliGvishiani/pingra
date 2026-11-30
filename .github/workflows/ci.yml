@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -98,3 +99,15 @@ jobs:
           tags: pingra-${{ matrix.service }}:ci
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  # The keys are generated inside the script at run time. Nothing is read from or written to the secrets of the repository.
+  app-profile-smoke:
+    name: App profile smoke test (Production)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start, check, refuse placeholder keys, tear down
+        run: bash scripts/app-profile-smoke.sh
