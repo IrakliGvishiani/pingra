@@ -203,7 +203,8 @@ Details: ADR 0010 (AES-256-GCM, versioned keys).
   tab, at most 1024 characters. `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `Keep-Alive`, `TE`, `Trailer`,
   `Proxy-*` and `Sec-*` are forbidden.
 - **Secret headers**: responses contain `value: null`. On update, a missing or empty value keeps the stored one of the same name.
-  Making a secret header plain requires the value.
+  Making a secret header plain requires the value. A new origin (scheme, host, port) keeps no stored value: each secret has to be
+  sent again or left out of the list, which deletes it (ADR 0010).
 - **PATCH**: a missing property stays unchanged, null clears an optional one. Changing the method away from POST drops a stored body;
   a body that is sent with another method is an error.
 - **Plan**: paused monitors count. Count and insert run under the row lock of the organization. The interval minimum is checked when the

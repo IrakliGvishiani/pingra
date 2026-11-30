@@ -1,4 +1,4 @@
-# ADR 0010: AES-256-GCM with versioned keys for stored secrets
+# ADR 0010: Single-layer AES-256-GCM encryption with versioned keys for stored secrets
 
 - Status: Accepted
 - Date: 2026-11-29
@@ -24,8 +24,23 @@ awkward for data that must stay readable for years.
 - The domain holds a `ProtectedValue`, never plain text. Responses contain no value for a secret header, and there is
   no endpoint that reveals one.
 
-Despite the usual word for such formats, there is one layer of encryption: no data key per record. With a key that comes
-from configuration, a second layer would protect nothing more. A key management service could add it as `v2`.
+This is a single layer: every value is encrypted directly with a key from the configuration. It is not envelope
+encryption, there is no data key per record. With a key that comes from configuration, a second layer would protect
+nothing more.
+
+## Secrets belong to an origin
+
+Whoever may edit a monitor could otherwise point it to a server of their own, keep the header, and receive the secret
+with the next check. Therefore, when an update changes the origin of the URL (scheme, host or port, compared after
+normalization, so the case of the host and default ports do not count):
+
+- No stored value is kept. A secret header that is sent without a value, or a request without `headers` while secrets are
+  stored, is answered with 400 and `secret_header_value_required` for each of these headers. Nothing is changed.
+- A `headers` list that leaves a secret header out deletes it. That is allowed, because the secret is never sent again.
+- A change of the path or the query keeps stored secrets.
+
+The use case reports the errors. Independent of it, `Monitor.ChangeTarget` drops the secrets when the origin changes, so a
+later caller that forgets the rule loses a value instead of leaking it.
 
 ## Key rotation
 
@@ -47,6 +62,11 @@ There is no job that re-encrypts all rows. It is needed before an old key can be
   database could move it to another monitor. Binding needs the ids at encryption time and would be a `v2`.
 - **Nonces are random.** With one key this is safe up to about 2^32 encryptions, far beyond what is expected.
 - **The length is visible.** A ciphertext is as long as its plain text.
-- **Changing the URL keeps the secret.** Whoever may edit a monitor can point it to another host and leave the header
-  untouched, and checks would send the secret there. This is open and has to be decided before phase 3.
+- **Redirects.** The rule covers the configured URL only. The checks of phase 3 must not send secret headers to another
+  origin when a server redirects, and a path on the same origin can be an open redirect.
 - The body of a monitor and plain headers are not encrypted. The web client says which headers are secret.
+
+## Known future improvements
+
+- True envelope encryption with per-record data keys and a KMS, as format `v2`.
+- Binding a ciphertext to its monitor and header, and a job that re-encrypts all rows after a rotation.

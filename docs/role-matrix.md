@@ -40,3 +40,6 @@ Rules that the specification leaves open:
 - Every member can leave. The last Owner cannot.
 - Monitors are the daily work of a team, so Members manage them. Secret header values are not shown to anybody, also not
   to Owners.
+- Nobody can move a stored secret to another server. When the origin (scheme, host or port) of a monitor changes, every
+  secret header has to be entered again (400 `secret_header_value_required`), or be left out of the `headers` list, which
+  deletes it. Changing only the path or the query keeps stored secrets. This holds for every role, also for Owners.
