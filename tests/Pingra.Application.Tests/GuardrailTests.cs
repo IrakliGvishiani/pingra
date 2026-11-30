@@ -29,7 +29,7 @@ public sealed class GuardrailTests
     [Fact]
     public void The_use_cases_are_found() =>
         // 10 for accounts and sessions, 2 for the profile, 16 for organizations. An empty list would pass every rule below.
-        Assert.True(UseCases().Count >= 35, $"Only {UseCases().Count} use cases found.");
+        Assert.True(UseCases().Count >= 36, $"Only {UseCases().Count} use cases found.");
 
     [Fact]
     public void Use_case_classes_are_sealed() => Assert.Empty(UseCases().Where(t => !t.IsSealed).Select(t => t.Name));
