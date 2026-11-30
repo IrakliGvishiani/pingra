@@ -56,6 +56,15 @@ public sealed class Monitor : ITenantEntity
 
     public DateTimeOffset? LastCheckedAt { get; private set; }
 
+    public int? LastStatusCode { get; private set; }
+
+    public int? LastResponseMs { get; private set; }
+
+    public CheckErrorType? LastErrorType { get; private set; }
+
+    /// <summary>Changes with everything that a check depends on, so that a result about old settings is recognized.</summary>
+    public int SettingsVersion { get; private set; }
+
     public DateTimeOffset NextRunAt { get; private set; }
 
     public string? LeaseOwner { get; private set; }
@@ -103,6 +112,7 @@ public sealed class Monitor : ITenantEntity
         Url = target.Url;
         Method = target.Method;
         Body = target.Body;
+        SettingsVersion++;
         UpdatedAt = now;
     }
 
@@ -110,6 +120,7 @@ public sealed class Monitor : ITenantEntity
     {
         Interval = schedule.Interval;
         TimeoutSeconds = schedule.TimeoutSeconds;
+        SettingsVersion++;
         UpdatedAt = now;
 
         // A shorter interval applies at once and not only after the next run of the old one.
@@ -128,6 +139,7 @@ public sealed class Monitor : ITenantEntity
         BodyContains = expectations.BodyContains;
         FailureThreshold = expectations.FailureThreshold;
         RecoveryThreshold = expectations.RecoveryThreshold;
+        SettingsVersion++;
         UpdatedAt = now;
     }
 
@@ -154,6 +166,7 @@ public sealed class Monitor : ITenantEntity
         }
 
         _headers = [.. headers];
+        SettingsVersion++;
         UpdatedAt = now;
     }
 
@@ -190,6 +203,9 @@ public sealed class Monitor : ITenantEntity
     public StateTransition RecordCheck(CheckOutcome outcome, DateTimeOffset now)
     {
         LastCheckedAt = now;
+        LastStatusCode = outcome.StatusCode;
+        LastResponseMs = outcome.ResponseMs;
+        LastErrorType = outcome.Failure?.Type;
         ConsecutiveFailures = outcome.Success ? 0 : ConsecutiveFailures + 1;
         ConsecutiveSuccesses = outcome.Success ? ConsecutiveSuccesses + 1 : 0;
 
@@ -211,6 +227,34 @@ public sealed class Monitor : ITenantEntity
         }
 
         return StateTransition.None;
+    }
+
+    /// <summary>
+    /// The end of a check by the worker that holds the lease. Without the lease nothing changes, a stale worker cannot
+    /// overwrite anything. A result about old settings is discarded and the monitor is due at once.
+    /// </summary>
+    public CheckCompletion CompleteCheck(string workerId, int settingsVersion, CheckOutcome outcome, DateTimeOffset now, double jitter)
+    {
+        if (LeaseOwner != workerId || !(LeaseUntil > now))
+        {
+            return new CheckCompletion(CompletionStatus.LeaseLost);
+        }
+
+        LeaseOwner = null;
+        LeaseUntil = null;
+        if (SettingsVersion != settingsVersion)
+        {
+            NextRunAt = now;
+            return new CheckCompletion(CompletionStatus.SettingsChanged);
+        }
+
+        var transition = RecordCheck(outcome, now);
+        if (!IsPaused)
+        {
+            ScheduleNext(now, jitter);
+        }
+
+        return new CheckCompletion(CompletionStatus.Recorded, transition);
     }
 
     /// <summary>

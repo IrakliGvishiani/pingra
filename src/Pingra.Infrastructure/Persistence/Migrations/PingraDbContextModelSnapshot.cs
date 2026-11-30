@@ -276,6 +276,65 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("Pingra.Domain.Checks.CheckResult", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("ErrorType")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("error_type");
+
+                    b.Property<Guid>("MonitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("monitor_id");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int?>("ResponseMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("response_ms");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("status_code");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("boolean")
+                        .HasColumnName("success");
+
+                    b.Property<string>("WorkerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_check_results");
+
+                    b.HasIndex("MonitorId", "CheckedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_check_results_monitor_id_checked_at");
+
+                    b.ToTable("check_results", (string)null);
+                });
+
             modelBuilder.Entity("Pingra.Domain.Monitors.Monitor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -331,6 +390,19 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_checked_at");
 
+                    b.Property<string>("LastErrorType")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("last_error_type");
+
+                    b.Property<int?>("LastResponseMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_response_ms");
+
+                    b.Property<int?>("LastStatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_status_code");
+
                     b.Property<string>("LeaseOwner")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -367,6 +439,10 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                     b.Property<int>("RecoveryThreshold")
                         .HasColumnType("integer")
                         .HasColumnName("recovery_threshold");
+
+                    b.Property<int>("SettingsVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("settings_version");
 
                     b.Property<string>("State")
                         .IsRequired()
@@ -799,6 +875,16 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_refresh_tokens_users_user_id");
+                });
+
+            modelBuilder.Entity("Pingra.Domain.Checks.CheckResult", b =>
+                {
+                    b.HasOne("Pingra.Domain.Monitors.Monitor", null)
+                        .WithMany()
+                        .HasForeignKey("MonitorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_check_results_monitors_monitor_id");
                 });
 
             modelBuilder.Entity("Pingra.Domain.Monitors.Monitor", b =>

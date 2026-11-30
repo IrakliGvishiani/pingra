@@ -18,8 +18,12 @@ public sealed partial class TenantModelTests
     // Production code that may bypass the filters. Worker code paths are added here by name when they exist.
     private static readonly string[] _filterBypassAllowed = [];
 
+    // Who may act in a tenant without a user. Abstractions.cs defines it, the job of the Worker uses it.
+    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs"];
+
     // Raw SQL is not covered by query filters. RowLocks returns no data; the health check runs SELECT 1.
-    private static readonly string[] _rawSqlAllowed = ["RowLocks.cs", "PostgresHealthCheck.cs"];
+    // LeaseStore returns ids and times across tenants (SKIP LOCKED), never content.
+    private static readonly string[] _rawSqlAllowed = ["RowLocks.cs", "PostgresHealthCheck.cs", "LeaseStore.cs"];
 
     private static PingraDbContext CreateContext()
     {
@@ -37,7 +41,7 @@ public sealed partial class TenantModelTests
             .ToList();
 
         Assert.Equal(
-            ["AuditLogEntry", "Monitor", "OrganizationInvitation", "OrganizationMember"],
+            ["AuditLogEntry", "CheckResult", "Monitor", "OrganizationInvitation", "OrganizationMember"],
             candidates.Select(t => t.ClrType.Name).Order(StringComparer.Ordinal));
         Assert.All(candidates, type =>
         {
@@ -59,6 +63,9 @@ public sealed partial class TenantModelTests
 
     [Fact]
     public void Raw_sql_is_not_used() => AssertOnlyIn(RawSqlPattern(), _rawSqlAllowed);
+
+    [Fact]
+    public void Only_named_classes_act_in_a_tenant_without_a_user() => AssertOnlyIn(SystemTenantPattern(), _systemTenantAllowed);
 
     private static void AssertFiltered(string? filter, string entity) =>
         Assert.True(filter?.Contains("TenantId", StringComparison.Ordinal) == true, $"{entity} has no tenant filter");
@@ -82,6 +89,9 @@ public sealed partial class TenantModelTests
 
     [GeneratedRegex(@"IgnoreQueryFilters")]
     private static partial Regex BypassPattern();
+
+    [GeneratedRegex(@"EnterAsSystem")]
+    private static partial Regex SystemTenantPattern();
 
     [GeneratedRegex(@"FromSql|SqlQuery|ExecuteSql|NpgsqlCommand|CreateCommand")]
     private static partial Regex RawSqlPattern();

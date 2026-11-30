@@ -25,6 +25,10 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         var email = NewEmail();
         var invitation = await PostAsync($"{Orgs}/{org}/invitations", new { email, role = "Viewer" }, owner);
         var monitor = await PostAsync($"{Orgs}/{org}/monitors", new { name = "M", url = "https://example.com", intervalSeconds = 300 }, owner);
+        await SqlAsync(
+            "INSERT INTO check_results (monitor_id, organization_id, checked_at, success, worker_id) VALUES (@m, @o, now(), true, 'w')",
+            ("m", monitor.Json.GetProperty("id").GetGuid()),
+            ("o", org));
         return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid(), monitor.Json.GetProperty("id").GetGuid());
     }
 
@@ -52,6 +56,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
           (SELECT o::text FROM organizations o WHERE id = @o),
           (SELECT string_agg(m::text, ',' ORDER BY m.user_id) FROM organization_members m WHERE organization_id = @o),
           (SELECT string_agg(i::text, ',' ORDER BY i.id) FROM organization_invitations i WHERE organization_id = @o),
+          (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM check_results x WHERE organization_id = @o),
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM monitors x WHERE organization_id = @o),
           (SELECT count(*) FROM audit_log WHERE organization_id = @o))
         """,
@@ -179,6 +184,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         Assert.Equal([a.Id], await db.OrganizationMembers.Select(m => m.OrganizationId).Distinct().ToListAsync(Ct));
         Assert.Equal([a.Id], await db.OrganizationInvitations.Select(i => i.OrganizationId).Distinct().ToListAsync(Ct));
         Assert.Equal([a.Id], await db.Monitors.Select(m => m.OrganizationId).Distinct().ToListAsync(Ct));
+        Assert.Equal([a.Id], await db.CheckResults.Select(r => r.OrganizationId).Distinct().ToListAsync(Ct));
         Assert.Equal([a.Id], await db.AuditLog.Select(e => e.OrganizationId).Distinct().ToListAsync(Ct));
     }
 
@@ -193,6 +199,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         Assert.False(await db.OrganizationMembers.AnyAsync(Ct));
         Assert.False(await db.OrganizationInvitations.AnyAsync(Ct));
         Assert.False(await db.Monitors.AnyAsync(Ct));
+        Assert.False(await db.CheckResults.AnyAsync(Ct));
         Assert.False(await db.AuditLog.AnyAsync(Ct));
     }
 
@@ -207,6 +214,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         var db = scope.ServiceProvider.GetRequiredService<PingraDbContext>();
 
         await db.OrganizationInvitations.ExecuteDeleteAsync(Ct);
+        await db.CheckResults.ExecuteDeleteAsync(Ct);
         await db.Monitors.ExecuteDeleteAsync(Ct);
         await db.Organizations.ExecuteUpdateAsync(s => s.SetProperty(o => o.Name, "Hacked"), Ct);
         Assert.Equal(0, await db.OrganizationMembers.Where(m => m.OrganizationId == victim.Id).ExecuteDeleteAsync(Ct));
