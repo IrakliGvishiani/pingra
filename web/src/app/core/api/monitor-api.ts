@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_CLIENT } from './api-client';
-import { MonitorDto, MonitorInput, MonitorListDto, MonitorState } from './models';
+import { CheckResultDto, MonitorDto, MonitorInput, MonitorListDto, MonitorState, MonitorStatsDto, Page, StatsRange } from './models';
 
 export interface MonitorQuery {
   readonly page: number;
@@ -50,6 +50,19 @@ export class MonitorApi {
 
   remove(organizationId: string, id: string): Observable<unknown> {
     return this.api.delete(this.path(organizationId, id));
+  }
+
+  checkNow(organizationId: string, id: string): Observable<MonitorDto> {
+    return this.api.post(`${this.path(organizationId, id)}/check-now`, {});
+  }
+
+  /** The newest first. */
+  results(organizationId: string, id: string, page: number, pageSize: number): Observable<Page<CheckResultDto>> {
+    return this.api.get(`${this.path(organizationId, id)}/results`, { query: { page, pageSize } });
+  }
+
+  stats(organizationId: string, id: string, range: StatsRange): Observable<MonitorStatsDto> {
+    return this.api.get(`${this.path(organizationId, id)}/stats`, { query: { range } });
   }
 
   private path(organizationId: string, id?: string): string {

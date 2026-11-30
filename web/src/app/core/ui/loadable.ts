@@ -40,4 +40,18 @@ export class Loadable<T> {
       return error;
     }
   }
+
+  /** Replaces the value when the request succeeds, and keeps everything as it is when it does not. */
+  async refresh(source: Observable<T>): Promise<ApiError | null> {
+    const request = ++this.latest;
+    try {
+      const value = await firstValueFrom(source);
+      if (request === this.latest) {
+        this.state.set({ kind: 'ready', value });
+      }
+      return null;
+    } catch (cause) {
+      return ApiError.from(cause);
+    }
+  }
 }

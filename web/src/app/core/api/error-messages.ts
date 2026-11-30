@@ -35,6 +35,9 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
 
   monitor_not_found: 'This monitor does not exist any more.',
   plan_limit_reached: 'Your plan does not allow more monitors.',
+  check_now_too_soon: 'Please wait ten seconds between two requested checks.',
+  monitor_paused: 'This monitor is paused. Resume it to check it.',
+  range_not_supported_yet: 'This period is not available yet.',
 };
 
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {
@@ -63,6 +66,7 @@ const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   duplicate_name: 'This name is used more than once.',
   secret_header_value_required: 'Enter the value of the secret header.',
   not_allowed_for_method: 'Only POST requests can have a body.',
+  body_contains_not_allowed_for_head: 'Responses to HEAD have no body to search. Use GET or POST.',
 };
 
 export function errorMessage(error: ApiError): string {

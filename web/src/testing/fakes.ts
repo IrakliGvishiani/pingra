@@ -1,9 +1,10 @@
 import { EnvironmentProviders, Provider } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { MonitorDto } from '../app/core/api/models';
+import { CheckResultDto, MonitorDto, MonitorStatsDto } from '../app/core/api/models';
 import { authInterceptor } from '../app/core/auth/auth.interceptor';
 import { ToastService } from '../app/core/ui/toast.service';
+import { CHART_LOADER, ChartFactory, ChartPoint } from '../app/core/platform/chart';
 import {
   BROADCAST_CHANNEL,
   CLOCK,
@@ -12,6 +13,8 @@ import {
   KeyValueStorage,
   LOCAL_STORAGE,
   Locks,
+  PAGE_VISIBILITY,
+  PageVisibility,
   SESSION_STORAGE,
   WEB_LOCKS,
 } from '../app/core/platform/tokens';
@@ -88,6 +91,45 @@ export class FakeToast {
   }
 }
 
+export class FakeVisibility implements PageVisibility {
+  private shown = true;
+  private readonly callbacks = new Set<() => void>();
+
+  get listeners(): number {
+    return this.callbacks.size;
+  }
+
+  visible(): boolean {
+    return this.shown;
+  }
+
+  onChange(listener: () => void): () => void {
+    this.callbacks.add(listener);
+    return () => this.callbacks.delete(listener);
+  }
+
+  set(shown: boolean): void {
+    this.shown = shown;
+    this.callbacks.forEach((callback) => callback());
+  }
+}
+
+/** Remembers what would be drawn. */
+export class FakeChart {
+  loads = 0;
+  destroyed = 0;
+  fails = false;
+  points: readonly ChartPoint[] = [];
+
+  load = async (): Promise<ChartFactory> => {
+    this.loads++;
+    if (this.fails) {
+      throw new Error('not loaded');
+    }
+    return () => ({ update: (points) => (this.points = points), destroy: () => this.destroyed++ });
+  };
+}
+
 export class Boundaries {
   readonly clock = new FakeClock();
   readonly locks = new FakeLocks();
@@ -95,6 +137,8 @@ export class Boundaries {
   readonly local = new MemoryStorage();
   readonly session = new MemoryStorage();
   readonly toast = new FakeToast();
+  readonly visibility = new FakeVisibility();
+  readonly chart = new FakeChart();
 
   /** Replaces the browser, keeps the application (including the interceptor) real. */
   providers(): (Provider | EnvironmentProviders)[] {
@@ -111,6 +155,8 @@ export class Boundaries {
       { provide: LOCAL_STORAGE, useValue: this.local },
       { provide: SESSION_STORAGE, useValue: this.session },
       { provide: ToastService, useValue: this.toast },
+      { provide: PAGE_VISIBILITY, useValue: this.visibility },
+      { provide: CHART_LOADER, useValue: this.chart.load },
     ];
   }
 }
@@ -184,6 +230,9 @@ export function monitor(changes: Partial<MonitorDto> = {}): MonitorDto {
     isPaused: false,
     state: 'Unknown',
     lastCheckedAt: null,
+    lastStatusCode: null,
+    lastResponseMs: null,
+    lastErrorType: null,
     createdAt: '2026-11-29T12:00:00Z',
     updatedAt: '2026-11-29T12:00:00Z',
     ...changes,
@@ -193,4 +242,33 @@ export function monitor(changes: Partial<MonitorDto> = {}): MonitorDto {
 export function monitorList(items: readonly MonitorDto[], totalCount = items.length) {
   const paused = items.filter((m) => m.isPaused).length;
   return { items, page: 1, pageSize: 20, totalCount, summary: { limit: 5, total: totalCount, paused, unknown: totalCount, up: 0, down: 0 } };
+}
+
+export function checkResult(changes: Partial<CheckResultDto> = {}): CheckResultDto {
+  return {
+    id: 1,
+    checkedAt: '2026-11-29T12:00:00Z',
+    success: true,
+    statusCode: 200,
+    responseMs: 25,
+    errorType: null,
+    errorMessage: null,
+    ...changes,
+  };
+}
+
+export function stats(changes: Partial<MonitorStatsDto> = {}): MonitorStatsDto {
+  return {
+    range: '1h',
+    from: '2026-11-29T11:00:00Z',
+    to: '2026-11-29T12:00:00Z',
+    total: 0,
+    failures: 0,
+    uptimePercent: null,
+    averageMs: null,
+    minMs: null,
+    maxMs: null,
+    p95Ms: null,
+    ...changes,
+  };
 }

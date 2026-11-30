@@ -43,14 +43,14 @@ describe('Error messages', () => {
     'email_not_confirmed', 'invalid_refresh_token', 'invalid_token', 'wrong_current_password', 'slug_taken', 'last_owner',
     'member_not_found', 'already_member', 'invitation_not_found', 'invitation_already_pending', 'invitation_expired',
     'invitation_revoked', 'invitation_already_accepted', 'invalid_transfer',
-    'monitor_not_found', 'plan_limit_reached',
+    'monitor_not_found', 'plan_limit_reached', 'check_now_too_soon', 'monitor_paused', 'range_not_supported_yet',
   ];
   const fields = [
     'required', 'too_long', 'invalid_format', 'invalid_value', 'reserved', 'out_of_range', 'password_policy',
     'password_too_short', 'password_requires_upper', 'password_requires_lower', 'password_requires_digit',
     'password_requires_symbol',
     'scheme_not_allowed', 'credentials_not_allowed', 'interval_below_plan_minimum', 'exceeds_interval', 'too_many_items', 'too_many',
-    'invalid_name', 'forbidden_header', 'duplicate_name', 'secret_header_value_required', 'not_allowed_for_method',
+    'invalid_name', 'forbidden_header', 'duplicate_name', 'secret_header_value_required', 'not_allowed_for_method', 'body_contains_not_allowed_for_head',
   ];
 
   for (const code of codes) {

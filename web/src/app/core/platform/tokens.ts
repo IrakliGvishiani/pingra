@@ -87,3 +87,20 @@ export const BROADCAST_CHANNEL = new InjectionToken<(name: string) => Channel | 
     };
   },
 });
+
+export interface PageVisibility {
+  visible(): boolean;
+  /** Calls back when the tab is shown or hidden, and returns a function that ends it. */
+  onChange(listener: () => void): () => void;
+}
+
+export const PAGE_VISIBILITY = new InjectionToken<PageVisibility>('PageVisibility', {
+  providedIn: 'root',
+  factory: () => ({
+    visible: () => document.visibilityState === 'visible',
+    onChange: (listener) => {
+      document.addEventListener('visibilitychange', listener);
+      return () => document.removeEventListener('visibilitychange', listener);
+    },
+  }),
+});

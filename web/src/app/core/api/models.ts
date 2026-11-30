@@ -103,6 +103,9 @@ export interface MonitorDto {
   readonly isPaused: boolean;
   readonly state: MonitorState;
   readonly lastCheckedAt: string | null;
+  readonly lastStatusCode: number | null;
+  readonly lastResponseMs: number | null;
+  readonly lastErrorType: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -116,6 +119,9 @@ export interface MonitorListItemDto {
   readonly isPaused: boolean;
   readonly intervalSeconds: number;
   readonly lastCheckedAt: string | null;
+  readonly lastStatusCode: number | null;
+  readonly lastResponseMs: number | null;
+  readonly lastErrorType: string | null;
 }
 
 /** Counts of all monitors of the organization, regardless of filters. */
@@ -152,4 +158,30 @@ export interface MonitorInput {
   readonly timeoutSeconds: number | null;
   readonly failureThreshold: number | null;
   readonly recoveryThreshold: number | null;
+}
+
+export interface CheckResultDto {
+  readonly id: number;
+  readonly checkedAt: string;
+  readonly success: boolean;
+  readonly statusCode: number | null;
+  readonly responseMs: number | null;
+  readonly errorType: string | null;
+  readonly errorMessage: string | null;
+}
+
+export type StatsRange = '1h' | '24h';
+
+/** Everything after failures is null when there is nothing to calculate from. */
+export interface MonitorStatsDto {
+  readonly range: string;
+  readonly from: string;
+  readonly to: string;
+  readonly total: number;
+  readonly failures: number;
+  readonly uptimePercent: number | null;
+  readonly averageMs: number | null;
+  readonly minMs: number | null;
+  readonly maxMs: number | null;
+  readonly p95Ms: number | null;
 }
