@@ -23,6 +23,7 @@ public sealed class OutboundTargetPolicyTests
     [InlineData("demo-target", "fd00::4", true)]
     [InlineData("demo-target", "8.8.8.8", true)]
     [InlineData("demo-target", "169.254.169.254", false)]
+    [InlineData("demo-target", "fd00:ec2::254", false)]
     [InlineData("demo-target", "100.64.0.1", false)]
     [InlineData("demo-target", "0.0.0.0", false)]
     [InlineData("demo-target", "224.0.0.1", false)]

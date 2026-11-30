@@ -73,6 +73,8 @@ public sealed class AddressClassifierTests
     [InlineData("fd00::1", true)]
     [InlineData("::ffff:127.0.0.1", true)]
     [InlineData("169.254.169.254", false)]
+    [InlineData("fd00:ec2::254", false)]
+    [InlineData("fd00:ec2:0:1::23", false)]
     [InlineData("fe80::1", false)]
     [InlineData("0.0.0.0", false)]
     [InlineData("100.64.0.1", false)]

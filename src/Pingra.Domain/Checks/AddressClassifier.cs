@@ -60,6 +60,9 @@ public static class AddressClassifier
         (IPNetwork.Parse("2001::/23"), BlockReason.ProtocolAssignments),
     ];
 
+    // Instance services of AWS (metadata, time, DNS), although the range is unique-local.
+    private static readonly IPNetwork _cloudServices = IPNetwork.Parse("fd00:ec2::/32");
+
     private static readonly IPNetwork _compatible = IPNetwork.Parse("::/96");
     private static readonly IPNetwork _nat64 = IPNetwork.Parse("64:ff9b::/96");
     private static readonly IPNetwork _globalUnicast = IPNetwork.Parse("2000::/3");
@@ -96,7 +99,8 @@ public static class AddressClassifier
 
     /// <summary>Loopback, private or unique-local: what the configuration may open for a demo host. Never metadata services.</summary>
     public static bool IsLocal(IPAddress address) =>
-        FindBlockReason(address) is BlockReason.Loopback or BlockReason.Private or BlockReason.UniqueLocal;
+        FindBlockReason(address) is BlockReason.Loopback or BlockReason.Private or BlockReason.UniqueLocal
+        && !_cloudServices.Contains(address);
 
     /// <summary>
     /// A name whose last label is a number, for example "127.0.0.1." or "08.0.0.1". It is not an address for System.Uri,
