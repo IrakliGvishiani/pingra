@@ -165,6 +165,9 @@ as an explicit deployment step. A test fails if the model has changes without a 
   `Secrets__Encryption__ActiveKeyId` and `Secrets__Encryption__Keys__<id>` (base64 of 32 random bytes, for example from
   `openssl rand -base64 32`). Compose passes `k1` and `k2` on (see `.env.example`). Losing the key loses the stored secrets.
   Development has a committed placeholder key.
+- **Private hosts.** Checks connect to public addresses only. `Checks:AllowedPrivateHosts` names the exceptions for the demo
+  (Development: `localhost` and `demo-target`). Outside Development API and Worker refuse to start with anything but `demo-target`.
+  What the guard does and does not protect: [docs/ssrf.md](docs/ssrf.md).
 - **Stored secret headers belong to an origin.** When the scheme, host or port of a monitor's URL changes, every secret
   header needs its value again, otherwise the API answers 400 with `secret_header_value_required` (also when `headers` is
   not sent). A `headers` list without the secret deletes it, which is allowed. Changing only the path or the query keeps
@@ -180,8 +183,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
 - Unconfirmed accounts are not purged yet.
 - `POST /api/v1/invitations/preview` is anonymous: whoever holds an invitation link sees the organization name, the role
   and a masked address.
-- The URL of a monitor is checked for its syntax only. The SSRF guard comes with the checks (phase 3), works when a
-  request is made, and is the authoritative one.
+- The URL of a monitor is checked for its syntax only when it is saved. The SSRF guard works when a connection is opened. Any
+  public address and port can be checked; residual risks are listed in [docs/ssrf.md](docs/ssrf.md).
 - All residual risks of the session design are listed in [ADR 0008](docs/adr/0008-refresh-token-cookie.md).
 
 ## Project layout
@@ -218,6 +221,7 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0009](docs/adr/0009-engineering-standards.md) | Engineering standards: pragmatic OOP and SOLID |
 | [0010](docs/adr/0010-secret-encryption.md) | Single-layer AES-256-GCM with versioned keys for stored secrets |
 | [0011](docs/adr/0011-one-class-per-use-case.md) | One class per use case, no mediator |
+| [0012](docs/adr/0012-check-execution.md) | Check execution and the SSRF defense |
 
 Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).
 Engineering standards: [docs/engineering-standards.md](docs/engineering-standards.md).

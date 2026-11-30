@@ -35,8 +35,9 @@ Orchestration, business rules and I/O are separate.
 Variants are added as classes, not by editing switch statements. A plain switch is fine for a small closed set.
 
 - `OrganizationRequirement` takes the action, so a new tenant policy needs no new authorization handler.
-- *Planned:* one alert sender per channel type, resolved by key; check assertions (status, response time, body) as
-  separate rule objects; rate-limit policies.
+- `ICheckRule`: every expectation of a check is a class of its own (`ExpectedStatusRule`, `MaxResponseTimeRule`, `BodyContainsRule`). A new
+  one is a new class and a registration.
+- *Planned:* one alert sender per channel type, resolved by key; rate-limit policies.
 - Deliberately a switch: `ErrorKind` to HTTP status, and the roles in `OrganizationPermissions`. Both sets are closed.
 
 ## Liskov substitution
@@ -48,6 +49,7 @@ Several implementations (a real one and a fake) share contract tests.
 - `ShiftedTimeProvider` (tests) only moves the clock forward and keeps the behaviour of `TimeProvider`.
 - `EmailSenderContract` runs against `FakeEmailSender` and against `SmtpEmailSender` with a real Mailpit. It found that the
   fake ignored cancellation. Clock, caller and email queue have contracts, too.
+- `DnsResolverContract` and `EndpointConnectorContract` run against the real classes and the fakes the SSRF tests rely on.
 - *Planned:* the same for all alert senders.
 
 ## Interface segregation
@@ -118,6 +120,6 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `SettingsPage` (web) | Rename, transfer and delete in one component. | Split when a later phase adds settings. Monitors did not. |
 | `InviteForm` (web) | Calls the API itself, so it is not purely presentational. | Keep until a second place invites people. |
 | Web boundaries | The fakes for clock, locks, channel and storage share no contract tests with the browser implementations. | Together with the next change of these boundaries. |
-| `UpdateMonitor` | Reads, checks and applies up to twelve optional properties in one class. | Keep while there is one caller. Split by aggregate method when API keys get scopes per property (phase 6). |
+| `UpdateMonitor` | Reads, checks and applies up to twelve optional properties in one class, and chooses between three ways to apply target and expectations. | Keep while there is one caller. Split by aggregate method when API keys get scopes per property (phase 6). |
 | `MonitorSettings.cs` (Domain) | Several small value objects in one file, unlike the rest. | Split with the next change. |
 | `MonitorStore` | Commands, queries and plans behind three role interfaces. | Same as `UserAccounts`. |

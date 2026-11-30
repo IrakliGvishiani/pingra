@@ -62,11 +62,12 @@ There is no job that re-encrypts all rows. It is needed before an old key can be
   database could move it to another monitor. Binding needs the ids at encryption time and would be a `v2`.
 - **Nonces are random.** With one key this is safe up to about 2^32 encryptions, far beyond what is expected.
 - **The length is visible.** A ciphertext is as long as its plain text.
-- **Redirects.** The rule covers the configured URL only. The checks of phase 3 must not send secret headers to another
-  origin when a server redirects, and a path on the same origin can be an open redirect.
+- **Redirects.** Checks drop secret headers when a server redirects to another origin (ADR 0012), so an open redirect on the
+  monitored server does not leak them.
 - The body of a monitor and plain headers are not encrypted. The web client says which headers are secret.
 
 ## Known future improvements
 
 - True envelope encryption with per-record data keys and a KMS, as format `v2`.
-- Planned for phase 7: binding a ciphertext to its monitor and header (associated data of AES-GCM). Also a job that re-encrypts all rows after a rotation.
+- Planned for phase 7: binding a ciphertext to its monitor and header (associated data of AES-GCM).
+- A job that re-encrypts all rows after a rotation.

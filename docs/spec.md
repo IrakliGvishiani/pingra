@@ -149,7 +149,8 @@ Checks run concurrently with a bounded degree of parallelism and a global timeou
 `HttpClient` per check with: connect and total timeouts, no automatic redirects (followed manually, max 5, each hop re-validated),
 response body read only up to a limit (for example 64 KB, enough for `body_contains`), `User-Agent: Pingra/1.0`.
 A check is successful when the status matches, the response time is within the limit, and the optional text is found.
-Error types: `Timeout`, `Dns`, `Connect`, `Tls`, `UnexpectedStatus`, `TooSlow`, `BodyMismatch`, `Blocked` (SSRF guard).
+Error types: `Timeout`, `Dns`, `Connect`, `Tls`, `UnexpectedStatus`, `TooSlow`, `BodyMismatch`, `Blocked` (SSRF guard), `TooManyRedirects`,
+`ConfigurationError` (a stored secret cannot be read). Details: ADR 0012 and `docs/ssrf.md`. HEAD cannot be combined with `body_contains`.
 
 ### 6.3 Incident state machine
 - `Up` and `failure_threshold` consecutive failures: set state `Down`, open an incident, enqueue `Opened` alerts.
