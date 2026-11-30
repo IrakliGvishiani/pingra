@@ -86,6 +86,11 @@ internal sealed class HttpCheckExecutor : ICheckExecutor, IDisposable
                 return CheckExchange.Failed(CheckErrorType.Blocked, "The target of the redirect is not allowed.");
             }
 
+            if (request.WouldTakeBodyTo(target, status))
+            {
+                return CheckExchange.Failed(CheckErrorType.Blocked, "The redirect would send the request body to another server.");
+            }
+
             request = request.RedirectedTo(target, status);
         }
     }

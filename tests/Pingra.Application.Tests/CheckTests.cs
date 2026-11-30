@@ -90,6 +90,27 @@ public sealed class CheckRequestTests
     }
 
     [Theory]
+    [InlineData(307, "https://example.com/b", "body", false)]
+    [InlineData(308, "https://EXAMPLE.com:443/b", "body", false)]
+    [InlineData(307, "https://example.org/", "body", true)]
+    [InlineData(308, "http://example.com/a", "body", true)]
+    [InlineData(307, "https://example.com:8443/", "body", true)]
+    [InlineData(307, "https://example.org/", "", false)]
+    [InlineData(307, "https://example.org/", null, false)]
+    [InlineData(301, "https://example.org/", "body", false)]
+    [InlineData(302, "https://example.org/", "body", false)]
+    [InlineData(303, "https://example.org/", "body", false)]
+    public void The_body_never_goes_to_another_origin(int status, string target, string? body, bool refused)
+    {
+        var request = Request(MonitorMethod.POST) with { Body = body };
+        Assert.Equal(refused, request.WouldTakeBodyTo(Url(target), status));
+        if (!request.Url.HasSameOrigin(Url(target)))
+        {
+            Assert.Null(request.RedirectedTo(Url(target), status).Body); // also when the caller does not ask first
+        }
+    }
+
+    [Theory]
     [InlineData(301, "200-299", true)]
     [InlineData(302, "200-299", true)]
     [InlineData(303, "200-299", true)]

@@ -26,6 +26,10 @@ public sealed record CheckRequest(
     /// <summary>The status that answers the check is never followed, also when it is a redirect.</summary>
     public bool Follows(int status) => status is 301 or 302 or 303 or 307 or 308 && !Expectations.Status.Matches(status);
 
+    /// <summary>307 and 308 would send the body again. Another origin never gets it, so such a redirect is not followed.</summary>
+    public bool WouldTakeBodyTo(MonitorUrl target, int status) =>
+        !string.IsNullOrEmpty(Body) && status is (307 or 308) && !Url.HasSameOrigin(target);
+
     /// <summary>
     /// The request after a redirect. Credentials that were dropped for another origin do not come back, also when the
     /// chain returns to the first origin.
@@ -33,12 +37,13 @@ public sealed record CheckRequest(
     public CheckRequest RedirectedTo(MonitorUrl target, int status)
     {
         var becomesGet = Method is MonitorMethod.POST && status is 301 or 302 or 303;
+        var sameOrigin = Url.HasSameOrigin(target);
         return this with
         {
             Url = target,
             Method = becomesGet ? MonitorMethod.GET : Method,
-            Body = becomesGet ? null : Body,
-            Headers = Url.HasSameOrigin(target) ? Headers : [.. Headers.Where(h => !h.StaysWithOrigin)],
+            Body = becomesGet || !sameOrigin ? null : Body,
+            Headers = sameOrigin ? Headers : [.. Headers.Where(h => !h.StaysWithOrigin)],
         };
     }
 

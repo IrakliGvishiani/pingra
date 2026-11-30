@@ -484,6 +484,44 @@ public sealed class HttpCheckExecutorTests : IAsyncDisposable
         Assert.Equal(method == "POST", next.Headers.ContainsKey("Content-Type"));
     }
 
+    [Theory]
+    [InlineData(307)]
+    [InlineData(308)]
+    public async Task A_body_is_never_sent_to_another_origin(int status)
+    {
+        var other = await _lab.ServeAsync(_ => Task.CompletedTask);
+        var first = await _lab.ServeAsync(CheckLab.Redirect(status, $"http://localhost:{other.Port}/"));
+
+        AssertFailed(CheckErrorType.Blocked, await _lab.SendAsync(
+            CheckLab.Request($"http://localhost:{first.Port}/", MonitorMethod.POST, body: "secret-of-the-body")));
+
+        Assert.Empty(other.Requests);
+        Assert.Equal("secret-of-the-body", Assert.Single(first.Requests).Body);
+    }
+
+    [Theory]
+    [InlineData(MonitorMethod.POST, 307)]
+    [InlineData(MonitorMethod.GET, 308)]
+    public async Task Without_a_body_such_a_redirect_is_followed(MonitorMethod method, int status)
+    {
+        var other = await _lab.ServeAsync(_ => Task.CompletedTask);
+        var first = await _lab.ServeAsync(CheckLab.Redirect(status, $"http://localhost:{other.Port}/"));
+        Assert.Equal(200, (await _lab.SendAsync(CheckLab.Request($"http://localhost:{first.Port}/", method))).Observation?.StatusCode);
+        Assert.Equal((method.ToString(), ""), (Assert.Single(other.Requests).Method, other.Requests.First().Body));
+    }
+
+    [Theory]
+    [InlineData(301)]
+    [InlineData(302)]
+    [InlineData(303)]
+    public async Task A_post_that_becomes_get_goes_to_another_origin_without_the_body(int status)
+    {
+        var other = await _lab.ServeAsync(_ => Task.CompletedTask);
+        var first = await _lab.ServeAsync(CheckLab.Redirect(status, $"http://localhost:{other.Port}/"));
+        await _lab.SendAsync(CheckLab.Request($"http://localhost:{first.Port}/", MonitorMethod.POST, body: "secret-of-the-body"));
+        Assert.Equal(("GET", ""), (Assert.Single(other.Requests).Method, other.Requests.First().Body));
+    }
+
     [Fact]
     public async Task Head_stays_head()
     {

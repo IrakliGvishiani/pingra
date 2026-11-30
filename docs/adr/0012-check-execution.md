@@ -27,7 +27,8 @@ never link-local and never a metadata service. Outside Development, API and Work
 **Redirects are followed by us**, at most five, each through the same guard and the same URL rules as a monitor. A status
 that the monitor expects is the answer and is not followed. Towards another origin, secret headers are dropped, and
 `Authorization`, `Cookie` and `Proxy-Authorization` whether they are marked as secret or not. They do not come back when the
-chain returns. 301, 302 and 303 turn POST into GET without a body, 307 and 308 keep both.
+chain returns. 301, 302 and 303 turn POST into GET without a body. 307 and 308 keep both, and
+with a body they are `Blocked` when they lead to another origin.
 
 **Everything is limited.** One timeout for the whole chain including the body, 10 s to connect, 32 KB of response headers,
 64 KB of decompressed body. The body is only read when a text is expected, and never for HEAD. What is not read is not

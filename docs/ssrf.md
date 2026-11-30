@@ -23,6 +23,7 @@ Decisions: [ADR 0012](adr/0012-check-execution.md). Vectors: `tests/shared/ip-ad
 | Host header, smuggling headers | Forbidden by the domain, together with CR and LF |
 | Moving a monitor to another server to receive its secrets | Secrets do not follow a new origin (ADR 0010) |
 | A redirect to another origin to receive secrets | Secret headers, `Authorization`, `Cookie` and `Proxy-Authorization` are dropped and do not come back |
+| A redirect to another origin to receive the POST body | 307 and 308 to another origin are `Blocked` when there is a body, the others drop it |
 | An open redirect on the monitored server | The same: the other origin gets no credentials |
 | Slow, endless or compressed answers | One timeout for everything, 64 KB of decompressed body, 32 KB of headers, nothing is drained |
 | Reading answers | No response body or header is stored. Results contain status, time, an error type and a text of our own |
@@ -44,8 +45,7 @@ IPv4 blocked: `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12`, `1
   address may see (IP allow-lists of third parties).
 - **Timing of DNS.** The difference between `Dns` and `Blocked` shows whether the Worker's resolver knows a name, so internal names can be
   guessed. Every check also sends DNS queries that the owner of a domain can see.
-- **The POST body and plain headers** (other than the three above) are sent to the target of a 307 or 308 redirect, also to another
-  origin. They are not secrets by definition.
+- **Plain headers** (other than the three above) are sent to another origin after a redirect. They are not secrets by definition.
 - **Secrets over http.** A monitor may use http, then its headers are readable on the way. A redirect from https to http is another
   origin and gets no credentials.
 - **Same origin.** Whoever controls another path of the same origin receives the credentials after a redirect there.
