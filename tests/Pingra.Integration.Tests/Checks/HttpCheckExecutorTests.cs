@@ -623,6 +623,76 @@ public sealed class HttpCheckExecutorTests : IAsyncDisposable
         Assert.Empty(_lab.Connector.Attempts);
     }
 
+    public static TheoryData<int, bool> Ports()
+    {
+        var data = new TheoryData<int, bool>();
+        foreach (var port in new[] { 21, 22, 23, 25, 110, 143, 445, 465, 587, 993, 995, 1433, 1521, 2049, 3306, 3389, 5432, 5900, 6379, 9200, 11211, 27017 })
+        {
+            data.Add(port, false);
+        }
+
+        foreach (var port in new[] { 1, 20, 24, 80, 443, 444, 3000, 5000, 5080, 5090, 5433, 8000, 8080, 8443, 9201, 65535 })
+        {
+            data.Add(port, true);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Ports))]
+    public async Task Ports_of_other_services_are_blocked_before_dns_is_asked(int port, bool allowed)
+    {
+        _lab.Dns.Answer("public.test", "8.8.8.8");
+        var exchange = await _lab.SendAsync(CheckLab.Request($"http://public.test:{port}/"));
+        if (allowed)
+        {
+            AssertFailed(CheckErrorType.Connect, exchange); // the connector of the tests reaches loopback only
+            Assert.Equal(port, Assert.Single(_lab.Connector.Attempts).Port);
+        }
+        else
+        {
+            AssertFailed(CheckErrorType.Blocked, exchange);
+            Assert.DoesNotContain($"{port}", exchange.Failure!.Message, StringComparison.Ordinal);
+            Assert.Empty(_lab.Connector.Attempts);
+            Assert.Empty(_lab.Dns.Questions);
+        }
+    }
+
+    [Theory]
+    [InlineData("https://public.test:22/")]
+    [InlineData("http://8.8.8.8:6379/")]
+    [InlineData("http://[2606:4700:4700::1111]:25/")]
+    public async Task Blocked_ports_hold_for_every_scheme_and_for_addresses(string url)
+    {
+        AssertFailed(CheckErrorType.Blocked, await _lab.SendAsync(CheckLab.Request(url)));
+        Assert.Empty(_lab.Connector.Attempts);
+    }
+
+    [Fact]
+    public async Task A_redirect_to_a_blocked_port_is_blocked()
+    {
+        _lab.Dns.Answer("public.test", "8.8.8.8");
+        var server = await _lab.ServeAsync(CheckLab.Redirect(302, "http://public.test:6379/"));
+        AssertFailed(CheckErrorType.Blocked, await _lab.SendAsync(CheckLab.Request($"http://localhost:{server.Port}/")));
+        Assert.Single(_lab.Connector.Attempts);
+    }
+
+    [Theory]
+    [InlineData("localhost", CheckErrorType.Connect)]
+    [InlineData("internal.test", CheckErrorType.Blocked)]
+    public async Task Only_a_host_on_the_list_may_use_a_blocked_port(string host, CheckErrorType expected) =>
+        AssertFailed(expected, await _lab.SendAsync(CheckLab.Request($"http://{host}:11211/")));
+
+    [Fact]
+    public async Task Configured_ports_replace_the_default_list()
+    {
+        await using var lab = new CheckLab(new() { ["Checks:BlockedPorts:0"] = "8080" });
+        lab.Dns.Answer("public.test", "8.8.8.8");
+        AssertFailed(CheckErrorType.Blocked, await lab.SendAsync(CheckLab.Request("http://public.test:8080/")));
+        AssertFailed(CheckErrorType.Connect, await lab.SendAsync(CheckLab.Request("http://public.test:22/")));
+    }
+
     [Fact]
     public async Task An_allowed_host_may_be_local_but_never_a_metadata_service()
     {

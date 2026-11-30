@@ -165,7 +165,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
   `Secrets__Encryption__ActiveKeyId` and `Secrets__Encryption__Keys__<id>` (base64 of 32 random bytes, for example from
   `openssl rand -base64 32`). Compose passes `k1` and `k2` on (see `.env.example`). Losing the key loses the stored secrets.
   Development has a committed placeholder key.
-- **Private hosts.** Checks connect to public addresses only. `Checks:AllowedPrivateHosts` names the exceptions for the demo
+- **Private hosts.** Checks connect to public addresses only, and not to ports of mail, database and similar
+  services (`Checks:BlockedPorts`). `Checks:AllowedPrivateHosts` names the exceptions for the demo
   (Development: `localhost` and `demo-target`). Outside Development API and Worker refuse to start with anything but `demo-target`.
   What the guard does and does not protect: [docs/ssrf.md](docs/ssrf.md).
 - **Stored secret headers belong to an origin.** When the scheme, host or port of a monitor's URL changes, every secret

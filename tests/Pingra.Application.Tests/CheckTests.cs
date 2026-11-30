@@ -10,7 +10,7 @@ namespace Pingra.Application.Tests;
 
 public sealed class OutboundTargetPolicyTests
 {
-    private readonly OutboundTargetPolicy _policy = new(["localhost", "demo-target"]);
+    private readonly OutboundTargetPolicy _policy = new(["localhost", "demo-target"], [22, 25]);
 
     [Theory]
     [InlineData("example.com", "8.8.8.8", true)]
@@ -34,9 +34,18 @@ public sealed class OutboundTargetPolicyTests
     public void Only_public_addresses_and_local_ones_of_named_hosts(string host, string address, bool allowed) =>
         Assert.Equal(allowed, _policy.Allows(host, IPAddress.Parse(address)));
 
+    [Theory]
+    [InlineData("example.com", 22, false)]
+    [InlineData("example.com", 25, false)]
+    [InlineData("example.com", 80, true)]
+    [InlineData("demo-target", 22, true)]
+    [InlineData("demo-target.example.com", 22, false)]
+    public void Blocked_ports_are_open_only_for_named_hosts(string host, int port, bool allowed) =>
+        Assert.Equal(allowed, _policy.AllowsPort(host, port));
+
     [Fact]
     public void Nothing_private_is_open_by_default() =>
-        Assert.False(new OutboundTargetPolicy([]).Allows("localhost", IPAddress.Loopback));
+        Assert.False(new OutboundTargetPolicy([], []).Allows("localhost", IPAddress.Loopback));
 }
 
 public sealed class CheckRequestTests

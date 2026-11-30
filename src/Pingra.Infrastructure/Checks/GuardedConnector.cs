@@ -61,6 +61,11 @@ internal sealed class GuardedConnector(IDnsResolver resolver, OutboundTargetPoli
     public async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken ct)
     {
         var host = context.DnsEndPoint.Host;
+        if (!policy.AllowsPort(host, context.DnsEndPoint.Port))
+        {
+            throw Blocked(); // before DNS is asked
+        }
+
         var resolved = await ResolveAsync(host, ct);
         var addresses = resolved.Where(address => policy.Allows(host, address)).ToList();
         if (addresses.Count == 0)

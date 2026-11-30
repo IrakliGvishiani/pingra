@@ -24,6 +24,9 @@ as addresses that System.Uri does not recognize (`127.0.0.1.`, `08.0.0.1`).
 **The only exception is for the demo.** `Checks:AllowedPrivateHosts` names hosts that may be loopback, private or unique-local,
 never link-local and never a metadata service. Outside Development, API and Worker refuse to start with anything but `demo-target` in it.
 
+**Ports of other services are blocked** (`Checks:BlockedPorts`, a list that replaces the default). Other ports stay allowed, because APIs
+run on many. Only a host of the exception above may use a blocked port.
+
 **Redirects are followed by us**, at most five, each through the same guard and the same URL rules as a monitor. A status
 that the monitor expects is the answer and is not followed. Towards another origin, secret headers are dropped, and
 `Authorization`, `Cookie` and `Proxy-Authorization` whether they are marked as secret or not. They do not come back when the

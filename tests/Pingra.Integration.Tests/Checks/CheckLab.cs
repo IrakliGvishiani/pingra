@@ -132,13 +132,13 @@ public sealed class CheckLab : IAsyncDisposable
     private readonly ServiceProvider _services;
     private readonly List<TestServer> _servers = [];
 
-    public CheckLab()
+    public CheckLab(Dictionary<string, string?>? settings = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Checks:AllowedPrivateHosts:0"] = "localhost",
             ["Checks:AllowedPrivateHosts:1"] = "other.test",
-        }).Build();
+        }).AddInMemoryCollection(settings ?? []).Build();
         Dns.Answer("localhost", "127.0.0.1").Answer("other.test", "127.0.0.1").Answer("internal.test", "127.0.0.1");
         _services = new ServiceCollection()
             .AddSingleton<IDnsResolver>(Dns)

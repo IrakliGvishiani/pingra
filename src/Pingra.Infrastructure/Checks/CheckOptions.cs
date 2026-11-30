@@ -16,6 +16,13 @@ public sealed class CheckOptions
 
     /// <summary>Exact host names that may resolve to loopback, private or unique-local addresses. For the demo target only.</summary>
     public string[] AllowedPrivateHosts { get; set; } = [];
+
+    /// <summary>Mail, remote access, databases and caches. Port 80, 443 and everything that is not listed stays allowed.</summary>
+    public static IReadOnlyList<int> DefaultBlockedPorts { get; } =
+        [21, 22, 23, 25, 110, 143, 445, 465, 587, 993, 995, 1433, 1521, 2049, 3306, 3389, 5432, 5900, 6379, 9200, 11211, 27017];
+
+    /// <summary>Replaces the default list. Not set by default, because the binder would add to a list that is.</summary>
+    public int[]? BlockedPorts { get; set; }
 }
 
 /// <summary>An open door to the internal network must not reach production by accident.</summary>

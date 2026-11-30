@@ -19,6 +19,7 @@ Decisions: [ADR 0012](adr/0012-check-execution.md). Vectors: `tests/shared/ip-ad
 | Redirect to an internal address or to another scheme | Every hop has the same URL rules and the same guard |
 | Cloud metadata (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, `192.0.0.192`) | Link-local, unique-local, shared and protocol ranges are blocked, also for allowed hosts |
 | IPv6 forms of IPv4 (mapped, compatible, NAT64) | Judged by the embedded address. 6to4 and Teredo are blocked |
+| Talking to mail servers, databases, caches and remote access, or scanning for them | Well-known ports that are not HTTP are blocked before DNS is asked (`Checks:BlockedPorts`) |
 | A proxy from the environment | Proxies are off |
 | Host header, smuggling headers | Forbidden by the domain, together with CR and LF |
 | Moving a monitor to another server to receive its secrets | Secrets do not follow a new origin (ADR 0010) |
@@ -34,9 +35,9 @@ IPv4 blocked: `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12`, `1
 
 ## What is NOT protected
 
-- **Public addresses.** Any public host and any port can be requested. Status, time and the difference between `Connect`,
-  `Timeout` and `Tls` show whether a port is open, so the Worker can be used for slow port scans. The interval and the plan limit
-  bound the rate. A port allow-list is possible and not implemented.
+- **Public addresses.** Any public host can be requested, on every port that is not blocked. Status, time and the difference between
+  `Connect`, `Timeout` and `Tls` show whether such a port is open, so the Worker can be used for slow port scans. The interval and the
+  plan limit bound the rate.
 - **Our own public services.** A public address of this installation (load balancer, API) can be requested like any other.
   Services must not trust a request because it comes from the Worker's address.
 - **Networks that use public addresses internally**, or a NAT64 prefix of their own inside `2000::/3`. The Worker's network should also
@@ -53,5 +54,5 @@ IPv4 blocked: `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12`, `1
 - **Tunnels that look like public addresses.** ISATAP and other transition mechanisms with addresses inside `2000::/3` cannot be
   recognized.
 - **The demo host.** In Development, whoever can create monitors reaches loopback and private addresses of `localhost` and
-  `demo-target`, every port. Development installations must not be exposed.
+  `demo-target`, every port, also the blocked ones. Development installations must not be exposed.
 - **A host name on the allow-list depends on DNS.** Whoever controls the resolver can point `demo-target` to a private address.

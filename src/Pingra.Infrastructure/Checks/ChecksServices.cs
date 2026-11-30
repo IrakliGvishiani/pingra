@@ -17,7 +17,11 @@ public static class ChecksServices
         services.TryAddSingleton<IDnsResolver, SystemDnsResolver>();
         services.TryAddSingleton<IEndpointConnector, TcpEndpointConnector>();
         services.TryAddSingleton<IJitterSource, RandomJitterSource>();
-        services.AddSingleton(sp => new OutboundTargetPolicy(sp.GetRequiredService<IOptions<CheckOptions>>().Value.AllowedPrivateHosts));
+        services.AddSingleton(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<CheckOptions>>().Value;
+            return new OutboundTargetPolicy(options.AllowedPrivateHosts, options.BlockedPorts ?? CheckOptions.DefaultBlockedPorts);
+        });
         services.AddSingleton<GuardedConnector>();
         services.AddSingleton<ICheckExecutor, HttpCheckExecutor>();
 
