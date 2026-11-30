@@ -33,11 +33,15 @@ public sealed class UpdateMonitor(
                 changes.Add(() => monitor.Rename(name!, now));
             }
 
-            if (input.Url.IsSet || input.Method.IsSet || input.Body.IsSet)
+            var target = null as MonitorTarget;
+            var expectations = null as MonitorExpectations;
+            var changesTarget = input.Url.IsSet || input.Method.IsSet || input.Body.IsSet;
+            var changesExpectations = input.ExpectedStatus.IsSet || input.MaxResponseMs.IsSet || input.BodyContains.IsSet
+                || input.FailureThreshold.IsSet || input.RecoveryThreshold.IsSet;
+            if (changesTarget)
             {
-                var target = ReadTarget(monitor, input, errors);
+                target = ReadTarget(monitor, input, errors);
                 keepsSecrets = target is null || target.Url.HasSameOrigin(monitor.Url);
-                changes.Add(() => monitor.ChangeTarget(target!, now));
             }
 
             if (input.IntervalSeconds.IsSet || input.TimeoutSeconds.IsSet)
@@ -47,10 +51,24 @@ public sealed class UpdateMonitor(
                 changes.Add(() => monitor.ChangeSchedule(schedule!, now));
             }
 
-            if (input.ExpectedStatus.IsSet || input.MaxResponseMs.IsSet || input.BodyContains.IsSet
-                || input.FailureThreshold.IsSet || input.RecoveryThreshold.IsSet)
+            if (changesExpectations)
             {
-                var expectations = ReadExpectations(monitor, input, errors);
+                expectations = ReadExpectations(monitor, input, errors);
+            }
+
+            if (changesTarget && changesExpectations)
+            {
+                MonitorInputReader.CheckMethod(target, expectations, errors);
+                changes.Add(() => monitor.ChangeTargetAndExpectations(target!, expectations!, now));
+            }
+            else if (changesTarget)
+            {
+                AddIfAny(MonitorExpectations.CheckMethod(target?.Method ?? monitor.Method, monitor.BodyContains), errors);
+                changes.Add(() => monitor.ChangeTarget(target!, now));
+            }
+            else if (changesExpectations)
+            {
+                AddIfAny(MonitorExpectations.CheckMethod(monitor.Method, expectations?.BodyContains), errors);
                 changes.Add(() => monitor.ChangeExpectations(expectations!, now));
             }
 
@@ -75,6 +93,14 @@ public sealed class UpdateMonitor(
             return MonitorDto.From(monitor);
         },
         ct);
+
+    private static void AddIfAny(FieldError? error, List<FieldError> errors)
+    {
+        if (error is not null)
+        {
+            errors.Add(error);
+        }
+    }
 
     private static MonitorTarget? ReadTarget(Monitor monitor, UpdateMonitorInput input, List<FieldError> errors)
     {

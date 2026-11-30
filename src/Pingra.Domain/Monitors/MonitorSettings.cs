@@ -217,6 +217,12 @@ public sealed record MonitorExpectations
             : new MonitorExpectations(status, maxResponseMs, text, failureThreshold, recoveryThreshold);
     }
 
+    /// <summary>Null when the text can be found in an answer to this method. HEAD answers have no body.</summary>
+    public static FieldError? CheckMethod(MonitorMethod method, string? bodyContains) =>
+        method is MonitorMethod.HEAD && bodyContains is not null
+            ? new FieldError("bodyContains", ErrorCodes.BodyContainsNotAllowedForHead, "Responses to HEAD have no body to search.")
+            : null;
+
     private static void CheckThreshold(int value, string field, List<FieldError> errors)
     {
         if (value is < MinThreshold or > MaxThreshold)

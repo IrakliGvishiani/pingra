@@ -30,6 +30,16 @@ public sealed class MonitorInputReader(ISecretProtector protector)
         return value ?? fallback;
     }
 
+    /// <summary>Method and expected text belong to different value objects, so they are compared when both are known.</summary>
+    public static void CheckMethod(MonitorTarget? target, MonitorExpectations? expectations, List<FieldError> errors)
+    {
+        if (target is not null && expectations is not null
+            && MonitorExpectations.CheckMethod(target.Method, expectations.BodyContains) is { } error)
+        {
+            errors.Add(error);
+        }
+    }
+
     /// <summary>Encrypts new secret values. Without errors the result can be handed to the monitor.</summary>
     public IReadOnlyList<MonitorHeader> ReadHeaders(
         IReadOnlyList<MonitorHeaderInput?> inputs, Monitor? existing, List<FieldError> errors)

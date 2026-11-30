@@ -72,9 +72,8 @@ public sealed class Monitor : ITenantEntity
     {
         var monitor = new Monitor { Id = Guid.CreateVersion7(now), CreatedAt = now, NextRunAt = now };
         monitor.Rename(name, now);
-        monitor.ChangeTarget(target, now);
+        monitor.ChangeTargetAndExpectations(target, expectations, now);
         monitor.ChangeSchedule(schedule, now);
-        monitor.ChangeExpectations(expectations, now);
         monitor.ReplaceHeaders(headers, now);
         return monitor;
     }
@@ -91,6 +90,7 @@ public sealed class Monitor : ITenantEntity
     /// </summary>
     public void ChangeTarget(MonitorTarget target, DateTimeOffset now)
     {
+        RequireMatch(target.Method, BodyContains);
         if (Url is not null && !Url.HasSameOrigin(target.Url))
         {
             _headers = [.. _headers.Where(h => !h.IsSecret)];
@@ -118,12 +118,22 @@ public sealed class Monitor : ITenantEntity
 
     public void ChangeExpectations(MonitorExpectations expectations, DateTimeOffset now)
     {
+        RequireMatch(Method, expectations.BodyContains);
         ExpectedStatus = expectations.Status;
         MaxResponseMs = expectations.MaxResponseMs;
         BodyContains = expectations.BodyContains;
         FailureThreshold = expectations.FailureThreshold;
         RecoveryThreshold = expectations.RecoveryThreshold;
         UpdatedAt = now;
+    }
+
+    /// <summary>Both at once, for changes that are only valid together.</summary>
+    public void ChangeTargetAndExpectations(MonitorTarget target, MonitorExpectations expectations, DateTimeOffset now)
+    {
+        RequireMatch(target.Method, expectations.BodyContains);
+        BodyContains = null;
+        ChangeTarget(target, now);
+        ChangeExpectations(expectations, now);
     }
 
     public void ReplaceHeaders(IReadOnlyList<MonitorHeader> headers, DateTimeOffset now)
@@ -170,5 +180,14 @@ public sealed class Monitor : ITenantEntity
         NextRunAt = now;
         UpdatedAt = now;
         return true;
+    }
+
+    /// <summary>Rows that were saved before this rule existed stay readable, only changes are refused.</summary>
+    private static void RequireMatch(MonitorMethod method, string? bodyContains)
+    {
+        if (MonitorExpectations.CheckMethod(method, bodyContains) is { } error)
+        {
+            throw DomainException.Invalid(error);
+        }
     }
 }

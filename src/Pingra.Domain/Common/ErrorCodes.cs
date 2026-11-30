@@ -49,4 +49,5 @@ public static class ErrorCodes
     public const string DuplicateName = "duplicate_name";
     public const string SecretHeaderValueRequired = "secret_header_value_required";
     public const string NotAllowedForMethod = "not_allowed_for_method";
+    public const string BodyContainsNotAllowedForHead = "body_contains_not_allowed_for_head";
 }

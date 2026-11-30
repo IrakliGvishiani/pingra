@@ -189,6 +189,20 @@ public sealed class MonitorCrudTests(AccountsFixture fixture) : MonitorsTest(fix
     }
 
     [Fact]
+    public async Task Head_with_an_expected_text_is_refused()
+    {
+        var owner = await NewUserAsync();
+        var org = await NewOrganizationAsync(owner);
+        AssertField(
+            await PostAsync(Root(org), new Dictionary<string, object?>(Valid()) { ["method"] = "HEAD", ["bodyContains"] = "ok" }, owner),
+            "bodyContains",
+            "body_contains_not_allowed_for_head");
+        var monitor = (await PostAsync(Root(org), Full(), owner)).Json;
+        AssertField(
+            await PatchAsync($"{Root(org)}/{Id(monitor)}", new { method = "HEAD" }, owner), "bodyContains", "body_contains_not_allowed_for_head");
+    }
+
+    [Fact]
     public async Task Limits_of_headers_and_lengths()
     {
         var owner = await NewUserAsync();
@@ -232,7 +246,7 @@ public sealed class MonitorCrudTests(AccountsFixture fixture) : MonitorsTest(fix
     [Theory]
     [InlineData("{\"name\":\"New\"}")]
     [InlineData("{\"url\":\"https://example.com/other\"}")]
-    [InlineData("{\"method\":\"HEAD\",\"body\":null}")]
+    [InlineData("{\"method\":\"HEAD\",\"body\":null,\"bodyContains\":null}")]
     [InlineData("{\"headers\":[]}")]
     [InlineData("{\"body\":\"new\"}")]
     [InlineData("{\"body\":null}")]

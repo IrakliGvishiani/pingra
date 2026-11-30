@@ -69,4 +69,4 @@ There is no job that re-encrypts all rows. It is needed before an old key can be
 ## Known future improvements
 
 - True envelope encryption with per-record data keys and a KMS, as format `v2`.
-- Binding a ciphertext to its monitor and header, and a job that re-encrypts all rows after a rotation.
+- Planned for phase 7: binding a ciphertext to its monitor and header (associated data of AES-GCM). Also a job that re-encrypts all rows after a rotation.

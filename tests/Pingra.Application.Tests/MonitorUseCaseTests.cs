@@ -169,6 +169,44 @@ public sealed class MonitorUseCaseTests
         Assert.Single(_world.Audit);
     }
 
+    private async Task<string> RefusalAsync(Guid id, UpdateMonitorInput input)
+    {
+        var error = await Assert.ThrowsAsync<DomainException>(() => _world.Update().ExecuteAsync(id, input, Ct));
+        return string.Join(';', error.Errors.Select(e => $"{e.Field}:{e.Code}"));
+    }
+
+    [Fact]
+    public async Task Head_with_an_expected_text_is_refused_in_every_way_it_can_arise()
+    {
+        const string Refused = "bodyContains:body_contains_not_allowed_for_head";
+        var create = await Assert.ThrowsAsync<DomainException>(
+            () => _world.Create().ExecuteAsync(Valid() with { Method = "HEAD", BodyContains = "ok" }, Ct));
+        Assert.Equal(Refused, string.Join(';', create.Errors.Select(e => $"{e.Field}:{e.Code}")));
+
+        var get = (await _world.Create().ExecuteAsync(Valid() with { BodyContains = "ok" }, Ct)).Id;
+        Assert.Equal(Refused, await RefusalAsync(get, new UpdateMonitorInput { Method = "HEAD" }));
+        Assert.Equal(Refused, await RefusalAsync(get, new UpdateMonitorInput { Method = "HEAD", BodyContains = "x" }));
+
+        var head = (await _world.Create().ExecuteAsync(Valid() with { Method = "HEAD" }, Ct)).Id;
+        Assert.Equal(Refused, await RefusalAsync(head, new UpdateMonitorInput { BodyContains = "x" }));
+
+        var both = await _world.Update().ExecuteAsync(get, new UpdateMonitorInput { Method = "HEAD", BodyContains = new(true, null) }, Ct);
+        Assert.Equal(("HEAD", (string?)null), (both.Method, both.BodyContains));
+        var back = await _world.Update().ExecuteAsync(head, new UpdateMonitorInput { Method = "GET", BodyContains = "x" }, Ct);
+        Assert.Equal(("GET", "x"), (back.Method, back.BodyContains));
+    }
+
+    [Fact]
+    public async Task A_row_from_before_the_rule_stays_readable_and_can_be_renamed_and_repaired()
+    {
+        var id = (await _world.Create().ExecuteAsync(Valid() with { Method = "HEAD" }, Ct)).Id;
+        typeof(Monitor).GetProperty(nameof(Monitor.BodyContains))!.SetValue(_world.Monitors[0], "old");
+
+        Assert.Equal("old", (await new GetMonitor(_world).ExecuteAsync(id, Ct)).BodyContains);
+        Assert.Equal("New", (await _world.Update().ExecuteAsync(id, new UpdateMonitorInput { Name = "New" }, Ct)).Name);
+        Assert.Null((await _world.Update().ExecuteAsync(id, new UpdateMonitorInput { BodyContains = new(true, null) }, Ct)).BodyContains);
+    }
+
     [Fact]
     public async Task An_empty_update_changes_and_records_nothing()
     {

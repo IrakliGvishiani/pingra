@@ -237,4 +237,30 @@ public sealed class MonitorTests
         Assert.Equal(same, MonitorUrl.Parse(a, "url", [])!.HasSameOrigin(MonitorUrl.Parse(b, "url", [])!));
         Assert.Equal(same, MonitorUrl.Parse(b, "url", [])!.HasSameOrigin(MonitorUrl.Parse(a, "url", [])!));
     }
+
+    private static void AssertRefused(Action change)
+    {
+        var error = Assert.Throws<DomainException>(change);
+        Assert.Equal(("bodyContains", ErrorCodes.BodyContainsNotAllowedForHead), (error.Errors[0].Field, error.Errors[0].Code));
+    }
+
+    [Fact]
+    public void Head_cannot_be_combined_with_an_expected_text()
+    {
+        AssertRefused(() => Monitor.Create(
+            MonitorName.FromStorage("API"), Target(MonitorMethod.HEAD), Schedule(), Expectations(contains: "ok"), [], _now));
+
+        var monitor = Create();
+        monitor.ChangeExpectations(Expectations(contains: "ok"), _now);
+        AssertRefused(() => monitor.ChangeTarget(Target(MonitorMethod.HEAD), _later));
+        AssertRefused(() => monitor.ChangeTargetAndExpectations(Target(MonitorMethod.HEAD), Expectations(contains: "x"), _later));
+        Assert.Equal((MonitorMethod.GET, "ok", _now), (monitor.Method, monitor.BodyContains, monitor.UpdatedAt));
+
+        monitor.ChangeTargetAndExpectations(Target(MonitorMethod.HEAD), Expectations(), _later);
+        AssertRefused(() => monitor.ChangeExpectations(Expectations(contains: "x"), _later));
+        Assert.Equal((MonitorMethod.HEAD, (string?)null), (monitor.Method, monitor.BodyContains));
+
+        monitor.ChangeTargetAndExpectations(Target(MonitorMethod.POST), Expectations(contains: "ok"), _later);
+        Assert.Equal((MonitorMethod.POST, "ok"), (monitor.Method, monitor.BodyContains));
+    }
 }

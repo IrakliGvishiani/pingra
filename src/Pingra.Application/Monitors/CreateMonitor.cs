@@ -29,6 +29,7 @@ public sealed class CreateMonitor(
             input.FailureThreshold ?? MonitorExpectations.DefaultFailureThreshold,
             input.RecoveryThreshold ?? MonitorExpectations.DefaultRecoveryThreshold,
             errors);
+        MonitorInputReader.CheckMethod(target, expectations, errors);
         var headers = reader.ReadHeaders(input.Headers ?? [], null, errors);
 
         return mutation.RunAsync(
