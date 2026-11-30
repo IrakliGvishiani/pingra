@@ -1,4 +1,5 @@
 using Pingra.Infrastructure;
+using Pingra.Infrastructure.Checks;
 using Pingra.Infrastructure.Security;
 using Pingra.Worker;
 using Serilog;
@@ -7,6 +8,7 @@ var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddPingraWorker(builder.Configuration);
 builder.Services.AddPingraSecrets(builder.Configuration);
+builder.Services.AddPingraChecks(builder.Configuration);
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
@@ -17,4 +19,5 @@ builder.Services.AddSerilog((services, logger) => logger
 
 var host = builder.Build();
 host.EnsureNoDevelopmentPlaceholders();
+host.EnsureSafeOutboundHosts();
 await host.RunAsync();

@@ -5,6 +5,7 @@ using Pingra.Api.Monitors;
 using Pingra.Api.Organizations;
 using Pingra.Application;
 using Pingra.Infrastructure;
+using Pingra.Infrastructure.Checks;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Infrastructure.Security;
 using Microsoft.Extensions.Options;
@@ -28,6 +29,7 @@ builder.Services.AddPingraPersistence(builder.Configuration);
 builder.Services.AddPingraJwtOptions(builder.Configuration);
 builder.Services.AddPingraRedis(builder.Configuration);
 builder.Services.AddPingraSecrets(builder.Configuration);
+builder.Services.AddPingraCheckOptions(builder.Configuration);
 builder.Services.AddPingraApplication();
 builder.Services.AddPingraAccounts(builder.Configuration);
 builder.Services.AddPingraEmail(builder.Configuration);
@@ -38,6 +40,7 @@ builder.Services.AddHealthChecks().AddPingraReadinessChecks();
 var app = builder.Build();
 
 app.EnsureNoDevelopmentPlaceholders();
+app.EnsureSafeOutboundHosts();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevels.ForRequest);
