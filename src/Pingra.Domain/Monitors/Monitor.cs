@@ -1,13 +1,17 @@
+using Pingra.Domain.Checks;
 using Pingra.Domain.Common;
 
 namespace Pingra.Domain.Monitors;
 
 /// <summary>
 /// An HTTP endpoint that is checked on a schedule. OrganizationId is assigned from the current tenant on save.
-/// State, counters and the lease belong to the check engine (phase 3); here they only have their initial values.
+/// State and counters change only through recorded checks.
 /// </summary>
 public sealed class Monitor : ITenantEntity
 {
+    /// <summary>The jitter is at most a tenth of the interval and at most this.</summary>
+    public static readonly TimeSpan MaxJitter = TimeSpan.FromSeconds(15);
+
     private List<MonitorHeader> _headers = [];
 
     private Monitor()
@@ -180,6 +184,44 @@ public sealed class Monitor : ITenantEntity
         NextRunAt = now;
         UpdatedAt = now;
         return true;
+    }
+
+    /// <summary>Counts the result and moves the state. Not an edit, so UpdatedAt stays.</summary>
+    public StateTransition RecordCheck(CheckOutcome outcome, DateTimeOffset now)
+    {
+        LastCheckedAt = now;
+        ConsecutiveFailures = outcome.Success ? 0 : ConsecutiveFailures + 1;
+        ConsecutiveSuccesses = outcome.Success ? ConsecutiveSuccesses + 1 : 0;
+
+        if (State is not MonitorState.Down && ConsecutiveFailures >= FailureThreshold)
+        {
+            State = MonitorState.Down;
+            return StateTransition.WentDown;
+        }
+
+        if (State is MonitorState.Down && ConsecutiveSuccesses >= RecoveryThreshold)
+        {
+            State = MonitorState.Up;
+            return StateTransition.Recovered;
+        }
+
+        if (State is MonitorState.Unknown && outcome.Success)
+        {
+            State = MonitorState.Up;
+        }
+
+        return StateTransition.None;
+    }
+
+    /// <summary>
+    /// One interval from now. Missed intervals are not caught up. The jitter, from -1 to 1, spreads monitors that would
+    /// otherwise always run at the same moment.
+    /// </summary>
+    public void ScheduleNext(DateTimeOffset now, double jitter)
+    {
+        var range = Math.Min(Interval.Seconds / 10.0, MaxJitter.TotalSeconds);
+        var bounded = double.IsNaN(jitter) ? 0 : Math.Clamp(jitter, -1, 1);
+        NextRunAt = now + Interval.Duration + TimeSpan.FromSeconds(range * bounded);
     }
 
     /// <summary>Rows that were saved before this rule existed stay readable, only changes are refused.</summary>

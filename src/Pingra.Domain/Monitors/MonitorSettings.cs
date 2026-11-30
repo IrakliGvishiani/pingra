@@ -12,6 +12,14 @@ public enum MonitorState
 }
 
 /// <summary>Stored and serialized by name, which is the HTTP method itself.</summary>
+/// <summary>What a check changed. Unknown to Up is not a transition, nothing was wrong before.</summary>
+public enum StateTransition
+{
+    None,
+    WentDown,
+    Recovered,
+}
+
 public enum MonitorMethod
 {
     GET,
