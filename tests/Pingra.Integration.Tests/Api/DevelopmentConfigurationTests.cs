@@ -29,6 +29,20 @@ public sealed class DevelopmentConfigurationTests
         Assert.All(redis.EndPoints, endpoint => Assert.Equal("127.0.0.1:6380", Format(endpoint)));
     }
 
+    [Theory]
+    [InlineData("api")]
+    [InlineData("worker")]
+    public void Compose_passes_the_encryption_keys_to_the_api_and_the_worker(string service)
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot(), "docker-compose.yml")).ReplaceLineEndings("\n");
+        var block = compose.Split($"\n  {service}:\n")[1].Split("\n\n")[0];
+
+        // Without a value: they come from the environment or .env, and are not set at all when they are missing there.
+        Assert.Contains("\n      Secrets__Encryption__ActiveKeyId:\n", block, StringComparison.Ordinal);
+        Assert.Contains("\n      Secrets__Encryption__Keys__k1:\n", block, StringComparison.Ordinal);
+        Assert.Contains("\n      Secrets__Encryption__Keys__k2:\n", block, StringComparison.Ordinal);
+    }
+
     private static string Format(System.Net.EndPoint endpoint) => endpoint switch
     {
         System.Net.DnsEndPoint dns => $"{dns.Host}:{dns.Port}",

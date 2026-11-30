@@ -79,6 +79,10 @@ services:
       Email__Port: "1025"
       Email__Security: None
       Email__FromAddress: no-reply@pingra.localhost
+      # Passed on from the environment or .env (not set: the Development key). The Worker needs the same keys as the API.
+      Secrets__Encryption__ActiveKeyId:
+      Secrets__Encryption__Keys__k1:
+      Secrets__Encryption__Keys__k2:
     ports:
       - "127.0.0.1:${API_PORT:-5080}:8080"
     depends_on:
@@ -100,6 +104,10 @@ services:
       DOTNET_ENVIRONMENT: ${WORKER_ENVIRONMENT:-Development}
       Database__ConnectionString: *db-connection
       Redis__ConnectionString: "redis:6379"
+      # Passed on from the environment or .env (not set: the Development key). The Worker needs the same keys as the API.
+      Secrets__Encryption__ActiveKeyId:
+      Secrets__Encryption__Keys__k1:
+      Secrets__Encryption__Keys__k2:
     depends_on:
       postgres:
         condition: service_healthy

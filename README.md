@@ -162,7 +162,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
   placeholder (`change_me`, `change-me`, `changeme`). `Jwt:SigningKey` must be at least 32 bytes everywhere.
 - **Encryption of stored secrets** ([ADR 0010](docs/adr/0010-secret-encryption.md)): API and Worker both need
   `Secrets__Encryption__ActiveKeyId` and `Secrets__Encryption__Keys__<id>` (base64 of 32 random bytes, for example from
-  `openssl rand -base64 32`). Losing the key loses the stored secrets. Development has a committed placeholder key.
+  `openssl rand -base64 32`). Compose passes `k1` and `k2` on (see `.env.example`). Losing the key loses the stored secrets.
+  Development has a committed placeholder key.
 - **Stored secret headers belong to an origin.** When the scheme, host or port of a monitor's URL changes, every secret
   header needs its value again, otherwise the API answers 400 with `secret_header_value_required` (also when `headers` is
   not sent). A `headers` list without the secret deletes it, which is allowed. Changing only the path or the query keeps
