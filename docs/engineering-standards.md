@@ -71,6 +71,8 @@ Application logic, and no service locator.
 - `ITokenGenerator` supplies random tokens; domain factories receive the hash and the current time as arguments.
 - Exempt: `Guid.CreateVersion7(now)` in Domain, for ids only. No rule depends on the value of an id.
 - Architecture tests fail when Domain references a package or Application references Infrastructure or a host.
+- `LeaseStore` is raw SQL on purpose (SKIP LOCKED across tenants). It is on the allow-list of the architecture test, which also names who
+  may act in a tenant without a user (`MonitorCheckJob`). No class ignores the query filters.
 
 ## Composition, records, sealed classes
 
@@ -123,3 +125,4 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `UpdateMonitor` | Reads, checks and applies up to twelve optional properties in one class, and chooses between three ways to apply target and expectations. | Keep while there is one caller. Split by aggregate method when API keys get scopes per property (phase 6). |
 | `MonitorSettings.cs` (Domain) | Several small value objects in one file, unlike the rest. | Split with the next change. |
 | `MonitorStore` | Commands, queries and plans behind three role interfaces. | Same as `UserAccounts`. |
+| `Monitor` | Settings, state machine and lease rules in one aggregate (over 250 lines). | They share invariants (a completion needs all three). Split when incidents add more state (phase 4). |

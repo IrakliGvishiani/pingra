@@ -145,6 +145,10 @@ After the check, in **one transaction**: insert the result, update counters and 
 `next_run_at = checked_at + interval (+ small jitter)`, clear the lease. If a worker dies mid-check, the lease expires and another worker picks the monitor up.
 Checks run concurrently with a bounded degree of parallelism and a global timeout.
 
+Phase 3 notes (details: ADR 0003): the time is a parameter and not `now()`. `monitors` has `settings_version` (raised by every change of
+target, schedule, expectations or headers) and `last_status_code`, `last_response_ms`, `last_error_type`. A result counts only while the lease
+is held and the version is unchanged. Incidents and outbox rows follow in phase 4; until then a check returns a `StateTransition`.
+
 ### 6.2 Check execution
 `HttpClient` per check with: connect and total timeouts, no automatic redirects (followed manually, max 5, each hop re-validated),
 response body read only up to a limit (for example 64 KB, enough for `body_contains`), `User-Agent: Pingra/1.0`.

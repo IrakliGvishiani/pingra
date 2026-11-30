@@ -8,8 +8,8 @@ This is a portfolio project that shows production-style backend engineering: bac
 with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
 SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
 
-> **Status: phase 2.** Accounts, sessions, organizations, members, invitations and monitors (management only) work in the
-> API and in the web client. Nothing is checked yet, that is phase 3.
+> **Status: phase 3 in progress.** Accounts, sessions, organizations, members, invitations and monitors work in the API and in the
+> web client. The Worker checks monitors and stores results; the API and the web client do not show them yet.
 
 ## Tech stack
 
@@ -56,7 +56,7 @@ Defaults work out of the box. To change ports or credentials, copy `.env.example
 
 ```bash
 dotnet run --project src/Pingra.Api        # http://localhost:5080
-dotnet run --project src/Pingra.Worker     # logs a heartbeat per loop
+dotnet run --project src/Pingra.Worker     # checks due monitors (needs the database of step 1, migrated by the API)
 dotnet run --project src/Pingra.DemoTarget # http://localhost:5090 (optional)
 ```
 
@@ -165,6 +165,9 @@ as an explicit deployment step. A test fails if the model has changes without a 
   `Secrets__Encryption__ActiveKeyId` and `Secrets__Encryption__Keys__<id>` (base64 of 32 random bytes, for example from
   `openssl rand -base64 32`). Compose passes `k1` and `k2` on (see `.env.example`). Losing the key loses the stored secrets.
   Development has a committed placeholder key.
+- **Check runner**: `Checks:PollInterval` (1 s), `Checks:MaxConcurrency` (10 per process), `Checks:ShutdownGracePeriod` (20 s),
+  `Checks:AddressConnectTimeout` (5 s). Any number of workers can run; their clocks must differ by less than 10 s
+  ([ADR 0003](docs/adr/0003-scheduling-with-database-leases.md)).
 - **Private hosts.** Checks connect to public addresses only, and not to ports of mail, database and similar
   services (`Checks:BlockedPorts`). `Checks:AllowedPrivateHosts` names the exceptions for the demo
   (Development: `localhost` and `demo-target`). Outside Development API and Worker refuse to start with anything but `demo-target`.
