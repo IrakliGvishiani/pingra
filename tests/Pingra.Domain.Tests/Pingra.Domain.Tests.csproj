@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../shared/expected-status.json" Link="shared/expected-status.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../shared/ip-addresses.json" Link="shared/ip-addresses.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
