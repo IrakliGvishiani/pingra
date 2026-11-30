@@ -49,10 +49,12 @@ next `next_run_at` (with a small jitter) and clears the lease.
 - **Tenants.** The query filters stay on in the Worker. A check runs in a scope of its own that enters the organization of the
   monitor (`EnterAsSystem`). An architecture test names the classes that may do this, and the files that may contain raw SQL.
 - **Completion** locks the monitor row and lets the monitor decide (`Monitor.CompleteCheck`): without the lease (other owner, or
-  expired) nothing is written; when `settings_version` changed, the result is discarded and the monitor is due at once; a monitor
-  that was paused meanwhile keeps the result and is not scheduled; a deleted one is ignored.
+  expired) nothing is written; when `settings_version` changed, the result is discarded and the monitor is due at once; a result of a monitor
+  that was paused meanwhile is kept but changes nothing; a deleted one is ignored.
 - **Missed runs** are not caught up. After downtime every monitor runs once, the oldest first.
-- **A check that breaks** (a bug, or the database is gone) keeps its lease, so it is tried again when that ends, and not in a loop.
+- **A check that breaks** because of a bug is recorded as `InternalError` and changes neither state nor counters. When reading or
+  completing fails (the database is gone), the lease stays, so it is tried again when that ends, and not in a loop.
+- **The Worker never migrates.** Its loops wait until the migrations of their version are applied, with one warning in 30 s.
 - **Shutdown**: nothing more is claimed, running checks get `Checks:ShutdownGracePeriod` (20 s, shorter than
   `Worker:ShutdownTimeout`), the rest is aborted, and all leases of the worker are released.
 

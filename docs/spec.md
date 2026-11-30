@@ -149,12 +149,17 @@ Phase 3 notes (details: ADR 0003): the time is a parameter and not `now()`. `mon
 target, schedule, expectations or headers) and `last_status_code`, `last_response_ms`, `last_error_type`. A result counts only while the lease
 is held and the version is unchanged. Incidents and outbox rows follow in phase 4; until then a check returns a `StateTransition`.
 
+Results and check-now: `results` are paged, the newest first, `from` included and `to` not. `stats` knows `1h` and `24h` and is calculated from
+raw rows; `InternalError` is not counted. `check-now` makes a monitor due, once in 10 s. An `InternalError` (a fault of Pingra) is recorded
+and changes neither state nor counters, and neither does a result that arrives while the monitor is paused. The Worker waits until the
+migrations are applied.
+
 ### 6.2 Check execution
 `HttpClient` per check with: connect and total timeouts, no automatic redirects (followed manually, max 5, each hop re-validated),
 response body read only up to a limit (for example 64 KB, enough for `body_contains`), `User-Agent: Pingra/1.0`.
 A check is successful when the status matches, the response time is within the limit, and the optional text is found.
 Error types: `Timeout`, `Dns`, `Connect`, `Tls`, `UnexpectedStatus`, `TooSlow`, `BodyMismatch`, `Blocked` (SSRF guard), `TooManyRedirects`,
-`ConfigurationError` (a stored secret cannot be read). Details: ADR 0012 and `docs/ssrf.md`. HEAD cannot be combined with `body_contains`.
+`ConfigurationError` (a stored secret cannot be read), `InternalError` (a fault of Pingra). Details: ADR 0012 and `docs/ssrf.md`. HEAD cannot be combined with `body_contains`.
 
 ### 6.3 Incident state machine
 - `Up` and `failure_threshold` consecutive failures: set state `Down`, open an incident, enqueue `Opened` alerts.

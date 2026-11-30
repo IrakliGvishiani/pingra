@@ -25,10 +25,14 @@ never part of a token, so a change applies at once. The single definition in cod
 | Edit a monitor | `PATCH /monitors/{id}` | yes | yes | yes | 403 | 404 |
 | Pause, resume a monitor | `POST /monitors/{id}/pause`, `/resume` | yes | yes | yes | 403 | 404 |
 | Delete a monitor | `DELETE /monitors/{id}` | yes | yes | yes | 403 | 404 |
+| See results and statistics | `GET /monitors/{id}/results`, `/stats` | yes | yes | yes | yes | 404 |
+| Check now | `POST /monitors/{id}/check-now` | yes ³ | yes ³ | yes ³ | 403 | 404 |
 
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
 
 ² Up to the limit of the plan, otherwise `403 plan_limit_reached`. Paused monitors count.
+
+³ Once in ten seconds for each monitor, otherwise `409 check_now_too_soon`. Paused monitors: `409 monitor_paused`.
 
 Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
 `POST /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.

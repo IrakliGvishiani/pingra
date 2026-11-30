@@ -121,8 +121,9 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `OrganizationInvitation.Create`, `Organization.Create` | Take raw strings and parse them, so that all field errors are reported together. | Keep. Parsing in the endpoint would spread the error collection. |
 | `SettingsPage` (web) | Rename, transfer and delete in one component. | Split when a later phase adds settings. Monitors did not. |
 | `InviteForm` (web) | Calls the API itself, so it is not purely presentational. | Keep until a second place invites people. |
-| Web boundaries | The fakes for clock, locks, channel and storage share no contract tests with the browser implementations. | Together with the next change of these boundaries. |
+| Web boundaries | The fakes for clock, locks, channel, storage, visibility and chart share no contract tests with the browser implementations. | Together with the next change of these boundaries. |
 | `UpdateMonitor` | Reads, checks and applies up to twelve optional properties in one class, and chooses between three ways to apply target and expectations. | Keep while there is one caller. Split by aggregate method when API keys get scopes per property (phase 6). |
 | `MonitorSettings.cs` (Domain) | Several small value objects in one file, unlike the rest. | Split with the next change. |
 | `MonitorStore` | Commands, queries and plans behind three role interfaces. | Same as `UserAccounts`. |
-| `Monitor` | Settings, state machine and lease rules in one aggregate (over 250 lines). | They share invariants (a completion needs all three). Split when incidents add more state (phase 4). |
+| `Monitor` | Settings, state machine and lease rules in one aggregate (over 300 lines). | They share invariants (a completion needs all three). Split when incidents add more state (phase 4). |
+| `MonitorPage` (web) | Loads, polls, refreshes after actions and renders the settings. | Move the settings to a presentational component when incidents are added (phase 4). |

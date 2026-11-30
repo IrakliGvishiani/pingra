@@ -8,8 +8,8 @@ This is a portfolio project that shows production-style backend engineering: bac
 with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
 SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
 
-> **Status: phase 3 in progress.** Accounts, sessions, organizations, members, invitations and monitors work in the API and in the
-> web client. The Worker checks monitors and stores results; the API and the web client do not show them yet.
+> **Status: phase 3.** Monitors check themselves: the Worker sends the requests, stores results and moves the state, and the web
+> client shows them. Incidents and alerts are phase 4.
 
 ## Tech stack
 
@@ -110,6 +110,20 @@ The containers use the same ports as `dotnet run` (API 5080, DemoTarget 5090), s
 | `GET /status/{code}` | answers with that status code (200 to 599) |
 | `POST /control/fail` / `POST /control/recover` | switch all endpoints above to 503 and back |
 | `GET /control/state` | current switch state |
+
+### Demo: watch a monitor fail and recover
+
+With `dotnet run` (infrastructure, API, Worker, DemoTarget on port 5090, and `npm start`), or with everything in Docker:
+
+1. Create a monitor with the URL `http://localhost:5090/ok` (in Docker: `http://demo-target:8080/ok`), under Advanced 2 failures
+   until down and 2 successes until up. It becomes **Up** within a few seconds.
+2. Break the target: `curl -X POST http://localhost:5090/control/fail`
+3. Press **Check now** twice, at least ten seconds apart (or wait for the interval). The first failed check changes nothing, the
+   second one takes the monitor **Down**. The chart marks both, and the table shows status 503.
+4. Repair it: `curl -X POST http://localhost:5090/control/recover`, and check twice again. The monitor is **Up**.
+
+Checks reach private addresses only for `localhost` and `demo-target`, and only in Development. In compose the Worker may reach
+`demo-target` and nothing else.
 
 ## Tests
 
