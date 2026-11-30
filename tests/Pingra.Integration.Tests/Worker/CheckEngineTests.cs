@@ -82,35 +82,44 @@ public sealed class LeaseTests(PostgresFixture postgres) : CheckEngineTest(postg
         Assert.Equal(successor.Id, (await ReadAsync(id)).LeaseOwner);
     }
 
+    /// <summary>
+    /// Eight claimers that start at the same moment, several rounds. Random by nature: the proof is the next test, this
+    /// one looks for what nobody thought of.
+    /// </summary>
     [Fact]
     public async Task Parallel_workers_claim_every_monitor_exactly_once()
     {
-        for (var i = 0; i < 40; i++)
+        const int Claimers = 8;
+        const int Monitors = 120;
+        const int Rounds = 5;
+        for (var i = 0; i < Monitors; i++)
         {
             await NewMonitorAsync(i + 1);
         }
 
-        var all = new ConcurrentBag<Guid>();
-        await Task.WhenAll(Enumerable.Range(0, 3).Select(async _ =>
+        var node = NewNode();
+        for (var round = 0; round < Rounds; round++)
         {
-            var node = NewNodeLocked();
-            while (await ClaimAsync(node, 3) is { Count: > 0 } claimed)
-            {
-                claimed.ToList().ForEach(m => all.Add(m.Id));
-            }
-        }));
+            var all = new ConcurrentBag<Guid>();
+            using var start = new Barrier(Claimers);
+            await Task.WhenAll(Enumerable.Range(0, Claimers).Select(n => Task.Factory.StartNew(
+                async () =>
+                {
+                    await using var scope = node.Services.CreateAsyncScope();
+                    var leases = scope.ServiceProvider.GetRequiredService<IMonitorLeases>();
+                    await leases.ClaimAsync("warm-up", 0, Now, Ct); // opens the connection
+                    start.SignalAndWait(Ct);
+                    while (await leases.ClaimAsync($"w{n}", 4, Now, Ct) is { Count: > 0 } claimed)
+                    {
+                        claimed.ToList().ForEach(m => all.Add(m.Id));
+                    }
+                },
+                Ct,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default).Unwrap()));
 
-        Assert.Equal(40, all.Count);
-        Assert.Equal(40, all.Distinct().Count());
-    }
-
-    private readonly Lock _lock = new();
-
-    private WorkerNode NewNodeLocked()
-    {
-        lock (_lock)
-        {
-            return NewNode();
+            Assert.Equal((Monitors, Monitors), (all.Count, all.Distinct().Count()));
+            await SqlAsync("UPDATE monitors SET lease_owner = NULL, lease_until = NULL");
         }
     }
 
