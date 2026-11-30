@@ -38,9 +38,12 @@ import { METHODS, MonitorForm } from './monitor-form';
         </mat-form-field>
       </div>
       @if (form().controls.method.value === 'POST') {
+        <p class="notice" id="body-notice">
+          The body is stored as plain text and is visible to every member of the organization. Put secrets in a secret header.
+        </p>
         <mat-form-field>
           <mat-label>Body</mat-label>
-          <textarea matInput formControlName="body" rows="5"></textarea>
+          <textarea matInput formControlName="body" rows="5" aria-describedby="body-notice"></textarea>
           <mat-error><app-form-error [control]="form().controls.body" /></mat-error>
         </mat-form-field>
       }
@@ -106,6 +109,13 @@ import { METHODS, MonitorForm } from './monitor-form';
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
+    }
+    .notice {
+      margin: 0;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      background: var(--mat-sys-secondary-container);
+      color: var(--mat-sys-on-secondary-container);
     }
     .inline .method {
       flex: 0 0 8rem;

@@ -32,6 +32,10 @@ export class MonitorActions {
     return this.done(await this.action.run(() => this.api.resume(this.requireId(), monitor.id)), `${monitor.name} is active again.`);
   }
 
+  async checkNow(monitor: MonitorRef): Promise<boolean> {
+    return this.done(await this.action.run(() => this.api.checkNow(this.requireId(), monitor.id)), 'A check was requested.');
+  }
+
   /** False also when the person changed their mind. */
   async remove(monitor: MonitorRef): Promise<boolean> {
     const organizationId = this.requireId();

@@ -97,6 +97,9 @@ export class HeaderRow extends FormGroup<{
 }
 
 export function createMonitorForm(monitor: MonitorDto | null, defaultInterval: number) {
+  // Answers to HEAD have no body. The fields depend on each other, so the rule looks at both.
+  const searchable = (control: AbstractControl<string>): ValidationErrors | null =>
+    control.value !== '' && control.parent?.get('method')?.value === 'HEAD' ? { field: 'body_contains_not_allowed_for_head' } : null;
   const form = new FormGroup({
     name: text(monitor?.name ?? '', Validators.required, Validators.maxLength(100)),
     url: text(monitor?.url ?? '', Validators.required, Validators.maxLength(2048)),
@@ -106,12 +109,14 @@ export function createMonitorForm(monitor: MonitorDto | null, defaultInterval: n
     timeoutSeconds: whole(monitor?.timeoutSeconds ?? 10, 1, 60, true),
     expectedStatus: text(monitor?.expectedStatus ?? DEFAULT_EXPECTED_STATUS, expectedStatusValidator),
     maxResponseMs: whole(monitor?.maxResponseMs ?? null, 100, 60_000, false),
-    bodyContains: text(monitor?.bodyContains ?? '', Validators.maxLength(200)),
+    bodyContains: text(monitor?.bodyContains ?? '', Validators.maxLength(200), searchable),
     failureThreshold: whole(monitor?.failureThreshold ?? 3, 1, 10, true),
     recoveryThreshold: whole(monitor?.recoveryThreshold ?? 2, 1, 10, true),
     headers: new FormArray<HeaderRow>((monitor?.headers ?? []).map((header) => new HeaderRow(header))),
   });
 
+  form.controls.bodyContains.updateValueAndValidity();
+  form.controls.method.valueChanges.subscribe(() => form.controls.bodyContains.updateValueAndValidity());
   if (monitor !== null) {
     const stored = origin(monitor.url);
     form.controls.url.valueChanges.subscribe((url) =>

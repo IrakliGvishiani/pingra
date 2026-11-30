@@ -130,6 +130,20 @@ describe('Monitor form', () => {
     expect(toInput(form).body).toBeNull();
   });
 
+  it('knows that answers to HEAD cannot be searched, whichever field changes last', () => {
+    const form = createMonitorForm(monitor({ bodyContains: 'ok' }), 300);
+    form.controls.method.setValue('HEAD');
+    expect(form.controls.bodyContains.errors).toEqual({ field: 'body_contains_not_allowed_for_head' });
+    form.controls.method.setValue('POST');
+    expect(form.valid).toBe(true);
+    form.controls.method.setValue('HEAD');
+    form.controls.bodyContains.setValue('');
+    expect(form.valid).toBe(true);
+    form.controls.bodyContains.setValue('x');
+    expect(form.valid).toBe(false);
+    expect(createMonitorForm(monitor({ method: 'HEAD', bodyContains: 'old' }), 300).valid).toBe(false);
+  });
+
   it('finds only what changed', () => {
     const form = createMonitorForm(monitor({ headers: [SECRET] }), 300);
     const before = toInput(form);

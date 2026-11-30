@@ -21,6 +21,12 @@ import { MonitorBadges } from './monitor-badges';
               Every {{ row.interval }} · Last checked:
               @if (row.monitor.lastCheckedAt; as time) {
                 {{ time | date: 'medium' }}
+                @if (row.monitor.lastResponseMs !== null) {
+                  · {{ row.monitor.lastResponseMs }} ms
+                }
+                @if (row.monitor.lastErrorType; as error) {
+                  · {{ error }}
+                }
               } @else {
                 never
               }

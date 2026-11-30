@@ -134,6 +134,16 @@ describe('Monitor pages', () => {
       expect(text()).toContain('never');
     });
 
+    it('shows the last response time and error', async () => {
+      await open('/o/acme/monitors');
+      await answerList([
+        monitor({ id: ID, lastCheckedAt: '2026-11-29T12:00:00Z', lastResponseMs: 123, lastErrorType: 'TooSlow', state: 'Up' }),
+      ]);
+      expect(text()).toContain('123 ms');
+      expect(text()).toContain('TooSlow');
+      expect(text()).not.toContain('never');
+    });
+
     it('shows names and addresses as text', async () => {
       await open('/o/acme/monitors');
       await answerList([monitor({ name: '<img src=x onerror=alert(1)>' })]);
@@ -282,6 +292,32 @@ describe('Monitor pages', () => {
       (await options('method')).find((o) => o.textContent!.trim() === 'POST')!.click();
       await stable();
       expect(field('body')).not.toBeNull();
+    });
+
+    it('warns that a body is visible to every member, only where there is one', async () => {
+      const notice =
+        'The body is stored as plain text and is visible to every member of the organization. Put secrets in a secret header.';
+      await open('/o/acme/monitors/new');
+      expect(text()).not.toContain(notice);
+      (await options('method')).find((o) => o.textContent!.trim() === 'POST')!.click();
+      await stable();
+      expect(text()).toContain(notice);
+      expect(field('body').getAttribute('aria-describedby')).toContain('body-notice');
+    });
+
+    it('refuses an expected text for HEAD', async () => {
+      await open('/o/acme/monitors/new');
+      await type('name', 'API');
+      await type('url', 'https://example.com');
+      await type('bodyContains', 'ok');
+      (await options('method')).find((o) => o.textContent!.trim() === 'HEAD')!.click();
+      await stable();
+      await submit();
+      http.expectNone(MONITORS);
+      expect(text()).toContain('Responses to HEAD have no body to search.');
+      await type('bodyContains', '');
+      await submit();
+      expect(http.expectOne(MONITORS).request.body).toMatchObject({ method: 'HEAD', bodyContains: null });
     });
 
     it('creates a monitor with a secret header and opens it', async () => {
