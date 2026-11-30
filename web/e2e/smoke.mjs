@@ -1,12 +1,17 @@
 // Scripted smoke flow in headless Chromium against the real API, web client and Mailpit.
 //   WEB_URL (http://localhost:4200)  MAILPIT_URL (http://127.0.0.1:8025)  SHOTS (folder for screenshots)
+//   DEMO_URL (http://localhost:5090) and PRO_PLAN_COMMAND (a shell command that moves the organization {slug} to the Pro plan of
+//   the test database; plans cannot be changed through the API yet). Needs API, Worker and DemoTarget.
 import { mkdirSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const WEB = process.env.WEB_URL ?? 'http://localhost:4200';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const SHOTS = process.env.SHOTS ?? 'e2e/screenshots';
+const DEMO = process.env.DEMO_URL ?? 'http://localhost:5090';
+const PRO_PLAN = process.env.PRO_PLAN_COMMAND;
 const PASSWORD = 'Change_Me-1234!';
 const id = Date.now().toString(36);
 const alice = `alice-${id}@example.com`;
@@ -141,7 +146,7 @@ try {
   const newMonitor = async (name) => {
     await a.page.goto(`${monitors}/new`);
     await fill(a.page, 'name', name);
-    await fill(a.page, 'url', 'https://example.com/health');
+    await fill(a.page, 'url', `${DEMO}/ok`);
   };
 
   await a.page.goto(`${WEB}/o/acme-${id}/overview`);
@@ -151,7 +156,7 @@ try {
   await shot(a.page, 'monitors-empty');
   await a.page.getByRole('link', { name: 'New monitor' }).click();
   await fill(a.page, 'name', 'Checkout');
-  await fill(a.page, 'url', 'https://example.com/health');
+  await fill(a.page, 'url', `${DEMO}/ok`);
   await a.page.locator('mat-select[formControlName=intervalSeconds]').click();
   check((await a.page.getByRole('option').first().textContent()).trim() === '5 minutes', 'only intervals of the plan are offered');
   await a.page.keyboard.press('Escape');
@@ -229,6 +234,81 @@ try {
   await shot(a.page, 'overview-counts');
   check(answers.length > 15 && !answers.join().includes(secret), `no answer contains the secret (${answers.length} answers)`);
 
+  // The origin rule: another server needs the secret again, another path does not.
+  const edit = async (name) => {
+    await a.page.goto(monitors);
+    await row(name).getByRole('link', { name: `Edit ${name}` }).click();
+    await a.page.locator('app-headers-editor [formControlName=value]').waitFor();
+  };
+  const other = new URL(DEMO);
+  other.port = String(Number(other.port) + 1);
+  await edit('Checkout 2');
+  await fill(a.page, 'url', `${DEMO}/ok?path=only`);
+  check(await a.page.getByText('leave empty to keep').isVisible(), 'another path keeps the stored secret');
+  await fill(a.page, 'url', `${other.origin}/ok`);
+  await a.page.getByText('The address leads to another server.').waitFor();
+  await click(a.page, 'Save');
+  await a.page.getByText('Enter the value of the secret header.').waitFor();
+  check(a.page.url().endsWith('/edit'), 'another server is not saved without the secret');
+  await shot(a.page, 'origin-rule');
+  await a.page.locator('app-headers-editor [formControlName=value]').fill(secret);
+  await click(a.page, 'Save');
+  await a.page.getByRole('heading', { name: 'Checkout 2' }).waitFor();
+  check((await a.page.getByText('••••••').count()) === 1, 'another server is saved with the secret, which stays masked');
+
+  // The demo: a monitor fails and recovers.
+  if (!PRO_PLAN) throw new Error('PRO_PLAN_COMMAND is not set');
+  execSync(PRO_PLAN.replaceAll('{slug}', `acme-${id}`), { stdio: 'ignore' });
+  const control = (action) => fetch(`${DEMO}/control/${action}`, { method: 'POST' });
+  await control('recover');
+  await newMonitor('Demo');
+  await a.page.locator('mat-select[formControlName=intervalSeconds]').click();
+  await a.page.getByRole('option', { name: '30 seconds', exact: true }).click();
+  await fill(a.page, 'failureThreshold', '2');
+  await fill(a.page, 'recoveryThreshold', '2');
+  await click(a.page, 'Save');
+  await a.page.getByRole('heading', { name: 'Demo' }).waitFor();
+  const badge = (state) => a.page.locator('app-monitor-badges').getByText(state, { exact: true }).waitFor({ timeout: 60_000 });
+  const results = () => a.page.locator('app-results-table tbody tr').count();
+  const checkNow = async () => {
+    await a.page.waitForTimeout(10_500);
+    await click(a.page, 'Check now');
+    await a.page.getByText('A check was requested.').waitFor();
+  };
+  await badge('Up');
+  check(true, 'the Worker checks a new monitor, and the open page shows it without a reload');
+  await shot(a.page, 'demo-up');
+  await control('fail');
+  await checkNow();
+  await a.page.locator('app-results-table').getByText('UnexpectedStatus').first().waitFor({ timeout: 60_000 });
+  await click(a.page, 'Check now');
+  await a.page.getByText('Please wait ten seconds between two requested checks.').waitFor();
+  check(true, 'check now is limited, and the refusal is explained');
+  await checkNow();
+  await badge('Down');
+  await a.page.getByText('UnexpectedStatus, 503').waitFor();
+  check((await results()) >= 3, 'after the failure threshold the monitor is Down');
+  const chart = await a.page.locator('app-response-chart canvas').evaluate((c) => {
+    const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    return { label: c.getAttribute('aria-label'), drawn: pixels.some((v, i) => i % 4 === 3 && v > 0) };
+  });
+  check(chart.drawn && /Response times of the last \d+ checks: .* [2-9] failed/.test(chart.label), 'the chart is drawn and described');
+  await a.page.screenshot({ path: join(SHOTS, `${String(++step).padStart(2, '0')}-demo-down.png`), fullPage: true });
+  await control('recover');
+  await checkNow();
+  await checkNow();
+  await badge('Up');
+  check(true, 'after the recovery threshold it is Up again');
+  await a.page.setViewportSize({ width: 390, height: 780 });
+  await shot(a.page, 'demo-mobile');
+  const detailOverflow = await a.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(detailOverflow <= 0, 'results: no horizontal scrolling of the page on a phone');
+  await a.page.setViewportSize({ width: 1100, height: 760 });
+  await a.page.goto(monitors);
+  await row('Demo').getByText(/Last checked: .* ms/).waitFor();
+  check((await row('Demo').getByText('never').count()) === 0, 'the list shows the last check');
+  check(!answers.join().includes(secret), 'still no answer contains the secret');
+
   // The API is not reachable during the restore.
   await a.page.route('**/api/v1/auth/refresh', (r) => r.abort());
   await a.page.goto(`${WEB}/o/acme-${id}/members`);
@@ -285,10 +365,10 @@ try {
   // Two tabs: parallel reloads, then sign-out in one of them.
   const second = await tab(a.context);
   await second.goto(`${WEB}/o/acme-${id}/overview`);
-  await second.getByText('Plan: Free').waitFor();
+  await second.getByText('Plan: Pro').waitFor();
   for (let i = 0; i < 5; i++) {
     await Promise.all([a.page.reload(), second.reload()]);
-    await Promise.all([a.page.getByText(bob).waitFor(), second.getByText('Plan: Free').waitFor()]);
+    await Promise.all([a.page.getByText(bob).waitFor(), second.getByText('Plan: Pro').waitFor()]);
   }
   check(true, 'two tabs reloading at the same moment stay signed in (5 times)');
   await a.page.getByTestId('user-menu').click();
