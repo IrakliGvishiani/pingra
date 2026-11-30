@@ -199,13 +199,21 @@ public sealed class Monitor : ITenantEntity
         return true;
     }
 
-    /// <summary>Counts the result and moves the state. Not an edit, so UpdatedAt stays.</summary>
+    /// <summary>
+    /// Counts the result and moves the state. Not an edit, so UpdatedAt stays. An outcome that says nothing about the target
+    /// is only kept as the last one.
+    /// </summary>
     public StateTransition RecordCheck(CheckOutcome outcome, DateTimeOffset now)
     {
         LastCheckedAt = now;
         LastStatusCode = outcome.StatusCode;
         LastResponseMs = outcome.ResponseMs;
         LastErrorType = outcome.Failure?.Type;
+        if (!outcome.AffectsState)
+        {
+            return StateTransition.None;
+        }
+
         ConsecutiveFailures = outcome.Success ? 0 : ConsecutiveFailures + 1;
         ConsecutiveSuccesses = outcome.Success ? ConsecutiveSuccesses + 1 : 0;
 

@@ -12,6 +12,9 @@ public enum CheckErrorType
     Blocked,
     TooManyRedirects,
     ConfigurationError,
+
+    /// <summary>A fault of Pingra itself. It says nothing about the target.</summary>
+    InternalError,
 }
 
 /// <summary>
@@ -53,6 +56,9 @@ public sealed record CheckOutcome
 
     public bool Success => Failure is null;
 
+    /// <summary>False when the check says nothing about the target, so that a fault of ours never takes a monitor down.</summary>
+    public bool AffectsState => Failure?.Type is not CheckErrorType.InternalError;
+
     public int? StatusCode { get; }
 
     public int? ResponseMs { get; }
@@ -63,4 +69,8 @@ public sealed record CheckOutcome
         new(observation.StatusCode, observation.ResponseMs, failure);
 
     public static CheckOutcome Failed(CheckFailure failure) => new(null, null, failure);
+
+    /// <summary>The check broke. The text is fixed, an exception text could contain parts of what was sent.</summary>
+    public static CheckOutcome Broken { get; } =
+        Failed(new CheckFailure(CheckErrorType.InternalError, "The check could not be completed because of an internal error."));
 }

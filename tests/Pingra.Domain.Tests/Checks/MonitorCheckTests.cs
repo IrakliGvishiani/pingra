@@ -52,6 +52,44 @@ public sealed class MonitorCheckTests
     public void Transitions(int failures, int recoveries, string checks, string expected) =>
         Assert.Equal(expected, Run(Create(failures, recoveries), checks));
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("S")]
+    [InlineData("FF")]
+    [InlineData("FFF")]
+    [InlineData("FFFS")]
+    public void An_internal_error_changes_neither_state_nor_counters(string before)
+    {
+        var monitor = Create(3, 2);
+        Run(monitor, before);
+        var expected = (monitor.State, monitor.ConsecutiveFailures, monitor.ConsecutiveSuccesses);
+
+        for (var i = 0; i < 12; i++)
+        {
+            Assert.Equal(StateTransition.None, monitor.RecordCheck(CheckOutcome.Broken, _now.AddMinutes(i)));
+        }
+
+        Assert.Equal(expected, (monitor.State, monitor.ConsecutiveFailures, monitor.ConsecutiveSuccesses));
+        Assert.Equal((CheckErrorType.InternalError, _now.AddMinutes(11)), (monitor.LastErrorType, monitor.LastCheckedAt));
+    }
+
+    [Fact]
+    public void Between_failures_an_internal_error_does_not_break_the_row()
+    {
+        var monitor = Create(3);
+        Run(monitor, "SFF");
+        monitor.RecordCheck(CheckOutcome.Broken, _now);
+        Assert.Equal("Down!WentDown", Run(monitor, "F"));
+    }
+
+    [Theory]
+    [InlineData(CheckErrorType.InternalError, false)]
+    [InlineData(CheckErrorType.ConfigurationError, true)]
+    [InlineData(CheckErrorType.Timeout, true)]
+    [InlineData(CheckErrorType.Blocked, true)]
+    public void Only_an_internal_error_says_nothing_about_the_target(CheckErrorType type, bool affects) =>
+        Assert.Equal(affects, CheckOutcome.Failed(new CheckFailure(type, "x")).AffectsState);
+
     [Fact]
     public void Threshold_ten_needs_exactly_ten()
     {

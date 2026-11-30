@@ -8,8 +8,14 @@ namespace Pingra.Worker.Checks;
 /// One claimed monitor in a scope of its own. Enters the tenant of the monitor without a user, so that everything it
 /// reads and writes is limited to that organization by the same filters as a request.
 /// </summary>
-public sealed class MonitorCheckJob(
-    ICurrentTenant tenant, ICheckStore store, RunCheck run, CompleteCheck complete, WorkerIdentity worker, TimeProvider time)
+public sealed partial class MonitorCheckJob(
+    ICurrentTenant tenant,
+    ICheckStore store,
+    RunCheck run,
+    CompleteCheck complete,
+    WorkerIdentity worker,
+    TimeProvider time,
+    ILogger<MonitorCheckJob> logger)
 {
     /// <summary>The executor keeps the timeout of the monitor. This only guards against an executor that does not, and ends before the lease.</summary>
     private static readonly TimeSpan _margin = TimeSpan.FromSeconds(15);
@@ -39,5 +45,15 @@ public sealed class MonitorCheckJob(
         {
             return CheckOutcome.Failed(new CheckFailure(CheckErrorType.Timeout, "The check did not end in time."));
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // A fault of ours is a result, too. The type only: messages can contain parts of URLs, headers and bodies.
+            LogInternalError(logger, monitor.Id, worker.Id, e.GetType().Name);
+            return CheckOutcome.Broken;
+        }
     }
+
+    [LoggerMessage(EventId = 1210, Level = LogLevel.Error,
+        Message = "Internal error in the check of monitor {MonitorId} on worker {WorkerId} ({ExceptionType})")]
+    private static partial void LogInternalError(ILogger logger, Guid monitorId, string workerId, string exceptionType);
 }

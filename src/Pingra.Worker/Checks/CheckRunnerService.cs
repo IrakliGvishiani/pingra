@@ -73,7 +73,8 @@ public sealed partial class CheckRunnerService(
         }
     }
 
-    /// <summary>Never throws. A check that breaks keeps its lease, so it is tried again when that ends, and not in a tight loop.</summary>
+    /// <summary>Never throws. When reading or completing fails (the database is gone), the lease stays, so it is tried
+    /// again when that ends, and not in a tight loop.</summary>
     private async Task RunAsync(ClaimedMonitor monitor, CancellationToken abort)
     {
         try

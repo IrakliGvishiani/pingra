@@ -512,29 +512,53 @@ public sealed class CheckRunnerTests(PostgresFixture postgres) : CheckEngineTest
     }
 
     [Fact]
-    public async Task A_check_that_breaks_does_not_stop_the_others_and_logs_no_details()
+    public async Task A_check_that_breaks_is_recorded_without_details_and_does_not_stop_the_others()
     {
-        var broken = await NewMonitorAsync(10, "broken");
+        var broken = await NewMonitorAsync(10, "broken", failures: 1);
         await NewMonitorAsync(5, "fine", headers: MonitorHeader.Plain("X-Plain", "plain-leak"));
         Executor.Answer = (request, _) => request.Url.Value.EndsWith("/broken", StringComparison.Ordinal)
             ? throw new InvalidOperationException("secret-leak https://example.com/?token=leak")
             : Task.FromResult(ScriptedExecutor.Ok);
         var node = NewNode();
         await node.Runner.StartAsync(Ct);
-        await WaitForResultsAsync(1);
-        await NewMonitorAsync(1, "later");
         await WaitForResultsAsync(2);
-
-        // It keeps its lease, so it is not tried again in a tight loop.
-        Assert.Single(Executor.Requests, r => r.Url.Value.EndsWith("/broken", StringComparison.Ordinal));
-        Assert.Equal(node.Id, (await ReadAsync(broken)).LeaseOwner);
+        await NewMonitorAsync(1, "later");
+        await WaitForResultsAsync(3);
         await node.Runner.StopAsync(Ct);
+
+        Assert.Equal("InternalError", await SqlAsync("SELECT error_type FROM check_results WHERE monitor_id = @id AND NOT success", ("id", broken)));
+        var row = (string)(await SqlAsync("SELECT r::text FROM check_results r WHERE monitor_id = @id", ("id", broken)))!;
+        Assert.DoesNotContain("leak", row, StringComparison.Ordinal);
+        var monitor = await ReadAsync(broken);
+        Assert.Equal((MonitorState.Unknown, 0, CheckErrorType.InternalError), (monitor.State, monitor.ConsecutiveFailures, monitor.LastErrorType));
+        Assert.Null(monitor.LeaseOwner);
+        Assert.True(monitor.NextRunAt > Now.AddMinutes(4)); // scheduled like after any other check
 
         var logs = node.Logs.GetSnapshot();
         var error = Assert.Single(logs, l => l.Level == LogLevel.Error);
-        Assert.Equal($"The check of monitor {broken} on worker {node.Id} broke (InvalidOperationException)", error.Message);
+        Assert.Equal($"Internal error in the check of monitor {broken} on worker {node.Id} (InvalidOperationException)", error.Message);
         Assert.All(logs, l => Assert.DoesNotContain("leak", l.Message + l.Exception, StringComparison.Ordinal));
         Assert.All(logs, l => Assert.DoesNotContain("example.com", l.Message + l.Exception, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task When_the_result_cannot_be_written_the_lease_stays_and_the_loop_goes_on()
+    {
+        var id = await NewMonitorAsync(10);
+        await SqlAsync("ALTER TABLE check_results ADD CONSTRAINT refuse CHECK (false) NOT VALID");
+        var node = NewNode();
+        await node.Runner.StartAsync(Ct);
+        await WaitAsync(() => Task.FromResult(node.Logs.GetSnapshot().Any(l => l.Level == LogLevel.Error)), "no error");
+        await SqlAsync("ALTER TABLE check_results DROP CONSTRAINT refuse");
+        await NewMonitorAsync(1);
+        await WaitForResultsAsync(1);
+
+        Assert.Equal(node.Id, (await ReadAsync(id)).LeaseOwner); // not tried again in a tight loop
+        await node.Runner.StopAsync(Ct);
+        // EF logs errors of its own. Neither contains values.
+        var error = Assert.Single(node.Logs.GetSnapshot(), l => l.Level == LogLevel.Error && l.Category!.StartsWith("Pingra", StringComparison.Ordinal));
+        Assert.Equal($"The check of monitor {id} on worker {node.Id} broke (DbUpdateException)", error.Message);
+        Assert.All(node.Logs.GetSnapshot(), l => Assert.DoesNotContain("example.com", l.Message + l.Exception, StringComparison.Ordinal));
     }
 
     [Fact]
