@@ -62,7 +62,15 @@ public sealed class NoJitter : IJitterSource
 /// <summary>One worker process: its own services and identity on a shared database.</summary>
 public sealed class WorkerNode : IAsyncDisposable
 {
-    public WorkerNode(string database, TimeProvider time, ScriptedExecutor executor, Dictionary<string, string?>? settings = null, ISecretProtector? protector = null, bool openGate = true)
+    /// <summary>Without a scripted executor the real one is used.</summary>
+    public WorkerNode(
+        string database,
+        TimeProvider time,
+        ScriptedExecutor? executor,
+        Dictionary<string, string?>? settings = null,
+        ISecretProtector? protector = null,
+        bool openGate = true,
+        Action<IServiceCollection>? configure = null)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -79,7 +87,12 @@ public sealed class WorkerNode : IAsyncDisposable
         services.AddPingraChecks(configuration);
         services.AddPingraCheckStores();
         services.AddSingleton(time);
-        services.AddSingleton<ICheckExecutor>(executor);
+        if (executor is not null)
+        {
+            services.AddSingleton<ICheckExecutor>(executor);
+        }
+
+        configure?.Invoke(services);
         services.AddSingleton<IJitterSource, NoJitter>();
         services.AddSingleton(protector ?? new FakeSecretProtector());
         services.AddFakeLogging();
