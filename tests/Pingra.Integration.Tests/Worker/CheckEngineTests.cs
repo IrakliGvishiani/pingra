@@ -278,18 +278,19 @@ public sealed class CompleteCheckTests(PostgresFixture postgres) : CheckEngineTe
     }
 
     [Fact]
-    public async Task A_paused_monitor_is_recorded_but_not_scheduled()
+    public async Task A_result_of_a_paused_monitor_is_recorded_and_changes_nothing()
     {
-        var id = await NewMonitorAsync();
+        var id = await NewMonitorAsync(failures: 1);
         var node = NewNode();
         await ClaimAsync(node);
         await EditAsync(id, m => m.Pause(Now));
         var due = (await ReadAsync(id)).NextRunAt;
 
-        Assert.Equal(CompletionStatus.Recorded, (await CompleteAsync(node, id, Success)).Status);
+        Assert.Equal(new CheckCompletion(CompletionStatus.Recorded), await CompleteAsync(node, id, Failure));
 
         Assert.Equal(1, await CountAsync("check_results"));
         var monitor = await ReadAsync(id);
+        Assert.Equal((MonitorState.Unknown, 0, (DateTimeOffset?)null), (monitor.State, monitor.ConsecutiveFailures, monitor.LastCheckedAt));
         Assert.Equal((due, (string?)null), (monitor.NextRunAt, monitor.LeaseOwner));
         Assert.Empty(await ClaimAsync(node));
     }

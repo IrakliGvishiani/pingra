@@ -256,12 +256,14 @@ public sealed class Monitor : ITenantEntity
             return new CheckCompletion(CompletionStatus.SettingsChanged);
         }
 
-        var transition = RecordCheck(outcome, now);
-        if (!IsPaused)
+        if (IsPaused)
         {
-            ScheduleNext(now, jitter);
+            // The result is kept, but a paused monitor neither changes nor runs again.
+            return new CheckCompletion(CompletionStatus.Recorded);
         }
 
+        var transition = RecordCheck(outcome, now);
+        ScheduleNext(now, jitter);
         return new CheckCompletion(CompletionStatus.Recorded, transition);
     }
 

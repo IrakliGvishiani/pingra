@@ -121,13 +121,32 @@ public sealed class CompleteCheckTests
         Assert.Equal(version, monitor.SettingsVersion);
     }
 
+    [Theory]
+    [InlineData(MonitorState.Unknown, true)]
+    [InlineData(MonitorState.Unknown, false)]
+    [InlineData(MonitorState.Up, false)]
+    [InlineData(MonitorState.Down, true)]
+    public void A_result_of_a_paused_monitor_changes_nothing(MonitorState state, bool success)
+    {
+        var monitor = Leased();
+        typeof(Monitor).GetProperty(nameof(Monitor.State))!.SetValue(monitor, state);
+        monitor.Pause(_now);
+
+        var outcome = success ? CheckOutcome.From(new CheckObservation(200, 1, null), null) : Failure;
+        var completion = monitor.CompleteCheck("w1", monitor.SettingsVersion, outcome, _now.AddSeconds(5), 0);
+
+        Assert.Equal(new CheckCompletion(CompletionStatus.Recorded, StateTransition.None), completion);
+        Assert.Equal((state, 0, 0), (monitor.State, monitor.ConsecutiveFailures, monitor.ConsecutiveSuccesses));
+        Assert.Equal((null, null, null), (monitor.LastCheckedAt, monitor.LastStatusCode, monitor.LastErrorType));
+        Assert.Equal((_now, null, null), (monitor.NextRunAt, monitor.LeaseOwner, monitor.LeaseUntil));
+    }
+
     [Fact]
-    public void A_monitor_that_was_paused_meanwhile_is_recorded_but_not_scheduled()
+    public void After_resuming_it_counts_again()
     {
         var monitor = Leased();
         monitor.Pause(_now);
-        var completion = monitor.CompleteCheck("w1", monitor.SettingsVersion, Failure, _now.AddSeconds(5), 0);
-        Assert.Equal((CompletionStatus.Recorded, StateTransition.WentDown), (completion.Status, completion.Transition));
-        Assert.Equal((_now, (string?)null), (monitor.NextRunAt, monitor.LeaseOwner));
+        monitor.Resume(_now);
+        Assert.Equal(StateTransition.WentDown, monitor.CompleteCheck("w1", monitor.SettingsVersion, Failure, _now, 0).Transition);
     }
 }
