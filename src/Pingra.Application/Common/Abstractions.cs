@@ -22,6 +22,9 @@ public interface ICurrentTenant
 
     /// <summary>Selects the tenant once. Switching to another tenant within a scope is an error.</summary>
     void Enter(Guid organizationId, OrganizationRole role);
+
+    /// <summary>For the Worker, which acts for nobody. Only classes that an architecture test names may call it.</summary>
+    void EnterAsSystem(Guid organizationId);
 }
 
 public sealed class CurrentTenant : ICurrentTenant
@@ -31,6 +34,14 @@ public sealed class CurrentTenant : ICurrentTenant
     public OrganizationRole? Role { get; private set; }
 
     public void Enter(Guid organizationId, OrganizationRole role)
+    {
+        Select(organizationId);
+        Role = role;
+    }
+
+    public void EnterAsSystem(Guid organizationId) => Select(organizationId);
+
+    private void Select(Guid organizationId)
     {
         if (organizationId == Guid.Empty)
         {
@@ -43,7 +54,6 @@ public sealed class CurrentTenant : ICurrentTenant
         }
 
         OrganizationId = organizationId;
-        Role = role;
     }
 }
 

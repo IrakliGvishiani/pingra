@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Pingra.Application.Checks;
+using Pingra.Application.Common;
 using Pingra.Domain.Checks;
+using Pingra.Infrastructure.Persistence;
 
 namespace Pingra.Infrastructure.Checks;
 
@@ -31,6 +33,16 @@ public static class ChecksServices
         services.AddSingleton<ICheckRule, BodyContainsRule>();
         services.AddSingleton<CheckEvaluator>();
         services.AddScoped<RunCheck>();
+        return services;
+    }
+
+    /// <summary>Claiming and completing (Worker only). Needs AddPingraPersistence and AddPingraChecks.</summary>
+    public static IServiceCollection AddPingraCheckStores(this IServiceCollection services)
+    {
+        services.AddScoped<IMonitorLeases, LeaseStore>();
+        services.AddScoped<ICheckStore, CheckStore>();
+        services.TryAddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<CompleteCheck>();
         return services;
     }
 }
