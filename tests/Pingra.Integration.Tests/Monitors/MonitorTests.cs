@@ -102,7 +102,7 @@ public sealed class MonitorCrudTests(AccountsFixture fixture) : MonitorsTest(fix
         var owner = await NewUserAsync();
         var monitor = await CreateAsync(await NewOrganizationAsync(owner), owner);
         Assert.Equal(
-            "body,bodyContains,createdAt,expectedStatus,failureThreshold,headers,id,intervalSeconds,isPaused,lastCheckedAt,maxResponseMs,method,name,recoveryThreshold,state,timeoutSeconds,updatedAt,url",
+            "body,bodyContains,createdAt,expectedStatus,failureThreshold,headers,id,intervalSeconds,isPaused,lastCheckedAt,lastErrorType,lastResponseMs,lastStatusCode,maxResponseMs,method,name,recoveryThreshold,state,timeoutSeconds,updatedAt,url",
             string.Join(',', monitor.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
     }
 
@@ -444,7 +444,7 @@ public sealed class MonitorListTests(AccountsFixture fixture) : MonitorsTest(fix
         var list = await GetAsync(Root(org), owner);
         Assert.Equal(4, list.Json.GetProperty("totalCount").GetInt32());
         Assert.Equal(
-            ["id", "intervalSeconds", "isPaused", "lastCheckedAt", "method", "name", "state", "url"],
+            ["id", "intervalSeconds", "isPaused", "lastCheckedAt", "lastErrorType", "lastResponseMs", "lastStatusCode", "method", "name", "state", "url"],
             list.Json.GetProperty("items")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(
             "{\"limit\":50,\"total\":4,\"paused\":0,\"unknown\":4,\"up\":0,\"down\":0}", list.Json.GetProperty("summary").GetRawText());

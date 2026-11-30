@@ -263,4 +263,32 @@ public sealed class MonitorTests
         monitor.ChangeTargetAndExpectations(Target(MonitorMethod.POST), Expectations(contains: "ok"), _later);
         Assert.Equal((MonitorMethod.POST, "ok"), (monitor.Method, monitor.BodyContains));
     }
+
+    [Fact]
+    public void A_check_can_be_requested_every_ten_seconds()
+    {
+        var monitor = Create();
+        monitor.ScheduleNext(_now, 0);
+        monitor.RequestCheck(_now);
+        Assert.Equal((_now, _now), (monitor.NextRunAt, monitor.UpdatedAt));
+
+        monitor.ScheduleNext(_now, 0);
+        var tooSoon = Assert.Throws<DomainException>(() => monitor.RequestCheck(_now.AddSeconds(10).AddTicks(-1)));
+        Assert.Equal((ErrorKind.Conflict, ErrorCodes.CheckNowTooSoon), (tooSoon.Kind, tooSoon.Code));
+        Assert.Equal(_now.AddMinutes(5), monitor.NextRunAt);
+
+        monitor.RequestCheck(_now.AddSeconds(10));
+        Assert.Equal(_now.AddSeconds(10), monitor.NextRunAt);
+    }
+
+    [Fact]
+    public void A_paused_monitor_cannot_be_checked_on_request()
+    {
+        var monitor = Create();
+        monitor.Pause(_now);
+        var error = Assert.Throws<DomainException>(() => monitor.RequestCheck(_now));
+        Assert.Equal((ErrorKind.Conflict, ErrorCodes.MonitorPaused), (error.Kind, error.Code));
+        monitor.Resume(_now);
+        monitor.RequestCheck(_now); // the refused request does not count
+    }
 }

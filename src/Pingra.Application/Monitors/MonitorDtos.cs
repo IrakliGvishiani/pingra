@@ -25,6 +25,9 @@ public sealed record MonitorDto(
     bool IsPaused,
     string State,
     DateTimeOffset? LastCheckedAt,
+    int? LastStatusCode,
+    int? LastResponseMs,
+    string? LastErrorType,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
@@ -45,6 +48,9 @@ public sealed record MonitorDto(
         monitor.IsPaused,
         monitor.State.ToString(),
         monitor.LastCheckedAt,
+        monitor.LastStatusCode,
+        monitor.LastResponseMs,
+        monitor.LastErrorType?.ToString(),
         monitor.CreatedAt,
         monitor.UpdatedAt);
 
@@ -52,7 +58,17 @@ public sealed record MonitorDto(
 }
 
 public sealed record MonitorListItemDto(
-    Guid Id, string Name, string Url, string Method, string State, bool IsPaused, int IntervalSeconds, DateTimeOffset? LastCheckedAt);
+    Guid Id,
+    string Name,
+    string Url,
+    string Method,
+    string State,
+    bool IsPaused,
+    int IntervalSeconds,
+    DateTimeOffset? LastCheckedAt,
+    int? LastStatusCode,
+    int? LastResponseMs,
+    string? LastErrorType);
 
 /// <summary>Counts of all monitors of the organization, regardless of filters. Limit comes from the plan.</summary>
 public sealed record MonitorSummaryDto(int Limit, int Total, int Paused, int Unknown, int Up, int Down);

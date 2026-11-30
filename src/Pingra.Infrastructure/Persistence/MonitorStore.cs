@@ -42,7 +42,17 @@ internal sealed class MonitorStore(PingraDbContext db) : IMonitors, IMonitorQuer
         return query
             .OrderBy(m => m.Name).ThenBy(m => m.Id)
             .Select(m => new MonitorListItemDto(
-                m.Id, m.Name.Value, m.Url.Value, m.Method.ToString(), m.State.ToString(), m.IsPaused, m.Interval.Seconds, m.LastCheckedAt))
+                m.Id,
+                m.Name.Value,
+                m.Url.Value,
+                m.Method.ToString(),
+                m.State.ToString(),
+                m.IsPaused,
+                m.Interval.Seconds,
+                m.LastCheckedAt,
+                m.LastStatusCode,
+                m.LastResponseMs,
+                m.LastErrorType == null ? null : m.LastErrorType.ToString()))
             .ToPageAsync(page, ct);
     }
 

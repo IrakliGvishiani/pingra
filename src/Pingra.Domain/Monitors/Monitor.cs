@@ -12,6 +12,9 @@ public sealed class Monitor : ITenantEntity
     /// <summary>The jitter is at most a tenth of the interval and at most this.</summary>
     public static readonly TimeSpan MaxJitter = TimeSpan.FromSeconds(15);
 
+    /// <summary>Checks on request are not closer together than this.</summary>
+    public static readonly TimeSpan CheckRequestInterval = TimeSpan.FromSeconds(10);
+
     private List<MonitorHeader> _headers = [];
 
     private Monitor()
@@ -66,6 +69,9 @@ public sealed class Monitor : ITenantEntity
     public int SettingsVersion { get; private set; }
 
     public DateTimeOffset NextRunAt { get; private set; }
+
+    /// <summary>When somebody last asked for a check.</summary>
+    public DateTimeOffset? CheckRequestedAt { get; private set; }
 
     public string? LeaseOwner { get; private set; }
 
@@ -276,6 +282,24 @@ public sealed class Monitor : ITenantEntity
         var range = Math.Min(Interval.Seconds / 10.0, MaxJitter.TotalSeconds);
         var bounded = double.IsNaN(jitter) ? 0 : Math.Clamp(jitter, -1, 1);
         NextRunAt = now + Interval.Duration + TimeSpan.FromSeconds(range * bounded);
+    }
+
+    /// <summary>Makes the monitor due. Not an edit, so UpdatedAt stays.</summary>
+    public void RequestCheck(DateTimeOffset now)
+    {
+        if (IsPaused)
+        {
+            throw DomainException.Conflict(ErrorCodes.MonitorPaused, "A paused monitor is not checked.");
+        }
+
+        if (CheckRequestedAt is { } last && now < last + CheckRequestInterval)
+        {
+            throw DomainException.Conflict(
+                ErrorCodes.CheckNowTooSoon, $"A check can be requested every {CheckRequestInterval.TotalSeconds:0} seconds.");
+        }
+
+        CheckRequestedAt = now;
+        NextRunAt = now;
     }
 
     /// <summary>Rows that were saved before this rule existed stay readable, only changes are refused.</summary>

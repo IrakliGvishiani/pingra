@@ -1,5 +1,6 @@
 using Pingra.Api.Diagnostics;
 using Pingra.Api.Organizations;
+using Pingra.Application.Checks;
 using Pingra.Application.Common;
 using Pingra.Application.Monitors;
 using Pingra.Domain.Organizations;
@@ -75,5 +76,35 @@ public static class MonitorEndpoints
             .WithSummary("Resume a monitor (Owner, Admin, Member). Idempotent.")
             .Produces<MonitorDto>()
             .WithProblems(401, 403, 404);
+
+        group.MapPost("/{monitorId:guid}/check-now", async (Guid orgId, Guid monitorId, RequestCheck useCase, CancellationToken ct) =>
+                Results.Accepted(value: await useCase.ExecuteAsync(monitorId, ct)))
+            .RequireOrganization(OrganizationAction.ManageMonitors)
+            .WithSummary("Check a monitor as soon as possible (Owner, Admin, Member). 409 check_now_too_soon within 10 seconds, monitor_paused.")
+            .Produces<MonitorDto>(StatusCodes.Status202Accepted)
+            .WithProblems(401, 403, 404, 409);
+
+        group.MapGet("/{monitorId:guid}/results", async (
+                Guid orgId,
+                Guid monitorId,
+                DateTimeOffset? from,
+                DateTimeOffset? to,
+                int? page,
+                int? pageSize,
+                ListCheckResults useCase,
+                CancellationToken ct) =>
+                Results.Ok(await useCase.ExecuteAsync(monitorId, from, to, PageRequest.Create(page, pageSize), ct)))
+            .RequireOrganization(OrganizationAction.Read)
+            .WithSummary("Results of a monitor, the newest first. From is included, to is not.")
+            .Produces<PagedResult<CheckResultDto>>()
+            .WithProblems(400, 401, 404);
+
+        group.MapGet("/{monitorId:guid}/stats", async (
+                Guid orgId, Guid monitorId, string? range, GetMonitorStats useCase, CancellationToken ct) =>
+                Results.Ok(await useCase.ExecuteAsync(monitorId, range, ct)))
+            .RequireOrganization(OrganizationAction.Read)
+            .WithSummary("Uptime and response times of the last 1h or 24h (default). Other ranges: 400 range_not_supported_yet.")
+            .Produces<MonitorStatsDto>()
+            .WithProblems(400, 401, 404);
     }
 }

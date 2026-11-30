@@ -66,7 +66,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     public void All_tenant_endpoints_are_discovered()
     {
         // Guards the discovery itself: an empty list would make the tests below pass vacuously.
-        Assert.Equal(18, TenantEndpoints().Count);
+        Assert.Equal(21, TenantEndpoints().Count);
         Assert.All(
             TenantEndpoints(),
             e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty)), StringComparison.Ordinal));

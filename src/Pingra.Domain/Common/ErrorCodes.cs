@@ -26,6 +26,9 @@ public static class ErrorCodes
     public const string InvalidTransfer = "invalid_transfer";
 
     public const string MonitorNotFound = "monitor_not_found";
+    public const string MonitorPaused = "monitor_paused";
+    public const string CheckNowTooSoon = "check_now_too_soon";
+    public const string RangeNotSupportedYet = "range_not_supported_yet";
     public const string PlanLimitReached = "plan_limit_reached";
 
     // Field-level codes
