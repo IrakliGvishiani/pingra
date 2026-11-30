@@ -31,6 +31,8 @@ import { HeaderRow, MAX_HEADERS } from './monitor-form';
             />
             @if (row.canKeep()) {
               <mat-hint>•••••• stored, leave empty to keep</mat-hint>
+            } @else if (row.mustReenter()) {
+              <mat-hint>The address leads to another server. Enter the value again.</mat-hint>
             }
             <mat-error><app-form-error [control]="row.controls.value" /></mat-error>
           </mat-form-field>

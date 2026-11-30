@@ -381,6 +381,22 @@ describe('Monitor pages', () => {
       http.expectNone(ONE);
     });
 
+    it('explains that a new server needs the secret again, and sends it', async () => {
+      await open(`/o/acme/monitors/${ID}/edit`);
+      await answerOne({ headers: [SECRET] });
+      await type('url', 'https://example.org/');
+      expect(text()).toContain('The address leads to another server. Enter the value again.');
+      expect(text()).not.toContain('leave empty to keep');
+      await submit();
+      http.expectNone((r) => r.method === 'PATCH');
+
+      await type('value', 'change_me');
+      await submit();
+      expect(http.expectOne({ url: ONE, method: 'PATCH' }).request.body).toEqual({
+        url: 'https://example.org/', headers: [{ name: 'Authorization', value: 'change_me', isSecret: true }],
+      });
+    });
+
     it('sends nothing when nothing changed', async () => {
       await open(`/o/acme/monitors/${ID}/edit`);
       await answerOne();

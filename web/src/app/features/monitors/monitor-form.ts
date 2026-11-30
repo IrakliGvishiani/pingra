@@ -39,6 +39,7 @@ export class HeaderRow extends FormGroup<{
   isSecret: FormControl<boolean>;
 }> {
   private readonly stored: string | null;
+  private originChanged = false;
 
   constructor(header: MonitorHeaderDto | null = null) {
     super({
@@ -56,15 +57,31 @@ export class HeaderRow extends FormGroup<{
     isSecret.valueChanges.subscribe(() => value.updateValueAndValidity());
   }
 
-  /** An empty value keeps the one that is stored under this name. */
+  /** An empty value keeps the one that is stored under this name, as long as the address stays on the same server. */
   canKeep(): boolean {
-    const { name, isSecret } = this.controls;
-    return this.stored !== null && isSecret.value && name.value.toLowerCase() === this.stored;
+    return this.isStored() && !this.originChanged;
+  }
+
+  /** The stored value was entered for another server and is not sent to a new one. */
+  mustReenter(): boolean {
+    return this.isStored() && this.originChanged;
+  }
+
+  setOriginChanged(changed: boolean): void {
+    if (this.originChanged !== changed) {
+      this.originChanged = changed;
+      this.controls.value.updateValueAndValidity();
+    }
   }
 
   toInput(): MonitorHeaderInput {
     const { name, value, isSecret } = this.getRawValue();
     return { name, value: value === '' ? null : value, isSecret };
+  }
+
+  private isStored(): boolean {
+    const { name, isSecret } = this.controls;
+    return this.stored !== null && isSecret.value && name.value.toLowerCase() === this.stored;
   }
 
   private valueError(): ValidationErrors | null {
@@ -80,7 +97,7 @@ export class HeaderRow extends FormGroup<{
 }
 
 export function createMonitorForm(monitor: MonitorDto | null, defaultInterval: number) {
-  return new FormGroup({
+  const form = new FormGroup({
     name: text(monitor?.name ?? '', Validators.required, Validators.maxLength(100)),
     url: text(monitor?.url ?? '', Validators.required, Validators.maxLength(2048)),
     method: new FormControl<MonitorMethod>(monitor?.method ?? 'GET', { nonNullable: true }),
@@ -94,6 +111,19 @@ export function createMonitorForm(monitor: MonitorDto | null, defaultInterval: n
     recoveryThreshold: whole(monitor?.recoveryThreshold ?? 2, 1, 10, true),
     headers: new FormArray<HeaderRow>((monitor?.headers ?? []).map((header) => new HeaderRow(header))),
   });
+
+  if (monitor !== null) {
+    const stored = origin(monitor.url);
+    form.controls.url.valueChanges.subscribe((url) =>
+      form.controls.headers.controls.forEach((row) => row.setOriginChanged(origin(url) !== stored)),
+    );
+  }
+  return form;
+}
+
+/** Scheme, host and port, normalized. The server compares in the same way and decides. */
+function origin(url: string): string | null {
+  return URL.parse(url)?.origin ?? null;
 }
 
 export type MonitorForm = ReturnType<typeof createMonitorForm>;

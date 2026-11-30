@@ -140,6 +140,27 @@ describe('Monitor form', () => {
     expect(Object.keys(changes(before, toInput(form)))).toEqual(['name', 'headers']);
   });
 
+  for (const [url, same] of [
+    ['https://example.com/other?x=1', true], ['HTTPS://EXAMPLE.com:443/', true], ['http://example.com/', false],
+    ['https://example.org/', false], ['https://example.com:8443/', false], ['https://example.com.evil.example/', false],
+  ] as const) {
+    it(`${same ? 'keeps' : 'asks again for'} stored secrets with ${url}`, () => {
+      const form = createMonitorForm(monitor({ headers: [SECRET, PLAIN] }), 300);
+      const [secret, plain] = form.controls.headers.controls;
+      form.controls.url.setValue(url);
+      expect([secret.canKeep(), secret.mustReenter()]).toEqual([same, !same]);
+      expect(fieldError(secret, 'value')).toBe(same ? undefined : 'secret_header_value_required');
+      expect(plain.valid).toBe(true);
+
+      secret.controls.value.setValue('again');
+      expect(form.valid).toBe(true);
+      secret.controls.value.setValue('');
+      form.controls.url.setValue('https://example.com/');
+      expect(secret.canKeep()).toBe(true);
+      expect(form.valid).toBe(true);
+    });
+  }
+
   it('puts field codes of the API on the fields, also inside the headers', () => {
     const form = createMonitorForm(monitor({ headers: [PLAIN, SECRET] }), 300);
     applyFieldErrors(
