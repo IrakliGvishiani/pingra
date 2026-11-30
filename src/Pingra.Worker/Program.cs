@@ -8,7 +8,9 @@ var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddPingraWorker(builder.Configuration);
 builder.Services.AddPingraSecrets(builder.Configuration);
+builder.Services.AddPingraPersistence(builder.Configuration);
 builder.Services.AddPingraChecks(builder.Configuration);
+builder.Services.AddPingraCheckStores();
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)

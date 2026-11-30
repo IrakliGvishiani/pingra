@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+using Pingra.Worker.Checks;
 using Pingra.Worker.Loops;
 
 namespace Pingra.Worker;
@@ -14,7 +16,7 @@ public static class WorkerServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        foreach (var loop in new[] { CheckRunnerService.Name, AlertDispatcherService.Name, MaintenanceService.Name })
+        foreach (var loop in new[] { AlertDispatcherService.Name, MaintenanceService.Name })
         {
             services.AddOptions<LoopOptions>(loop)
                 .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{loop}"))
@@ -22,8 +24,17 @@ public static class WorkerServiceCollectionExtensions
                 .ValidateOnStart();
         }
 
+        services.AddOptions<CheckRunnerOptions>()
+            .Bind(configuration.GetSection(CheckRunnerOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate<IOptions<WorkerOptions>>(
+                (checks, worker) => checks.ShutdownGracePeriod < worker.Value.ShutdownTimeout,
+                "Checks:ShutdownGracePeriod must be shorter than Worker:ShutdownTimeout.")
+            .ValidateOnStart();
+        services.AddScoped<MonitorCheckJob>();
+
         services.AddOptions<HostOptions>()
-            .Configure<Microsoft.Extensions.Options.IOptions<WorkerOptions>>((host, worker) =>
+            .Configure<IOptions<WorkerOptions>>((host, worker) =>
                 host.ShutdownTimeout = worker.Value.ShutdownTimeout);
 
         services.AddHostedService<CheckRunnerService>();

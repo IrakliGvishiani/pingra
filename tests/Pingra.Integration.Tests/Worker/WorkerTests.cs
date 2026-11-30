@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Pingra.Worker;
+using Pingra.Worker.Checks;
 using Pingra.Worker.Loops;
 
 namespace Pingra.Integration.Tests.Worker;
@@ -18,8 +19,7 @@ public sealed class WorkerTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings ?? new Dictionary<string, string?>
             {
-                ["Worker:CheckRunner:HeartbeatInterval"] = "00:00:10",
-                ["Worker:AlertDispatcher:HeartbeatInterval"] = "00:00:20",
+                ["Worker:AlertDispatcher:HeartbeatInterval"] = "00:00:10",
                 ["Worker:Maintenance:HeartbeatInterval"] = "00:01:00",
             })
             .Build();
@@ -32,7 +32,7 @@ public sealed class WorkerTests
     }
 
     [Fact]
-    public void Registers_the_three_hosted_loops()
+    public void Registers_the_hosted_loops()
     {
         using var services = BuildServices(new FakeTimeProvider());
 
@@ -47,10 +47,10 @@ public sealed class WorkerTests
         var time = new FakeTimeProvider();
         await using var services = BuildServices(time);
         var collector = services.GetFakeLogCollector();
-        var loop = services.GetServices<IHostedService>().OfType<CheckRunnerService>().Single();
-        int Heartbeats() => collector.GetSnapshot().Count(r => r.Message.StartsWith("CheckRunner heartbeat", StringComparison.Ordinal));
+        var loop = services.GetServices<IHostedService>().OfType<AlertDispatcherService>().Single();
+        int Heartbeats() => collector.GetSnapshot().Count(r => r.Message.StartsWith("AlertDispatcher heartbeat", StringComparison.Ordinal));
 
-        await StartAndWaitAsync(loop, collector, "CheckRunner");
+        await StartAndWaitAsync(loop, collector, "AlertDispatcher");
         Assert.Equal(0, Heartbeats());
 
         for (var expected = 1; expected <= 3; expected++)
@@ -66,7 +66,7 @@ public sealed class WorkerTests
         await loop.StopAsync(Ct);
         Assert.NotNull(loop.ExecuteTask);
         Assert.True(loop.ExecuteTask.IsCompletedSuccessfully);
-        Assert.Contains(collector.GetSnapshot(), r => r.Message.StartsWith("CheckRunner stopped", StringComparison.Ordinal));
+        Assert.Contains(collector.GetSnapshot(), r => r.Message.StartsWith("AlertDispatcher stopped", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -94,11 +94,11 @@ public sealed class WorkerTests
     {
         using var services = BuildServices(new FakeTimeProvider(), new Dictionary<string, string?>
         {
-            ["Worker:CheckRunner:HeartbeatInterval"] = interval,
+            ["Worker:Maintenance:HeartbeatInterval"] = interval,
         });
 
         var monitor = services.GetRequiredService<IOptionsMonitor<LoopOptions>>();
-        Assert.Throws<OptionsValidationException>(() => monitor.Get(CheckRunnerService.Name));
+        Assert.Throws<OptionsValidationException>(() => monitor.Get(MaintenanceService.Name));
     }
 
     [Fact]
