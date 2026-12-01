@@ -83,7 +83,7 @@ describe('Polling', () => {
     expect(runs).toBe(2);
   });
 
-  it('goes on after a failure', async () => {
+  it('goes on after a task that handled its own failure', async () => {
     polling.stop();
     polling = new Polling(clock, visibility, 15_000, () => {
       runs++;

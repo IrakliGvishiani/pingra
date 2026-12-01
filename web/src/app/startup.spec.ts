@@ -140,7 +140,7 @@ describe('Application start', () => {
       expect(env.toast.messages).toEqual([]);
       http.expectNone(() => true);
 
-      TestBed.inject(Router).navigateByUrl('/auth/login');
+      await TestBed.inject(Router).navigateByUrl('/auth/login');
       await wait();
       expect(text()).toContain('Sign in');
     });

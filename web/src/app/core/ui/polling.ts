@@ -38,6 +38,11 @@ export class Polling {
     this.cancelTimer = null;
   }
 
+  /**
+   * Called without waiting. A task handles the failures it expects. Anything else (for example a navigation to a route
+   * that does not load) is a fault and deliberately not caught: the global error listener of the application reports it,
+   * in tests it fails the run, and the next run is planned all the same.
+   */
   private async run(): Promise<void> {
     this.cancel();
     if (this.running || this.stopped) {

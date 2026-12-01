@@ -29,6 +29,8 @@ export class SessionEndHandler {
     this.toast.show(MESSAGES[reason]);
     // After a deliberate sign-out the next person should not land on the page of the previous one.
     const returnUrl = reason === 'expired' ? this.router.url : null;
+    // Nobody waits for it, and nobody could do anything about a failure (a route that does not load). It is deliberately not
+    // caught: the global error listener of the application reports it, and in tests it fails the run.
     void this.router.navigate(['/auth/login'], { queryParams: returnUrl ? { returnUrl } : {} });
   }
 }

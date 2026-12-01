@@ -1,4 +1,5 @@
 import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -7,6 +8,9 @@ import { CheckResultDto, Role } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
 import { MONITOR_ROUTES } from './monitors.routes';
+
+@Component({ template: 'gone' })
+class Gone {}
 
 const ORG = '/api/v1/organizations/id-acme';
 const ID = '019ad0a8-0000-7000-8000-000000000001';
@@ -23,7 +27,13 @@ describe('Monitor detail with results', () => {
     TestBed.configureTestingModule({
       providers: [
         ...env.providers(),
-        provideRouter([{ path: 'o/:slug/monitors', children: MONITOR_ROUTES }], withComponentInputBinding()),
+        provideRouter(
+          [
+            { path: 'o/:slug/monitors', children: MONITOR_ROUTES },
+            { path: 'organizations/gone', component: Gone },
+          ],
+          withComponentInputBinding(),
+        ),
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -281,8 +291,9 @@ describe('Monitor detail with results', () => {
       http.expectOne(ONE).flush(problem('not_found'), { status: 404, statusText: 'x' });
       await settle();
       http.expectOne((r) => r.url === '/api/v1/organizations').flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
-      await settle();
+      await stable(); // until the navigation has ended, so that nothing is left over after the test
       expect(TestBed.inject(CurrentOrganization).organization()).toBeNull();
+      expect(TestBed.inject(Router).url).toBe('/organizations/gone');
     });
   });
 
