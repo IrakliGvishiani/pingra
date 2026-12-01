@@ -136,6 +136,8 @@ services:
     image: pingra-demo-target:local
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      # The signing secret of the webhook channel that posts to /webhook-sink. Shown once when the channel is created.
+      Sink__Secret: ${SINK_SECRET:-}
     ports:
       - "127.0.0.1:${DEMO_TARGET_PORT:-5090}:8080"
     restart: unless-stopped

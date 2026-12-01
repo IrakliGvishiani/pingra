@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 namespace Pingra.DemoTarget;
 
 /// <summary>
@@ -67,6 +69,34 @@ public static class DemoEndpoints
             state.Recover();
             return Results.Ok(new { failing = false });
         });
+
+        control.MapPost("/sink-fail", (int? count, WebhookSink sink) =>
+        {
+            if (count is not (>= 0 and <= WebhookSink.MaxFailures))
+            {
+                return Results.Problem($"count must be between 0 and {WebhookSink.MaxFailures}.", statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            sink.FailNext(count.Value);
+            return Results.Ok(new { remainingFailures = count });
+        });
+
+        // Not part of the target: the failure switch above is for checks.
+        app.MapPost("/webhook-sink", async (HttpRequest request, WebhookSink sink, IOptions<SinkOptions> options, CancellationToken cancellationToken) =>
+        {
+            var buffer = new byte[WebhookSink.MaxBodyBytes + 1];
+            var length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
+            if (length > WebhookSink.MaxBodyBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            // The raw bytes: what is signed is what arrived, not what a parser makes of it.
+            return Results.StatusCode(sink.Receive(
+                request.Headers["X-Pingra-Delivery"], request.Headers["X-Pingra-Event"], request.Headers["X-Pingra-Signature"], buffer[..length], options.Value.Secret));
+        });
+        app.MapGet("/webhook-sink", (WebhookSink sink) =>
+            Results.Ok(new { remainingFailures = sink.RemainingFailures, deliveries = sink.Deliveries }));
 
         return app;
     }
