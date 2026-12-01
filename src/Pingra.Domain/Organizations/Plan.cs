@@ -38,17 +38,10 @@ public sealed class Plan
     public int MaxStatusPages { get; private set; }
 
     /// <summary>Paused monitors count, too.</summary>
-    public void EnsureRoomForMonitor(int usage)
-    {
-        if (usage >= MaxMonitors)
-        {
-            throw new DomainException(
-                ErrorKind.Forbidden, ErrorCodes.PlanLimitReached, $"The {Name} plan allows {MaxMonitors} monitors.")
-            {
-                Extensions = new Dictionary<string, object> { ["limit"] = MaxMonitors, ["usage"] = usage },
-            };
-        }
-    }
+    public void EnsureRoomForMonitor(int usage) => EnsureRoom(usage, MaxMonitors, "monitors");
+
+    /// <summary>Disabled channels count, too.</summary>
+    public void EnsureRoomForChannel(int usage) => EnsureRoom(usage, MaxChannels, "alert channels");
 
     /// <summary>Null when the plan allows the interval.</summary>
     public FieldError? CheckInterval(CheckInterval interval, string field) => interval.Seconds < MinIntervalSeconds
@@ -87,5 +80,16 @@ public sealed class Plan
             MaxApiKeys = maxApiKeys,
             MaxStatusPages = maxStatusPages,
         };
+    }
+
+    private void EnsureRoom(int usage, int limit, string what)
+    {
+        if (usage >= limit)
+        {
+            throw new DomainException(ErrorKind.Forbidden, ErrorCodes.PlanLimitReached, $"The {Name} plan allows {limit} {what}.")
+            {
+                Extensions = new Dictionary<string, object> { ["limit"] = limit, ["usage"] = usage },
+            };
+        }
     }
 }

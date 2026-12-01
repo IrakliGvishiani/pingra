@@ -7,14 +7,14 @@ namespace Pingra.Domain.Tests;
 /// <summary>Spells out docs/role-matrix.md completely, so every cell is pinned.</summary>
 public sealed class OrganizationPermissionsTests
 {
-    private static readonly OrganizationAction[] _adminActions = [Read, Leave, ViewInvitations, Invite, RevokeInvitation, RemoveMember, ManageMonitors];
+    private static readonly OrganizationAction[] _adminActions = [Read, Leave, ViewInvitations, Invite, RevokeInvitation, RemoveMember, ManageMonitors, ManageChannels];
 
     [Fact]
     public void Owner_can_do_everything() =>
         Assert.All(Enum.GetValues<OrganizationAction>(), action => Assert.True(OrganizationPermissions.Can(Owner, action)));
 
     [Fact]
-    public void Admin_can_only_read_leave_and_manage_invitations_removals_and_monitors() =>
+    public void Admin_can_only_read_leave_and_manage_invitations_removals_monitors_and_channels() =>
         Assert.All(
             Enum.GetValues<OrganizationAction>(),
             action => Assert.Equal(_adminActions.Contains(action), OrganizationPermissions.Can(Admin, action)));
