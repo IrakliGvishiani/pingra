@@ -62,7 +62,8 @@ again, because what is open for the demo can change. Nobody can read a URL back,
 - Receivers must deduplicate by delivery id and tolerate messages out of order. [docs/webhooks.md](../webhooks.md) says how.
 - A message can arrive again when a Worker stops hard at the wrong moment, also by email. An email has no deduplication.
 - **One slow tenant can use the slots of others** (10 per Worker, 10 s each). There is no fairness between organizations yet.
-- Rotating the secret is immediate. There is no period with two valid secrets.
+- Rotating the secret is immediate. There is no period with two valid secrets, and a receiver that answers 401 until it has the new one
+  loses these messages, because 401 is final.
 - Losing an encryption key leaves webhooks with `secret_unreadable`. They are repeated like any other failure and end as `Dead`.
 - Existing rows: the migration cannot encrypt, because keys are in the configuration of the hosts. No release could create channels before
   it, so there is nothing to encrypt. A check constraint (a webhook has a ciphertext) stops the migration if there is something

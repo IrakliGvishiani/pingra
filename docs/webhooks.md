@@ -116,8 +116,8 @@ break at its end:
 ## The secret
 
 It is shown once, when the channel is created and when it is rotated. Rotating replaces it at once: messages that are still waiting are
-signed with the new one. There is no period in which both are valid, so be ready to accept the new one before you rotate, or accept that
-messages in between are refused and repeated.
+signed with the new one. There is no period in which both are valid. **A message that your receiver refuses with 401 or 403 in between
+is lost**, because these answers are final. Until it has the new secret, let it answer 503: then the message is repeated.
 
 ## Repeats, order and duplicates
 
