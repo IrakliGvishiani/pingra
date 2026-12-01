@@ -70,6 +70,9 @@ public sealed class Monitor : ITenantEntity
 
     public DateTimeOffset NextRunAt { get; private set; }
 
+    /// <summary>Since when the secret settings cannot be read. Owners and Admins were told then, and not again until it ends.</summary>
+    public DateTimeOffset? ConfigErrorNotifiedAt { get; private set; }
+
     /// <summary>When somebody last asked for a check.</summary>
     public DateTimeOffset? CheckRequestedAt { get; private set; }
 
@@ -269,8 +272,9 @@ public sealed class Monitor : ITenantEntity
         }
 
         var transition = RecordCheck(outcome, now);
+        var becameUnreadable = TrackConfigurationError(outcome, now);
         ScheduleNext(now, jitter);
-        return new CheckCompletion(CompletionStatus.Recorded, transition);
+        return new CheckCompletion(CompletionStatus.Recorded, transition, becameUnreadable);
     }
 
     /// <summary>
@@ -300,6 +304,20 @@ public sealed class Monitor : ITenantEntity
 
         CheckRequestedAt = now;
         NextRunAt = now;
+    }
+
+    /// <summary>True for the first result of an episode. A result of any other kind ends it.</summary>
+    private bool TrackConfigurationError(CheckOutcome outcome, DateTimeOffset now)
+    {
+        if (outcome.Failure?.Type is not CheckErrorType.ConfigurationError)
+        {
+            ConfigErrorNotifiedAt = null;
+            return false;
+        }
+
+        var first = ConfigErrorNotifiedAt is null;
+        ConfigErrorNotifiedAt ??= now;
+        return first;
     }
 
     /// <summary>Rows that were saved before this rule existed stay readable, only changes are refused.</summary>

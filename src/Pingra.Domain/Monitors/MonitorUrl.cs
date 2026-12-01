@@ -75,6 +75,9 @@ public sealed record MonitorUrl
     /// <summary>Same scheme, host and port. Both values are normalized, so case and default ports do not matter.</summary>
     public bool HasSameOrigin(MonitorUrl other) => Origin == other.Origin;
 
+    /// <summary>For messages and logs: a query string can contain a token. There are no credentials and no fragment anyway.</summary>
+    public string WithoutQuery => new Uri(Value).GetLeftPart(UriPartial.Path);
+
     public override string ToString() => Value;
 
     private string Origin => new Uri(Value).GetLeftPart(UriPartial.Authority);
