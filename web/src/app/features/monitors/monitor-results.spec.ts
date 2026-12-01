@@ -143,6 +143,19 @@ describe('Monitor detail with results', () => {
     for (const part of ['83.33 %', '12', '30.5 ms', '20 ms', '40 ms']) expect(cards[0]).toContain(part);
   });
 
+  for (const [total, expected] of [[0, 'n/a'], [1, 'n/a'], [19, 'n/a'], [20, '40 ms'], [500, '40 ms']] as const) {
+    it(`shows p95 as ${expected} with ${total} results, and explains it`, async () => {
+      await open();
+      await answer(RESULTS, { stats: { total, p95Ms: total === 0 ? null : 40 } });
+      const item = [...element().querySelectorAll('app-stats-cards')[0].querySelectorAll('dl > div')].find(
+        (d) => d.querySelector('dt')!.textContent!.trim() === 'p95',
+      )!;
+      expect(item.querySelector('dd')!.textContent!.trim()).toBe(expected);
+      expect(item.querySelector('dt')!.getAttribute('title')).toBe('95% of checks were faster than this');
+      expect(text()).not.toContain('95 %');
+    });
+  }
+
   it('shows dashes when there is nothing to calculate or the statistics fail', async () => {
     await open();
     http.expectOne(ONE).flush(monitor({ id: ID }));
