@@ -6,7 +6,8 @@ namespace Pingra.Infrastructure.Persistence;
 
 /// <summary>
 /// Raw SQL on purpose, for the same reasons as <see cref="LeaseStore"/>: EF has no SKIP LOCKED, and the outbox spans all
-/// tenants. It returns ids and times only.
+/// tenants. It returns ids and times only. A lease that ended without a completion means that a worker died during the attempt,
+/// which counts as one.
 /// </summary>
 internal sealed class DeliveryLeaseStore(PingraDbContext db) : IDeliveryLeases, IDeliveryLock
 {
@@ -22,7 +23,9 @@ internal sealed class DeliveryLeaseStore(PingraDbContext db) : IDeliveryLeases, 
                 FOR UPDATE SKIP LOCKED
             )
             UPDATE alert_deliveries AS d
-            SET lease_owner = {workerId}, lease_until = {now + lease}
+            SET lease_owner = {workerId}, lease_until = {now + lease},
+                attempts = d.attempts + CASE WHEN d.lease_owner IS NULL THEN 0 ELSE 1 END,
+                last_error = CASE WHEN d.lease_owner IS NULL THEN d.last_error ELSE {SendReasons.Interrupted} END
             FROM due
             WHERE d.id = due.id
             RETURNING d.id, d.organization_id, d.lease_until

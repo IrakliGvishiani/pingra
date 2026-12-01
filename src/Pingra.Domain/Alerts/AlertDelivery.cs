@@ -68,7 +68,10 @@ public sealed class AlertDelivery : ITenantEntity
 
     public DeliveryStatus Status { get; private set; }
 
-    /// <summary>Attempts that ended. One that was interrupted does not count.</summary>
+    /// <summary>
+    /// Attempts that ended, and those whose worker died: the claim that finds an expired lease counts it, so that a delivery that
+    /// kills its worker does not go on forever.
+    /// </summary>
     public int Attempts { get; private set; }
 
     public DateTimeOffset NextAttemptAt { get; private set; }
@@ -113,6 +116,9 @@ public sealed class AlertDelivery : ITenantEntity
     public bool IsHeldBy(string worker, DateTimeOffset leaseUntil) =>
         Status is DeliveryStatus.Pending or DeliveryStatus.Failed && LeaseOwner == worker && LeaseUntil == leaseUntil;
 
+    /// <summary>No attempt is left, because workers died during the last ones. It must not be sent.</summary>
+    public bool IsExhausted(RetrySchedule schedule) => Attempts >= schedule.MaxAttempts;
+
     /// <summary>
     /// Records an attempt. A lease that has ended still counts while nobody else took it: what was sent is better recorded
     /// than sent again.
@@ -140,13 +146,13 @@ public sealed class AlertDelivery : ITenantEntity
             return DeliveryCompletion.Sent;
         }
 
-        if (schedule.DelayAfter(Attempts) is not { } delay)
+        if (result.Status is SendStatus.Rejected || schedule.DelayAfter(Attempts) is not { } delay)
         {
             return Bury();
         }
 
         Status = DeliveryStatus.Failed;
-        NextAttemptAt = now + delay;
+        NextAttemptAt = now + (result.RetryAfter > delay ? result.RetryAfter.Value : delay);
         return DeliveryCompletion.WillRetry;
     }
 

@@ -263,7 +263,7 @@ namespace Pingra.Infrastructure.Persistence.Migrations
 
                     b.ToTable("alert_deliveries", null, t =>
                         {
-                            t.HasCheckConstraint("ck_alert_deliveries_recipient", "channel_id IS NULL OR recipient_user_id IS NULL");
+                            t.HasCheckConstraint("ck_alert_deliveries_recipient", "(channel_id IS NULL OR recipient_user_id IS NULL) AND (channel_id IS NOT NULL OR recipient_user_id IS NOT NULL OR incident_id IS NOT NULL)");
                         });
                 });
 

@@ -10,6 +10,24 @@ internal sealed class AlertOutboxStore(PingraDbContext db) : IAlertOutbox, IAler
 {
     public void Add(AlertDelivery delivery) => db.AlertDeliveries.Add(delivery);
 
+    public async Task RetireChannelAsync(Guid channelId, DateTimeOffset now, CancellationToken ct)
+    {
+        var deliveries = db.AlertDeliveries.Where(d => d.ChannelId == channelId);
+        await deliveries.Where(d => d.IncidentId == null).ExecuteDeleteAsync(ct);
+
+        // One statement, so that a dispatcher cannot claim a row in between.
+        await deliveries
+            .Where(d => d.Status == DeliveryStatus.Pending || d.Status == DeliveryStatus.Failed)
+            .Where(d => d.LeaseUntil == null || d.LeaseUntil <= now)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(d => d.Status, DeliveryStatus.Dead)
+                    .SetProperty(d => d.LastError, SendReasons.ChannelDeleted)
+                    .SetProperty(d => d.LeaseOwner, (string?)null)
+                    .SetProperty(d => d.LeaseUntil, (DateTimeOffset?)null),
+                ct);
+    }
+
     public Task DeleteAllAsync(CancellationToken ct) => db.AlertDeliveries.ExecuteDeleteAsync(ct);
 
     public async Task<IReadOnlyList<Guid>> FindChannelsAsync(Guid monitorId, Guid incidentId, AlertEvent alertEvent, CancellationToken ct) =>

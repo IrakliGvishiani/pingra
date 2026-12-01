@@ -135,7 +135,62 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
         Assert.Equal(1, await DispatchAsync(NewDispatcherNode()));
         Assert.Equal(delivery.Id, Assert.Single(Sender.Sent).DeliveryId);
         var row = await ReadDeliveryAsync(delivery.Id);
-        Assert.Equal((DeliveryStatus.Sent, 1, null), (row.Status, row.Attempts, row.LeaseOwner));
+        Assert.Equal((DeliveryStatus.Sent, 2, null), (row.Status, row.Attempts, row.LeaseOwner)); // the interrupted one counts
+    }
+
+    /// <summary>A delivery that kills its worker every time. Nothing is ever completed.</summary>
+    [Fact]
+    public async Task Interrupted_attempts_count_and_end()
+    {
+        Time.Offset = TimeSpan.FromDays(50);
+        var delivery = await NewDeliveryAsync();
+        for (var interrupted = 0; interrupted < 6; interrupted++)
+        {
+            Assert.Single(await ClaimDeliveriesAsync(NewDispatcherNode()));
+            var row = await ReadDeliveryAsync(delivery.Id);
+            Assert.Equal((DeliveryStatus.Pending, interrupted, interrupted == 0 ? null : "interrupted"), (row.Status, row.Attempts, row.LastError));
+            Time.Offset += Lease - TimeSpan.FromSeconds(10);
+            Assert.Empty(await ClaimDeliveriesAsync(NewDispatcherNode()));
+            Time.Offset += TimeSpan.FromSeconds(11);
+        }
+
+        Assert.Equal(1, await DispatchAsync(NewDispatcherNode()));
+        var dead = await ReadDeliveryAsync(delivery.Id);
+        Assert.Equal((DeliveryStatus.Dead, 6, "interrupted", null), (dead.Status, dead.Attempts, dead.LastError, dead.LeaseOwner));
+        Assert.Empty(Sender.Sent);
+        Time.Offset += TimeSpan.FromDays(1);
+        Assert.Empty(await ClaimDeliveriesAsync(NewDispatcherNode()));
+    }
+
+    [Fact]
+    public async Task Failures_and_interruptions_count_together()
+    {
+        var delivery = await NewDeliveryAsync();
+        Sender.Answer = (_, _) => Task.FromResult(SendResult.Failed("timeout"));
+        await DispatchAsync(NewDispatcherNode());
+        Time.Offset += TimeSpan.FromSeconds(31);
+        await ClaimDeliveriesAsync(NewDispatcherNode()); // dies
+        Time.Offset += Lease + TimeSpan.FromSeconds(1);
+        var before = Now;
+        await DispatchAsync(NewDispatcherNode());
+        var row = await ReadDeliveryAsync(delivery.Id);
+        Assert.Equal((DeliveryStatus.Failed, 3, "timeout"), (row.Status, row.Attempts, row.LastError));
+        Assert.InRange(row.NextAttemptAt, before.AddMinutes(10), Now.AddMinutes(10)); // the pause after the third
+    }
+
+    [Fact]
+    public async Task A_lease_that_was_released_is_not_an_interrupted_attempt()
+    {
+        var delivery = await NewDeliveryAsync();
+        var node = NewDispatcherNode();
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Single(await ClaimDeliveriesAsync(node));
+            await using var scope = node.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IDeliveryLeases>().ReleaseAllAsync(node.Id, Ct);
+        }
+
+        Assert.Equal((0, null), ((await ReadDeliveryAsync(delivery.Id)).Attempts, (await ReadDeliveryAsync(delivery.Id)).LastError));
     }
 
     [Fact]
@@ -161,7 +216,7 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
         }
 
         var row = await ReadDeliveryAsync(delivery.Id);
-        Assert.Equal((successor.Id, 0, DeliveryStatus.Pending), (row.LeaseOwner, row.Attempts, row.Status));
+        Assert.Equal((successor.Id, 1, DeliveryStatus.Pending), (row.LeaseOwner, row.Attempts, row.Status));
         await DeliverAsync(successor, current);
         Assert.Equal(DeliveryStatus.Sent, (await ReadDeliveryAsync(delivery.Id)).Status);
     }
@@ -182,7 +237,7 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
         var sent = Sender.Sent.ToList();
         Assert.Equal([delivery.Id, delivery.Id], sent.Select(s => s.DeliveryId));
         Assert.Equal(sent[0].Payload, sent[1].Payload);
-        Assert.Equal((DeliveryStatus.Sent, 1), ((await ReadDeliveryAsync(delivery.Id)).Status, (await ReadDeliveryAsync(delivery.Id)).Attempts));
+        Assert.Equal((DeliveryStatus.Sent, 2), ((await ReadDeliveryAsync(delivery.Id)).Status, (await ReadDeliveryAsync(delivery.Id)).Attempts));
     }
 
     [Fact]
@@ -304,7 +359,7 @@ public sealed class DeliveryAttemptFlowTests(PostgresFixture postgres) : Deliver
         await InTenantAsync(OrganizationId, db => db.AlertChannels.ExecuteDeleteAsync(Ct));
         await DispatchAsync(NewDispatcherNode());
         var row = await ReadDeliveryAsync(delivery.Id);
-        Assert.Equal((DeliveryStatus.Dead, 0, "channel_disabled", null), (row.Status, row.Attempts, row.LastError, row.ChannelId));
+        Assert.Equal((DeliveryStatus.Dead, 0, "channel_deleted", null), (row.Status, row.Attempts, row.LastError, row.ChannelId));
         Assert.Empty(Sender.Sent);
     }
 
@@ -335,6 +390,28 @@ public sealed class DeliveryAttemptFlowTests(PostgresFixture postgres) : Deliver
         await DispatchAsync(node);
         var last = Sender.Sent.Last();
         Assert.Equal((delivery.Id, "new-url", "new-secret"), (last.DeliveryId, last.Recipient.Url!.Ciphertext, last.Recipient.SigningSecret!.Ciphertext));
+    }
+
+    [Fact]
+    public async Task What_can_never_work_is_dead_after_one_attempt()
+    {
+        var delivery = await NewDeliveryAsync();
+        Sender.Answer = (_, _) => Task.FromResult(SendResult.Rejected("status_410"));
+        await DispatchAsync(NewDispatcherNode());
+        var row = await ReadDeliveryAsync(delivery.Id);
+        Assert.Equal((DeliveryStatus.Dead, 1, "status_410"), (row.Status, row.Attempts, row.LastError));
+        Time.Offset += TimeSpan.FromDays(1);
+        Assert.Equal(0, await DispatchAsync(NewDispatcherNode()));
+    }
+
+    [Fact]
+    public async Task A_pause_that_the_other_side_asks_for_is_kept()
+    {
+        var delivery = await NewDeliveryAsync();
+        var before = Now;
+        Sender.Answer = (_, _) => Task.FromResult(SendResult.Failed("status_429", TimeSpan.FromMinutes(20)));
+        await DispatchAsync(NewDispatcherNode());
+        Assert.InRange((await ReadDeliveryAsync(delivery.Id)).NextAttemptAt, before.AddMinutes(20), Now.AddMinutes(20));
     }
 
     [Fact]
@@ -404,7 +481,7 @@ public sealed class DeliveryAttemptFlowTests(PostgresFixture postgres) : Deliver
         await SqlAsync("UPDATE alert_deliveries SET channel_id = @c WHERE id = @id", ("c", foreign), ("id", delivery.Id)); // cannot happen
         await DispatchAsync(NewDispatcherNode());
         Assert.Empty(Sender.Sent);
-        Assert.Equal("channel_disabled", (await ReadDeliveryAsync(delivery.Id)).LastError);
+        Assert.Equal("channel_deleted", (await ReadDeliveryAsync(delivery.Id)).LastError);
     }
 
     [Fact]

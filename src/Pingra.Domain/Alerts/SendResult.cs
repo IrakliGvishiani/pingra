@@ -7,7 +7,10 @@ public enum SendStatus
     /// <summary>It may work later.</summary>
     Failed,
 
-    /// <summary>It was not sent and never will be.</summary>
+    /// <summary>It was attempted, and another attempt would have the same result.</summary>
+    Rejected,
+
+    /// <summary>It was not attempted and never will be.</summary>
     Refused,
 }
 
@@ -19,8 +22,12 @@ public sealed record SendResult
 {
     public const int MaxReasonLength = 50;
 
-    private SendResult(SendStatus status, string? reason)
+    /// <summary>The longest pause that the other side may ask for.</summary>
+    public static readonly TimeSpan MaxRetryAfter = TimeSpan.FromHours(1);
+
+    private SendResult(SendStatus status, string? reason, TimeSpan? retryAfter = null)
     {
+        RetryAfter = retryAfter;
         Status = status;
         Reason = reason;
     }
@@ -32,7 +39,13 @@ public sealed record SendResult
     /// <summary>Null when it was sent.</summary>
     public string? Reason { get; }
 
-    public static SendResult Failed(string reason) => new(SendStatus.Failed, Code(reason));
+    /// <summary>What the other side asked for, within limits. Null when it did not.</summary>
+    public TimeSpan? RetryAfter { get; }
+
+    public static SendResult Failed(string reason, TimeSpan? retryAfter = null) =>
+        new(SendStatus.Failed, Code(reason), retryAfter > MaxRetryAfter ? MaxRetryAfter : retryAfter > TimeSpan.Zero ? retryAfter : null);
+
+    public static SendResult Rejected(string reason) => new(SendStatus.Rejected, Code(reason));
 
     public static SendResult Refused(string reason) => new(SendStatus.Refused, Code(reason));
 
@@ -46,6 +59,7 @@ public sealed record SendResult
 public static class SendReasons
 {
     public const string ChannelDisabled = "channel_disabled";
+    public const string ChannelDeleted = "channel_deleted";
     public const string RecipientNotAMember = "recipient_not_a_member";
     public const string RedirectNotFollowed = "redirect_not_followed";
     public const string Timeout = "timeout";
@@ -55,6 +69,10 @@ public static class SendReasons
     public const string TlsFailed = "tls_failed";
     public const string ConnectFailed = "connect_failed";
     public const string SecretUnreadable = "secret_unreadable";
+    public const string UrlInvalid = "url_invalid";
+
+    /// <summary>The worker died during the attempt. Also written by the claim, which finds the lease that it left.</summary>
+    public const string Interrupted = "interrupted";
     public const string InternalError = "internal_error";
 
     public static string Status(int statusCode) => $"status_{statusCode}";

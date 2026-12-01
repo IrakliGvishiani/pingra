@@ -60,6 +60,7 @@ public sealed class SendResultTests
     {
         Assert.Throws<ArgumentException>(() => SendResult.Failed(text));
         Assert.Throws<ArgumentException>(() => SendResult.Refused(text));
+        Assert.Throws<ArgumentException>(() => SendResult.Rejected(text));
     }
 }
 
@@ -142,6 +143,44 @@ public sealed class DeliveryAttemptTests
     }
 
     [Fact]
+    public void Rejected_is_dead_at_once_and_an_attempt()
+    {
+        var delivery = Claim(NewDelivery());
+        Assert.Equal(DeliveryCompletion.Dead, Complete(delivery, SendResult.Rejected("status_404")));
+        Assert.Equal((DeliveryStatus.Dead, 1, "status_404", null), (delivery.Status, delivery.Attempts, delivery.LastError, delivery.LeaseOwner));
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData(-5, 30)]
+    [InlineData(0, 30)]
+    [InlineData(10, 30)] // never earlier than the schedule
+    [InlineData(300, 300)]
+    [InlineData(3600, 3600)]
+    [InlineData(3601, 3600)]
+    [InlineData(9_000_000, 3600)]
+    public void The_other_side_can_ask_for_a_longer_pause_up_to_an_hour(int? asked, int seconds)
+    {
+        var delivery = Claim(NewDelivery());
+        Complete(delivery, SendResult.Failed("status_429", asked is { } s ? TimeSpan.FromSeconds(s) : null));
+        Assert.Equal(_now.AddSeconds(seconds), delivery.NextAttemptAt);
+    }
+
+    [Fact]
+    public void Interrupted_attempts_use_up_the_schedule()
+    {
+        var delivery = NewDelivery();
+        var attempts = typeof(AlertDelivery).GetProperty(nameof(AlertDelivery.Attempts))!; // counted by the claim
+        attempts.SetValue(delivery, 5);
+        Assert.False(delivery.IsExhausted(RetrySchedule.Default));
+        attempts.SetValue(delivery, 6);
+        Assert.True(delivery.IsExhausted(RetrySchedule.Default));
+        Claim(delivery);
+        Assert.Equal(DeliveryCompletion.Dead, Complete(delivery, SendResult.Refused("interrupted")));
+        Assert.Equal((DeliveryStatus.Dead, 6, "interrupted"), (delivery.Status, delivery.Attempts, delivery.LastError));
+    }
+
+    [Fact]
     public void Only_the_worker_that_holds_this_lease_completes()
     {
         var never = NewDelivery();
@@ -166,7 +205,7 @@ public sealed class DeliveryAttemptTests
     [Fact]
     public void What_is_sent_or_dead_stays_so()
     {
-        foreach (var end in new[] { SendResult.Sent, SendResult.Refused("channel_disabled") })
+        foreach (var end in new[] { SendResult.Sent, SendResult.Rejected("status_410"), SendResult.Refused("channel_disabled") })
         {
             var delivery = Claim(NewDelivery());
             Complete(delivery, end);

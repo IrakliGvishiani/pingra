@@ -3,7 +3,7 @@ using Pingra.Domain.Alerts;
 namespace Pingra.Application.Alerts;
 
 /// <summary>One attempt to send a claimed delivery. Changes nothing: what it means is decided by <see cref="CompleteDelivery"/>.</summary>
-public sealed class SendAlert(IDeliveries deliveries, RecipientFinder recipients, AlertSenders senders)
+public sealed class SendAlert(IDeliveries deliveries, RecipientFinder recipients, AlertSenders senders, RetrySchedule schedule)
 {
     /// <summary>Null when the delivery is gone or somebody else has it by now, so that nothing was sent.</summary>
     public async Task<SendResult?> ExecuteAsync(ClaimedDelivery claimed, string workerId, CancellationToken ct)
@@ -12,6 +12,11 @@ public sealed class SendAlert(IDeliveries deliveries, RecipientFinder recipients
         if (delivery is null || !delivery.IsHeldBy(workerId, claimed.LeaseUntil))
         {
             return null;
+        }
+
+        if (delivery.IsExhausted(schedule))
+        {
+            return SendResult.Refused(SendReasons.Interrupted);
         }
 
         var (recipient, reason) = await recipients.FindAsync(delivery, ct);

@@ -62,7 +62,7 @@ internal sealed class AlertDeliveryConfiguration : IEntityTypeConfiguration<Aler
         builder.Property(d => d.LeaseOwner).HasMaxLength(64);
         builder.HasOne<Incident>().WithMany().HasForeignKey(d => d.IncidentId).OnDelete(DeleteBehavior.Cascade);
 
-        // A deleted channel keeps its history. What was still waiting becomes Dead when it is due.
+        // A deleted channel keeps its history. What was still waiting becomes Dead.
         builder.HasOne<AlertChannel>().WithMany().HasForeignKey(d => d.ChannelId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<Monitor>().WithMany().HasForeignKey(d => d.MonitorId).OnDelete(DeleteBehavior.Cascade);
 
@@ -70,6 +70,7 @@ internal sealed class AlertDeliveryConfiguration : IEntityTypeConfiguration<Aler
         builder.HasIndex(d => new { d.IncidentId, d.ChannelId, d.Event }).IsUnique();
         builder.HasIndex(d => d.NextAttemptAt).HasFilter("status IN ('Pending', 'Failed')").HasDatabaseName("ix_alert_deliveries_due");
         builder.ToTable(t => t.HasCheckConstraint(
-            "ck_alert_deliveries_recipient", "channel_id IS NULL OR recipient_user_id IS NULL"));
+            "ck_alert_deliveries_recipient",
+            "(channel_id IS NULL OR recipient_user_id IS NULL) AND (channel_id IS NOT NULL OR recipient_user_id IS NOT NULL OR incident_id IS NOT NULL)"));
     }
 }

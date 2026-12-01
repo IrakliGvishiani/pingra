@@ -115,6 +115,12 @@ public sealed class WebhookSenderTests : IAsyncLifetime
         return result.Reason;
     }
 
+    private static string? Rejected(SendResult result)
+    {
+        Assert.Equal(SendStatus.Rejected, result.Status);
+        return result.Reason;
+    }
+
     [Fact]
     public async Task Posts_the_payload_with_the_documented_headers()
     {
@@ -160,18 +166,57 @@ public sealed class WebhookSenderTests : IAsyncLifetime
         Assert.Equal(SendResult.Sent, await _lab.SendAsync($"http://localhost:{server.Port}/"));
     }
 
+    public static TheoryData<int> Statuses() => [.. Enumerable.Range(400, 200)];
+
     [Theory]
-    [InlineData(400)]
-    [InlineData(401)]
-    [InlineData(404)]
-    [InlineData(410)]
-    [InlineData(429)]
-    [InlineData(500)]
-    [InlineData(503)]
-    public async Task Everything_else_is_a_failed_attempt(int status)
+    [MemberData(nameof(Statuses))]
+    public async Task Only_what_can_change_by_itself_is_tried_again(int status)
     {
         var server = await _lab.AnswerAsync(status);
-        Assert.Equal($"status_{status}", Failed(await _lab.SendAsync($"http://localhost:{server.Port}/")));
+        var result = await _lab.SendAsync($"http://localhost:{server.Port}/");
+        var retry = status is 408 or 425 or 429 or >= 500;
+        Assert.Equal((retry ? SendStatus.Failed : SendStatus.Rejected, $"status_{status}"), (result.Status, result.Reason));
+    }
+
+    [Theory]
+    [InlineData(429, "120", 120)]
+    [InlineData(503, "1", 1)]
+    [InlineData(500, "3600", 3600)]
+    [InlineData(408, "86400", 3600)]
+    [InlineData(425, "0", null)]
+    [InlineData(429, "-5", null)]
+    [InlineData(429, "soon", null)]
+    [InlineData(429, "99999999999999", null)]
+    [InlineData(429, "", null)]
+    [InlineData(429, "1.5", null)]
+    [InlineData(429, "Fri, 01 Jan 2010 00:00:00 GMT", null)]
+    [InlineData(404, "120", null)] // not tried again
+    [InlineData(307, "120", null)]
+    public async Task A_valid_retry_after_is_kept_up_to_an_hour(int status, string header, int? seconds)
+    {
+        var server = await _lab.ServeAsync(context =>
+        {
+            context.Response.StatusCode = status;
+            context.Response.Headers.RetryAfter = header;
+            return Task.CompletedTask;
+        });
+        var result = await _lab.SendAsync($"http://localhost:{server.Port}/");
+        Assert.Equal(seconds, result.RetryAfter?.TotalSeconds);
+    }
+
+    [Theory]
+    [InlineData(600, 600)]
+    [InlineData(90_000, 3600)]
+    public async Task Retry_after_can_be_a_date(int inSeconds, int expected)
+    {
+        _lab.Time.Offset = TimeSpan.FromDays(100); // a date of the machine's clock would be long over
+        var server = await _lab.ServeAsync(context =>
+        {
+            context.Response.StatusCode = 503;
+            context.Response.Headers.RetryAfter = _lab.Time.GetUtcNow().AddSeconds(inSeconds).ToString("R");
+            return Task.CompletedTask;
+        });
+        Assert.InRange((await _lab.SendAsync($"http://localhost:{server.Port}/")).RetryAfter!.Value.TotalSeconds, expected - 5, expected);
     }
 
     [Theory]
@@ -215,7 +260,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     [InlineData("https://[::ffff:127.0.0.1]/")]
     public async Task Private_addresses_are_blocked(string url)
     {
-        Assert.Equal("blocked", Failed(await _lab.SendAsync(url)));
+        Assert.Equal("blocked", Rejected(await _lab.SendAsync(url)));
         Assert.Empty(_lab.Connector.Attempts);
     }
 
@@ -226,7 +271,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     [InlineData(6379)]
     public async Task Ports_of_other_services_are_blocked_before_dns_is_asked(int port)
     {
-        Assert.Equal("blocked", Failed(await _lab.SendAsync($"https://public.test:{port}/")));
+        Assert.Equal("blocked", Rejected(await _lab.SendAsync($"https://public.test:{port}/")));
         Assert.Empty(_lab.Dns.Questions);
         Assert.Empty(_lab.Connector.Attempts);
     }
@@ -237,7 +282,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
         _lab.Dns.Answer("rebind.test", "93.184.215.14").Answer("rebind.test", "127.0.0.1");
         Assert.Equal("connect_failed", Failed(await _lab.SendAsync("https://rebind.test/")));
         Assert.Equal([new IPEndPoint(IPAddress.Parse("93.184.215.14"), 443)], _lab.Connector.Attempts);
-        Assert.Equal("blocked", Failed(await _lab.SendAsync("https://rebind.test/")));
+        Assert.Equal("blocked", Rejected(await _lab.SendAsync("https://rebind.test/")));
         Assert.Single(_lab.Connector.Attempts);
     }
 
@@ -245,9 +290,10 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     public async Task Plain_http_is_refused_unless_the_host_is_open_at_this_moment()
     {
         // Saved while the host was allowed, or written to the database by somebody else.
-        Assert.Equal("blocked", Failed(await _lab.SendAsync("http://public.test/")));
-        Assert.Equal("blocked", Failed(await _lab.SendAsync("ftp://localhost/")));
-        Assert.Equal("blocked", Failed(await _lab.SendAsync("https://user:pass@public.test/")));
+        Assert.Equal("blocked", Rejected(await _lab.SendAsync("http://public.test/")));
+        Assert.Equal("blocked", Rejected(await _lab.SendAsync("ftp://localhost/")));
+        Assert.Equal("url_invalid", Rejected(await _lab.SendAsync("https://user:pass@public.test/")));
+        Assert.Equal("url_invalid", Rejected(await _lab.SendAsync("not a url")));
         Assert.Empty(_lab.Dns.Questions);
         Assert.Empty(_lab.Connector.Attempts);
     }

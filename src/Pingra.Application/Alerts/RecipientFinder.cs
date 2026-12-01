@@ -17,6 +17,11 @@ public sealed class RecipientFinder(IAlertChannels channels, IMemberDirectory me
 
         // A deleted channel leaves its deliveries behind without a channel.
         var channel = delivery.ChannelId is { } channelId ? await channels.FindAsync(channelId, ct) : null;
-        return channel is { IsEnabled: true } ? (AlertRecipient.Of(channel), null) : (null, SendReasons.ChannelDisabled);
+        if (channel is null)
+        {
+            return (null, SendReasons.ChannelDeleted);
+        }
+
+        return channel.IsEnabled ? (AlertRecipient.Of(channel), null) : (null, SendReasons.ChannelDisabled);
     }
 }

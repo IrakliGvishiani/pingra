@@ -148,20 +148,69 @@ public sealed class AlertFlowTests(AccountsFixture fixture) : ChannelsTest(fixtu
         Assert.DoesNotContain(node.Logs.GetSnapshot(), l => l.Level >= LogLevel.Error);
     }
 
-    [Fact]
-    public async Task Messages_survive_their_channel_and_go_with_the_organization()
+    /// <summary>One delivery of an incident for the channel, as a row.</summary>
+    private async Task<Guid> InsertAsync(Guid org, Guid channel, Guid? incident, string status, DateTimeOffset? leaseUntil = null)
+    {
+        var id = Guid.CreateVersion7();
+        await SqlAsync(
+            """
+            INSERT INTO alert_deliveries (id, organization_id, channel_id, incident_id, event, payload, status, attempts, next_attempt_at, created_at, lease_owner, lease_until)
+            VALUES (@id, @o, @c, @i::uuid, @e, '{}', @s, 1, now() + interval '6 hours', now(), CASE WHEN @l::timestamptz IS NULL THEN NULL ELSE 'w' END, @l::timestamptz)
+            """,
+            ("id", id),
+            ("o", org),
+            ("c", channel),
+            ("i", (object?)incident?.ToString() ?? DBNull.Value),
+            ("e", incident is null ? "Test" : "Opened"),
+            ("s", status),
+            ("l", (object?)leaseUntil?.ToString("O") ?? DBNull.Value));
+        return id;
+    }
+
+    private async Task<Guid> NewIncidentAsync(Guid org, TestUser owner)
+    {
+        var id = Guid.CreateVersion7();
+        await SqlAsync(
+            "INSERT INTO incidents (id, organization_id, monitor_id, status, started_at, cause, failed_checks) VALUES (@id, @o, @m, 'Open', now(), 'Timeout', 1)",
+            ("id", id),
+            ("o", org),
+            ("m", Guid.Parse(Id(await CreateAsync(org, owner)))));
+        return id;
+    }
+
+    [Theory]
+    [InlineData("Pending", 0, "Dead channel_deleted 1")]
+    [InlineData("Failed", 0, "Dead channel_deleted 1")]
+    [InlineData("Failed", -60, "Dead channel_deleted 1")]
+    [InlineData("Pending", 60, "Pending - 1 w")] // is being sent, the dispatcher decides
+    [InlineData("Sent", 0, "Sent - 1")]
+    [InlineData("Dead", 0, "Dead - 1")]
+    public async Task Deleting_a_channel_ends_what_waits_for_it_and_keeps_the_history(string status, int lease, string expected)
     {
         var (owner, org) = await NewProAsync();
         var channel = (await CreateAsync(owner, org, Hook())).Channel.Id;
-        await SqlAsync(
-            """
-            INSERT INTO alert_deliveries (id, organization_id, channel_id, event, payload, status, attempts, next_attempt_at, created_at)
-            VALUES (gen_random_uuid(), @o, @c, 'Test', '{}', 'Dead', 0, now(), now())
-            """,
-            ("o", org),
-            ("c", channel));
+        var id = await InsertAsync(org, channel, await NewIncidentAsync(org, owner), status, lease == 0 ? null : Fixture.Time.GetUtcNow().AddSeconds(lease));
         await RemoveAsync(owner, org, channel);
-        Assert.Equal(1, await CountAsync("alert_deliveries", org));
+        Assert.Equal(
+            expected,
+            await SqlAsync("SELECT concat_ws(' ', status, coalesce(last_error, '-'), attempts, lease_owner) FROM alert_deliveries WHERE id = @id AND channel_id IS NULL", ("id", id)));
+    }
+
+    [Fact]
+    public async Task Deleting_a_channel_does_not_touch_the_others_and_takes_its_tests_along()
+    {
+        var (owner, org) = await NewProAsync();
+        var (gone, stays) = ((await CreateAsync(owner, org, Hook())).Channel.Id, (await CreateAsync(owner, org, Hook())).Channel.Id);
+        var incident = await NewIncidentAsync(org, owner);
+        await InsertAsync(org, gone, null, "Pending");
+        await InsertAsync(org, stays, null, "Pending");
+        await InsertAsync(org, stays, incident, "Failed");
+        await RemoveAsync(owner, org, gone);
+        Assert.Equal(
+            "Failed,Pending",
+            await SqlAsync("SELECT string_agg(status, ',' ORDER BY status) FROM alert_deliveries WHERE organization_id = @o AND channel_id = @c", ("o", org), ("c", stays)));
+        Assert.Equal(2, await CountAsync("alert_deliveries", org));
+
         Assert.Equal(System.Net.HttpStatusCode.NoContent, (await DeleteAsync($"{Orgs}/{org}", owner)).Status);
         Assert.Equal(0, await CountAsync("alert_deliveries", org));
     }

@@ -382,6 +382,12 @@ public sealed class IncidentConcurrencyTests(PostgresFixture postgres) : Inciden
             ("o", OrganizationId),
             ("c", channel)));
         Assert.Equal("ck_alert_deliveries_recipient", both.ConstraintName);
+        var nobody = await Assert.ThrowsAsync<PostgresException>(() => SqlAsync(
+            "INSERT INTO alert_deliveries (id, organization_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (gen_random_uuid(), @o, 'Test', '{}', 'Pending', 0, now(), now())",
+            ("o", OrganizationId)));
+        Assert.Equal("ck_alert_deliveries_recipient", nobody.ConstraintName);
+        var noOrganization = await Assert.ThrowsAsync<PostgresException>(() => SqlAsync("UPDATE alert_deliveries SET organization_id = NULL"));
+        Assert.Equal(PostgresErrorCodes.NotNullViolation, noOrganization.SqlState);
     }
 
     /// <summary>Changes of the API lock the organization and then the monitor. A completion must not wait for the organization.</summary>

@@ -8,6 +8,7 @@ using Pingra.Application.Checks;
 using Pingra.Application.Security;
 using Pingra.Domain.Alerts;
 using Pingra.Domain.Checks;
+using Pingra.Domain.Common;
 using Pingra.Infrastructure.Checks;
 
 namespace Pingra.Infrastructure.Alerts;
@@ -34,9 +35,9 @@ internal sealed class WebhookAlertSender(
         using var message = new HttpRequestMessage();
         try
         {
-            if (!Prepare(message, alert))
+            if (Prepare(message, alert) is { } reason)
             {
-                return SendResult.Failed(SendReasons.Blocked);
+                return SendResult.Rejected(reason);
             }
         }
         catch (SecretUnreadableException)
@@ -49,11 +50,11 @@ internal sealed class WebhookAlertSender(
         try
         {
             using var response = await _http.SendAsync(message, linked.Token); // ends with the headers
-            return Judge((int)response.StatusCode);
+            return Judge((int)response.StatusCode, response.Headers.RetryAfter);
         }
         catch (Exception e) when (!ct.IsCancellationRequested && GuardedHttp.IsFailure(e))
         {
-            return SendResult.Failed(timeout.IsCancellationRequested ? SendReasons.Timeout : Reason(GuardedHttp.Describe(e).Type));
+            return timeout.IsCancellationRequested ? SendResult.Failed(SendReasons.Timeout) : Judge(GuardedHttp.Describe(e).Type);
         }
         catch (Exception e) when (ct.IsCancellationRequested && e is not OperationCanceledException)
         {
@@ -61,8 +62,8 @@ internal sealed class WebhookAlertSender(
         }
     }
 
-    /// <summary>False when the URL is not allowed (any more): what is open for the demo can change.</summary>
-    private bool Prepare(HttpRequestMessage message, OutgoingAlert alert)
+    /// <summary>Why the URL cannot be used (any more), otherwise null. What is open for the demo can change.</summary>
+    private string? Prepare(HttpRequestMessage message, OutgoingAlert alert)
     {
         var (encryptedUrl, encryptedSecret) = (alert.Recipient.Url, alert.Recipient.SigningSecret);
         if (encryptedUrl is null || encryptedSecret is null)
@@ -70,9 +71,10 @@ internal sealed class WebhookAlertSender(
             throw new ArgumentException("A webhook needs a URL and a secret.", nameof(alert));
         }
 
-        if (WebhookUrl.Parse(protector.Unprotect(encryptedUrl), "target", policy.IsAllowedPrivateHost, []) is not { } url)
+        var errors = new List<FieldError>();
+        if (WebhookUrl.Parse(protector.Unprotect(encryptedUrl), "target", policy.IsAllowedPrivateHost, errors) is not { } url)
         {
-            return false;
+            return errors.Any(e => e.Code == ErrorCodes.SchemeNotAllowed) ? SendReasons.Blocked : SendReasons.UrlInvalid;
         }
 
         var body = Encoding.UTF8.GetBytes(alert.Payload);
@@ -86,21 +88,24 @@ internal sealed class WebhookAlertSender(
         message.Headers.TryAddWithoutValidation("X-Pingra-Delivery", alert.DeliveryId.ToString());
         message.Headers.TryAddWithoutValidation("X-Pingra-Timestamp", now.ToString(CultureInfo.InvariantCulture));
         message.Headers.TryAddWithoutValidation("X-Pingra-Signature", WebhookSignature.Create(protector.Unprotect(encryptedSecret), now, body));
-        return true;
+        return null;
     }
 
-    private static SendResult Judge(int status) => status switch
+    /// <summary>Only what can change by itself is tried again.</summary>
+    private SendResult Judge(int status, RetryConditionHeaderValue? retryAfter) => status switch
     {
         >= 200 and <= 299 => SendResult.Sent,
         >= 300 and <= 399 => SendResult.Failed(SendReasons.RedirectNotFollowed),
-        _ => SendResult.Failed(SendReasons.Status(status)),
+        408 or 425 or 429 or >= 500 => SendResult.Failed(
+            SendReasons.Status(status), retryAfter?.Delta ?? (retryAfter?.Date is { } date ? date - time.GetUtcNow() : null)),
+        _ => SendResult.Rejected(SendReasons.Status(status)),
     };
 
-    private static string Reason(CheckErrorType type) => type switch
+    private static SendResult Judge(CheckErrorType type) => type switch
     {
-        CheckErrorType.Blocked => SendReasons.Blocked,
-        CheckErrorType.Dns => SendReasons.DnsFailed,
-        CheckErrorType.Tls => SendReasons.TlsFailed,
-        _ => SendReasons.ConnectFailed,
+        CheckErrorType.Blocked => SendResult.Rejected(SendReasons.Blocked),
+        CheckErrorType.Dns => SendResult.Failed(SendReasons.DnsFailed),
+        CheckErrorType.Tls => SendResult.Failed(SendReasons.TlsFailed),
+        _ => SendResult.Failed(SendReasons.ConnectFailed),
     };
 }

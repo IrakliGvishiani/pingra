@@ -27,13 +27,23 @@ again, with the same delivery id and the same payload. Exactly once is impossibl
 help. During a shutdown running attempts may finish (`ShutdownGracePeriod`), what was sent is recorded even after that, and the leases
 of the rest are released.
 
-**Retries.** 30 s, 2 min, 10 min, 1 h, 6 h, then `Dead`: six attempts in a little over seven hours (`Alerts:RetryDelays`). An attempt that was
-interrupted does not count. A fault of Pingra is a failed attempt, so it ends, too.
+**Retries.** 30 s, 2 min, 10 min, 1 h, 6 h, then `Dead`: six attempts in a little over seven hours (`Alerts:RetryDelays`). A fault of Pingra is a
+failed attempt, so it ends, too.
 
-**Final at once** (`Dead`, no attempt counted): the channel was disabled or deleted (`channel_disabled`), or the address does not belong to a
+**Interrupted attempts count.** A lease that ended without a completion means that a worker died. The claim that finds it adds one to
+`attempts` (`interrupted`). When none is left, the delivery becomes `Dead` without being sent, so one that kills its worker cannot go on
+forever. A lease that was released at a shutdown does not count.
+
+**What can change by itself is tried again**: 5xx, 408, 425, 429, a 3xx, timeouts and connection errors, also DNS and TLS. Every other 4xx, a
+blocked target and a malformed URL are `Dead` after this attempt. `Retry-After` replaces the pause of the schedule when it is longer, up to
+one hour.
+
+**Final without an attempt** (`Dead`): the channel was disabled (`channel_disabled`) or deleted (`channel_deleted`), or the address does not belong to a
 confirmed member of the organization any more (`recipient_not_a_member`). Messages about unreadable secrets need somebody who is still
 Owner or Admin. Deliveries survive the deletion of their channel (`channel_id` becomes null), otherwise the history of an incident would
-change. Deleting the organization deletes them.
+change. Deleting a channel ends what waits for it in the same transaction; what is being sent at that moment is left to the dispatcher.
+Test messages belong to nothing but their channel and are deleted with it: a check constraint demands that every delivery has an
+organization and a channel, a person or an incident, and not both a channel and a person. Deleting the organization deletes all of them.
 
 **Webhooks.** `POST` with the guarded client of the checks (`GuardedHttp`): the same address and port policy, TLS validation, no proxy.
 Redirects are not followed: a 3xx is a failed attempt. Following them would let the receiver, or an open redirect on its host, choose
@@ -51,8 +61,6 @@ again, because what is open for the demo can change. Nobody can read a URL back,
 
 - Receivers must deduplicate by delivery id and tolerate messages out of order. [docs/webhooks.md](../webhooks.md) says how.
 - A message can arrive again when a Worker stops hard at the wrong moment, also by email. An email has no deduplication.
-- A delivery that kills its process every time would be tried forever, because interrupted attempts do not count. A sender runs in
-  managed code with a timeout, so this is accepted.
 - **One slow tenant can use the slots of others** (10 per Worker, 10 s each). There is no fairness between organizations yet.
 - Rotating the secret is immediate. There is no period with two valid secrets.
 - Losing an encryption key leaves webhooks with `secret_unreadable`. They are repeated like any other failure and end as `Dead`.

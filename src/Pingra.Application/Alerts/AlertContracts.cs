@@ -9,6 +9,12 @@ public interface IAlertOutbox
 {
     void Add(AlertDelivery delivery);
 
+    /// <summary>
+    /// Before a channel is deleted: what waits for it becomes Dead at once, instead of when it would be due. An attempt that is
+    /// running ends on its own. Messages that belong to nothing but the channel (tests) are deleted.
+    /// </summary>
+    Task RetireChannelAsync(Guid channelId, DateTimeOffset now, CancellationToken ct);
+
     /// <summary>Of the organization, at once. Deliveries without an incident and a channel do not go with anything else.</summary>
     Task DeleteAllAsync(CancellationToken ct);
 }
