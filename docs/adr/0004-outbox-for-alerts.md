@@ -25,3 +25,18 @@ receivers for idempotency.
 - Delivery is at-least-once. Receivers can deduplicate with the delivery id; two dispatchers never claim the
   same row thanks to `SKIP LOCKED` (to be proven by tests).
 - Alerts are sent with a small delay (the dispatcher's poll interval).
+
+## Implementation notes (phase 4, part A)
+
+- `IncidentTracker` runs inside the transaction of `CompleteCheck`, under the row lock of the monitor. Result, state, incident and
+  outbox rows commit together or not at all. `PauseMonitor` takes the same lock, so no incident can stay open on a paused monitor.
+- At most one incident of a monitor is open: the flow opens one only when there is none, and `ix_incidents_open` (unique, partial)
+  refuses a second one. A channel gets an event of an incident once (unique index on incident, channel and event).
+- **No foreign key from `incidents` and `alert_deliveries` to `organizations`.** Changes of the API lock the organization and then the
+  monitor. A completion locks the monitor and inserts these rows; the key would make it wait for the organization, which is a
+  deadlock. The rows are removed through the monitor or the channel instead.
+- A channel that is deleted while a check is ending makes that transaction fail. The lease of the monitor ends and the check is
+  repeated.
+- The payload is made once, when the row is written. Its monitor URL has no query string.
+- An unreadable secret (`ConfigurationError`) is about Pingra and not about the target. It opens no incident. Owners and Admins get one
+  message each when it begins (`monitors.config_error_notified_at`), without a channel. A result of any other kind ends the episode.
