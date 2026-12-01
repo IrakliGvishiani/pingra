@@ -272,7 +272,8 @@ public sealed class MonitorResultAccessTests(AccountsFixture fixture) : ResultsT
 
         var list = await GetAsync($"{mine.Path}/results", mine.Owner);
         Assert.Equal(1, list.Json.GetProperty("totalCount").GetInt32());
-        Assert.DoesNotContain("999", list.Body, StringComparison.Ordinal);
+        // Not a search in the text: the digits of a time can contain anything.
+        Assert.Equal(100, list.Json.GetProperty("items")[0].GetProperty("responseMs").GetInt32());
         Assert.Equal(100, (await GetAsync($"{mine.Path}/stats?range=1h", mine.Owner)).Json.GetProperty("maxMs").GetInt32());
     }
 
