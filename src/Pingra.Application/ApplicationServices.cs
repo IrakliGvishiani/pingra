@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Pingra.Application.Alerts;
 using Pingra.Application.Auth;
 using Pingra.Application.Checks;
 using Pingra.Application.Common;
@@ -55,6 +56,14 @@ public static class ApplicationServices
         services.AddScoped<RequestCheck>();
         services.AddScoped<ListCheckResults>();
         services.AddScoped<GetMonitorStats>();
+        services.AddScoped<CreateChannel>();
+        services.AddScoped<UpdateChannel>();
+        services.AddScoped<DeleteChannel>();
+        services.AddScoped<GetChannel>();
+        services.AddScoped<ListChannels>();
+        services.AddScoped<RotateWebhookSecret>();
+        services.AddScoped<SetMonitorChannels>();
+        services.AddScoped<ChannelInputReader>();
         services.AddScoped<MonitorInputReader>();
         services.AddScoped<EmailJobHandler>();
         return services;
