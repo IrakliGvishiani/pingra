@@ -131,6 +131,8 @@ jobs:
       PRO_PLAN_COMMAND: >-
         docker compose exec -T postgres psql -U pingra -d pingra -c
         "UPDATE organizations SET plan_id = (SELECT id FROM plans WHERE name = 'Pro') WHERE slug = '{slug}'"
+      # With the signing secret of the test run in SINK_SECRET, which only exists in the memory of this job.
+      SINK_SECRET_COMMAND: docker compose --profile app up -d --no-deps demo-target
     steps:
       - uses: actions/checkout@v7
 

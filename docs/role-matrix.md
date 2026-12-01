@@ -27,12 +27,24 @@ never part of a token, so a change applies at once. The single definition in cod
 | Delete a monitor | `DELETE /monitors/{id}` | yes | yes | yes | 403 | 404 |
 | See results and statistics | `GET /monitors/{id}/results`, `/stats` | yes | yes | yes | yes | 404 |
 | Check now | `POST /monitors/{id}/check-now` | yes ³ | yes ³ | yes ³ | 403 | 404 |
+| List, view incidents | `GET /incidents`, `GET /incidents/{id}` | yes | yes | yes | yes | 404 |
+| List, view channels | `GET /channels`, `GET /channels/{id}` | yes | yes | yes ⁴ | yes ⁴ | 404 |
+| Create a channel | `POST /channels` | yes ² | yes ² | 403 | 403 | 404 |
+| Edit, delete a channel | `PATCH`, `DELETE /channels/{id}` | yes | yes | 403 | 403 | 404 |
+| Send a test | `POST /channels/{id}/test` | yes ⁵ | yes ⁵ | 403 | 403 | 404 |
+| Rotate the signing secret | `POST /channels/{id}/rotate-secret` | yes | yes | 403 | 403 | 404 |
+| See the channels of a monitor | `GET /monitors/{id}/channels` | yes | yes | yes | yes | 404 |
+| Choose the channels of a monitor | `PUT /monitors/{id}/channels` | yes | yes | yes | 403 | 404 |
 
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
 
 ² Up to the limit of the plan, otherwise `403 plan_limit_reached`. Paused monitors count.
 
 ³ Once in ten seconds for each monitor, otherwise `409 check_now_too_soon`. Paused monitors: `409 monitor_paused`.
+
+⁴ Email addresses are masked. The URL of a webhook is masked for everybody, also for Owners.
+
+⁵ Once in ten seconds for each channel, otherwise `409 test_too_soon`. Disabled channels: `409 channel_disabled`.
 
 Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
 `POST /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.
@@ -47,3 +59,5 @@ Rules that the specification leaves open:
 - Nobody can move a stored secret to another server. When the origin (scheme, host or port) of a monitor changes, every
   secret header has to be entered again (400 `secret_header_value_required`), or be left out of the `headers` list, which
   deletes it. Changing only the path or the query keeps stored secrets. This holds for every role, also for Owners.
+- The signing secret of a webhook is in two answers only: after creating the channel and after rotating. Nobody can read it again.
+- Members choose which channels are told about a monitor, but do not see complete addresses.

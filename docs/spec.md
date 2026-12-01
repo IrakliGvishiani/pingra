@@ -109,7 +109,7 @@ erDiagram
 | `check_results` | id (bigint), monitor_id, organization_id, checked_at, success, status_code, response_ms, error_type, error_message, worker_id |
 | `check_rollups` | monitor_id, granularity (hour/day), bucket_start, total, failures, avg_ms, min_ms, max_ms, p95_ms; PK (monitor_id, granularity, bucket_start) |
 | `incidents` | id, monitor_id, organization_id, started_at, resolved_at, status (Open/Resolved), cause, failed_checks |
-| `alert_channels` | id, organization_id, type (Email/Webhook), name, target (email address, or scheme and host of a webhook), target_ciphertext (webhook URL, encrypted), signing_secret (encrypted), is_enabled, scope (AllMonitors/Selected) |
+| `alert_channels` | id, organization_id, type (Email/Webhook), name, target (email address, or scheme and host of a webhook), target_ciphertext (webhook URL, encrypted), signing_secret (encrypted), is_enabled, scope (AllMonitors/Selected), test_requested_at |
 | `monitor_alert_channels` | monitor_id, channel_id |
 | `alert_deliveries` (outbox) | id, organization_id, incident_id, channel_id, monitor_id, recipient_user_id, event (Opened/Resolved/Test/ConfigurationError), payload (jsonb), status (Pending/Sent/Failed/Dead), attempts, next_attempt_at, last_error (a code), lease_owner, lease_until, created_at, sent_at |
 | `api_keys` | id, organization_id, name, key_prefix, key_hash (SHA-256), scopes, created_by, created_at, last_used_at, revoked_at |
@@ -230,7 +230,9 @@ Details: ADR 0010 (AES-256-GCM, versioned keys).
 - `GET/POST /organizations/{id}/monitors`, `GET/PATCH/DELETE .../monitors/{monitorId}`, `POST .../pause`, `POST .../resume`, `POST .../check-now`
 - `GET .../monitors/{monitorId}/results?from&to&page`, `GET .../monitors/{monitorId}/stats?range=24h|7d|30d`
 - `GET .../incidents`, `GET .../incidents/{id}`
-- `GET/POST/PATCH/DELETE .../channels`, `POST .../channels/{id}/test`
+- `GET .../incidents` (status, monitorId, page), `GET .../incidents/{id}` with its messages
+- `GET/POST .../channels`, `GET/PATCH/DELETE .../channels/{id}`, `POST .../channels/{id}/test` (once in 10 s), `POST .../channels/{id}/rotate-secret`
+- `GET/PUT .../monitors/{id}/channels`
 - `GET/POST/DELETE .../api-keys`
 - `GET/POST/PATCH/DELETE .../status-pages`
 - Public, unauthenticated and cached: `GET /public/status/{slug}`

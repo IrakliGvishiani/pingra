@@ -129,7 +129,8 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `MonitorSettings.cs` (Domain) | Several small value objects in one file, unlike the rest. | Split with the next change. |
 | `MonitorStore` | Commands, queries and plans behind three role interfaces. | Same as `UserAccounts`. |
 | `Monitor` | Settings, state machine and lease rules in one aggregate (over 300 lines). | They share invariants (a completion needs all three). Incidents became an aggregate of their own and added one field (the episode of unreadable secrets). Split when maintenance windows or similar add a rule. |
-| `MonitorPage` (web) | Loads, polls, refreshes after actions and renders the settings. | Move the settings to a presentational component when incidents are added (phase 4). |
-| `AlertChannelStore`, `AlertOutboxStore` | Implement three and two role interfaces. | Same as `UserAccounts`. |
+| `ChannelsPage` (web) | Loads, opens dialogs, runs five actions and follows a test. | Move the actions to a class like `MonitorActions` when a second page needs them. |
+| `RetireChannelAsync` | Writes the state `Dead` in SQL, past the aggregate. | Keep: it has to be one statement, or a dispatcher could claim a row in between. The claim that counts interrupted attempts is the same case. |
+| `AlertChannelStore`, `AlertOutboxStore`, `ChannelSelectionStore` | Implement two role interfaces each. | Same as `UserAccounts`. |
 | `IMonitorLock`, `IDeliveryLock` | Two interfaces of the same shape. | Keep: they lock different things, and a shared one would need a type parameter or a name. |
 | `AlertRecipient` | Holds fields for both types of channel, each sender uses its own. | Give every type its own recipient when a third type of channel comes. |

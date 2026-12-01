@@ -8,8 +8,8 @@ This is a portfolio project that shows production-style backend engineering: bac
 with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
 SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
 
-> **Status: phase 4, in progress.** Monitors check themselves, open incidents, and the Worker sends alerts by email and signed webhook
-> ([docs/webhooks.md](docs/webhooks.md)). The API and the pages for channels and incidents follow.
+> **Status: phase 4.** Monitors check themselves and open incidents, and the Worker sends alerts by email and signed webhook
+> ([docs/webhooks.md](docs/webhooks.md)). Rollups, retention and status pages follow.
 
 ## Tech stack
 
@@ -110,6 +110,9 @@ The containers use the same ports as `dotnet run` (API 5080, DemoTarget 5090), s
 | `GET /status/{code}` | answers with that status code (200 to 599) |
 | `POST /control/fail` / `POST /control/recover` | switch all endpoints above to 503 and back |
 | `GET /control/state` | current switch state |
+| `POST /webhook-sink` | receives webhooks: 204 with a valid signature, 401 without (`Sink:Secret`, tolerance 5 minutes) |
+| `GET /webhook-sink` | the last 50 received webhooks, the newest first, with `signatureValid` and the answer |
+| `POST /control/sink-fail?count=N` | the next N webhooks are answered with 500 (0 ends it) |
 
 ### Demo: watch a monitor fail and recover
 
@@ -122,6 +125,29 @@ With `dotnet run` (infrastructure, API, Worker, DemoTarget on port 5090, and `np
    second one takes the monitor **Down**. The chart marks both, and the table shows status 503.
 4. Repair it: `curl -X POST http://localhost:5090/control/recover`, and check twice again. The monitor is **Up**.
 
+### Demo: an incident from start to end
+
+Works the same with `dotnet run` (DemoTarget is `http://localhost:5090`) and in Docker (for the Worker it is `http://demo-target:8080`).
+
+1. **Plan.** The Free plan has one channel. For two, move your organization to the Pro plan:
+   `docker compose exec postgres psql -U pingra -d pingra -c "UPDATE organizations SET plan_id = (SELECT id FROM plans WHERE name = 'Pro') WHERE slug = '<slug>'"`
+2. **Email channel.** Channels, New channel, type Email, your own member address.
+3. **Webhook channel.** Type Webhook, URL `http://localhost:5090/webhook-sink` (in Docker `http://demo-target:8080/webhook-sink`). Copy
+   the signing secret: it is shown only once.
+4. **Give the secret to the receiver** and restart it:
+   set the environment variable `Sink__Secret` and start DemoTarget again (PowerShell: `$env:Sink__Secret = "<secret>"`), or in Docker set
+   `SINK_SECRET` and run `docker compose --profile app up -d --no-deps demo-target`. With a wrong secret it answers 401, which is final.
+   Press **Send test**: the channel shows "Delivered", and `curl http://localhost:5090/webhook-sink` shows the message with
+   `"signatureValid": true`.
+5. **Monitor.** Create one for `http://localhost:5090/ok` (in Docker `http://demo-target:8080/ok`) with 2 failures until down and 2
+   successes until up. It becomes Up.
+6. **Break it:** `curl -X POST http://localhost:5090/control/fail`. Press Check now twice, ten seconds apart. The monitor shows a red banner with
+   a link to the incident, the email is in Mailpit (<http://127.0.0.1:8025>), and the webhook is in the sink.
+7. **Make the receiver fail:** `curl -X POST "http://localhost:5090/control/sink-fail?count=2"`
+8. **Repair the target:** `curl -X POST http://localhost:5090/control/recover`, and check twice. The incident resolves and the second email arrives. The
+   webhook is answered with 500, and the incident page says when it is tried again: after 30 seconds, then after 2 minutes. Then it arrives,
+   with the same delivery id and a new signature.
+
 Checks reach private addresses only for `localhost` and `demo-target`, and only in Development. In compose the Worker may reach
 `demo-target` and nothing else.
 
@@ -131,7 +157,7 @@ Checks reach private addresses only for `localhost` and `demo-target`, and only 
 dotnet test                       # all .NET tests; needs Docker for the Testcontainers tests
 cd web && npm test                # Angular unit tests in headless Chromium
 cd web && npm run build           # production build
-cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API, Worker, DemoTarget and `npm start`
+cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API, Worker, DemoTarget and `npm start`, see the top of the file
 node scripts/check-webhook-docs.mjs # the Node example of docs/webhooks.md with the shared signature vectors
 bash scripts/app-profile-smoke.sh   # the app profile in Production with throwaway keys; own compose project and ports
 ```
@@ -140,7 +166,7 @@ bash scripts/app-profile-smoke.sh   # the app profile in Production with throwaw
 tests, so the two parsers cannot drift apart. The signature vectors of webhooks are read by the .NET tests and by both examples in
 [docs/webhooks.md](docs/webhooks.md).
 
-At the end of phase 3: 623 domain, 120 application and 719 integration tests (.NET, 1462 together) and 483 web tests.
+At the end of phase 4: 745 domain, 155 application and 1194 integration tests (.NET, 2094 together) and 629 web tests.
 
 The first web test run needs Playwright's Chromium: `cd web && npx playwright install chromium`.
 `global.json` switches `dotnet test` to Microsoft.Testing.Platform; run one project with
@@ -205,14 +231,14 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 - **No rate limiting until phase 6.** Emails can be requested in bulk, and an account whose address is known can be
   locked for 15 minutes at a time.
-- **Alerts cannot be configured yet.** Channels have no endpoints and no pages until the end of phase 4.
 - A monitor that was already down before phase 4 recovers without an incident and without a message.
 - Alerts are sent at least once and in no guaranteed order. One organization with slow webhooks can delay those of others.
 - Raw results are kept forever until phase 5, and statistics cover at most 24 hours.
 - Faults of Pingra (`InternalError`, and `ConfigurationError` when a stored secret cannot be read) are listed as failed results, but they
   change no state and are not part of the uptime. A monitor that cannot be checked therefore keeps its last state.
 - A check on request that arrives while the monitor is being checked does not lead to a second check.
-- Only the page of a monitor refreshes itself. The list and the overview are as old as their last load.
+- Only the pages of a monitor and of an incident refresh themselves. The lists and the overview are as old as their last load.
+- Test messages to a channel are kept until the channel or the organization is deleted. Only the newest one is shown.
 - The smoke flow needs a command that moves its organization to the Pro plan, because plans cannot be changed through the API.
 - Auth emails are queued in memory and lost when the process crashes. Alerts use the outbox, auth
   emails do not.
