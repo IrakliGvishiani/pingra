@@ -7,7 +7,7 @@ namespace Pingra.Infrastructure.Persistence;
 /// Raw SQL on purpose: EF has no SKIP LOCKED, and the schedule spans all tenants. It returns ids and times only, so
 /// nothing of a tenant can leak past the query filters. The time is a parameter (see ADR 0003 about clock skew).
 /// </summary>
-internal sealed class LeaseStore(PingraDbContext db) : IMonitorLeases
+internal sealed class LeaseStore(PingraDbContext db) : IMonitorLeases, IMonitorLock
 {
     /// <summary>On top of the timeout of the check, for reading, writing and waiting for locks.</summary>
     public const int MarginSeconds = 30;

@@ -15,6 +15,8 @@ public sealed class OutboundTargetPolicy(IEnumerable<string> allowedPrivateHosts
     /// <summary>Refused before DNS is asked.</summary>
     public static bool IsRefusedName(string host) => AddressClassifier.EndsInNumber(host);
 
+    public bool IsAllowedPrivateHost(string host) => _allowedPrivateHosts.Contains(host);
+
     public bool Allows(string host, IPAddress address) =>
         AddressClassifier.FindBlockReason(address) is null
         || (_allowedPrivateHosts.Contains(host) && AddressClassifier.IsLocal(address));

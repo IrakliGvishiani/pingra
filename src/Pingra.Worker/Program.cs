@@ -11,6 +11,7 @@ builder.Services.AddPingraSecrets(builder.Configuration);
 builder.Services.AddPingraPersistence(builder.Configuration);
 builder.Services.AddPingraChecks(builder.Configuration);
 builder.Services.AddPingraCheckStores();
+builder.Services.AddPingraAlertStores();
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)

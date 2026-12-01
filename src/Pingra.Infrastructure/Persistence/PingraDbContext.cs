@@ -5,8 +5,10 @@ using Pingra.Application.Common;
 using Pingra.Application.Organizations;
 using Pingra.Domain.Auditing;
 using Pingra.Domain.Auth;
+using Pingra.Domain.Alerts;
 using Pingra.Domain.Checks;
 using Pingra.Domain.Common;
+using Pingra.Domain.Incidents;
 using Pingra.Domain.Monitors;
 using Pingra.Domain.Organizations;
 using Pingra.Infrastructure.Identity;
@@ -39,6 +41,14 @@ public sealed class PingraDbContext(
     public DbSet<Monitor> Monitors => Set<Monitor>();
 
     public DbSet<CheckResult> CheckResults => Set<CheckResult>();
+
+    public DbSet<Incident> Incidents => Set<Incident>();
+
+    public DbSet<AlertChannel> AlertChannels => Set<AlertChannel>();
+
+    public DbSet<MonitorAlertChannel> MonitorAlertChannels => Set<MonitorAlertChannel>();
+
+    public DbSet<AlertDelivery> AlertDeliveries => Set<AlertDelivery>();
 
     // Evaluated by the query filters on every query, so they follow ICurrentTenant.Enter.
     private Guid? TenantId => tenant.OrganizationId;
@@ -81,6 +91,12 @@ public sealed class PingraDbContext(
         configurationBuilder.Properties<MonitorState>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<MonitorMethod>().HaveConversion<string>().HaveMaxLength(10);
         configurationBuilder.Properties<CheckErrorType>().HaveConversion<string>().HaveMaxLength(30);
+        configurationBuilder.Properties<IncidentStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<ResolvedReason>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<ChannelType>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<ChannelScope>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<AlertEvent>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<DeliveryStatus>().HaveConversion<string>().HaveMaxLength(20);
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -118,6 +134,10 @@ public sealed class PingraDbContext(
         SetFilter<AuditLogEntry>(builder, a => a.OrganizationId == TenantId);
         SetFilter<Monitor>(builder, m => m.OrganizationId == TenantId);
         SetFilter<CheckResult>(builder, r => r.OrganizationId == TenantId);
+        SetFilter<Incident>(builder, i => i.OrganizationId == TenantId);
+        SetFilter<AlertChannel>(builder, c => c.OrganizationId == TenantId);
+        SetFilter<MonitorAlertChannel>(builder, s => s.OrganizationId == TenantId);
+        SetFilter<AlertDelivery>(builder, d => d.OrganizationId == TenantId);
 
         // A new tenant entity without a filter must not go unnoticed.
         foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType)))

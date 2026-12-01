@@ -51,6 +51,12 @@ public static class OutboundHostsGuard
     public static IServiceCollection AddPingraCheckOptions(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<CheckOptions>().Bind(configuration.GetSection(CheckOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<CheckOptions>>().Value;
+            return new Application.Checks.OutboundTargetPolicy(
+                options.AllowedPrivateHosts, options.BlockedPorts ?? CheckOptions.DefaultBlockedPorts);
+        });
         return services;
     }
 

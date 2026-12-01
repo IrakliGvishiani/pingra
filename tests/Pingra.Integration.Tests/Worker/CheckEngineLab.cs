@@ -86,6 +86,7 @@ public sealed class WorkerNode : IAsyncDisposable
         services.AddPingraPersistence(configuration);
         services.AddPingraChecks(configuration);
         services.AddPingraCheckStores();
+        services.AddPingraAlertStores();
         services.AddSingleton(time);
         if (executor is not null)
         {

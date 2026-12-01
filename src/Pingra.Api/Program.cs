@@ -30,6 +30,7 @@ builder.Services.AddPingraJwtOptions(builder.Configuration);
 builder.Services.AddPingraRedis(builder.Configuration);
 builder.Services.AddPingraSecrets(builder.Configuration);
 builder.Services.AddPingraCheckOptions(builder.Configuration);
+builder.Services.AddPingraAlertStores();
 builder.Services.AddPingraApplication();
 builder.Services.AddPingraAccounts(builder.Configuration);
 builder.Services.AddPingraEmail(builder.Configuration);

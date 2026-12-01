@@ -2,8 +2,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Pingra.Application.Alerts;
 using Pingra.Application.Checks;
 using Pingra.Application.Common;
+using Pingra.Application.Incidents;
 using Pingra.Domain.Checks;
 using Pingra.Infrastructure.Persistence;
 
@@ -19,11 +21,6 @@ public static class ChecksServices
         services.TryAddSingleton<IDnsResolver, SystemDnsResolver>();
         services.TryAddSingleton<IEndpointConnector, TcpEndpointConnector>();
         services.TryAddSingleton<IJitterSource, RandomJitterSource>();
-        services.AddSingleton(sp =>
-        {
-            var options = sp.GetRequiredService<IOptions<CheckOptions>>().Value;
-            return new OutboundTargetPolicy(options.AllowedPrivateHosts, options.BlockedPorts ?? CheckOptions.DefaultBlockedPorts);
-        });
         services.AddSingleton<GuardedConnector>();
         services.AddSingleton<ICheckExecutor, HttpCheckExecutor>();
 
@@ -36,7 +33,22 @@ public static class ChecksServices
         return services;
     }
 
-    /// <summary>Claiming and completing (Worker only). Needs AddPingraPersistence and AddPingraChecks.</summary>
+    /// <summary>Incidents and the outbox, for every host that changes monitors. Needs AddPingraPersistence.</summary>
+    public static IServiceCollection AddPingraAlertStores(this IServiceCollection services)
+    {
+        services.AddScoped<IMonitorLock, LeaseStore>();
+        services.AddScoped<IIncidents, IncidentStore>();
+        services.AddScoped<IAlertOutbox, AlertOutboxStore>();
+        services.AddScoped<IAlertAudience, AlertOutboxStore>();
+        services.AddScoped<IAlertChannels, AlertChannelStore>();
+        services.AddScoped<IMonitorChannels, AlertChannelStore>();
+        services.AddScoped<IMemberDirectory, AlertChannelStore>();
+        services.AddScoped<AlertEnqueuer>();
+        services.AddScoped<IncidentTracker>();
+        return services;
+    }
+
+    /// <summary>Claiming and completing (Worker only). Needs AddPingraPersistence, AddPingraChecks and AddPingraAlertStores.</summary>
     public static IServiceCollection AddPingraCheckStores(this IServiceCollection services)
     {
         services.AddScoped<IMonitorLeases, LeaseStore>();

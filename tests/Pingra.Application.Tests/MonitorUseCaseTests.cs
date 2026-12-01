@@ -1,8 +1,13 @@
+using Pingra.Application.Alerts;
+using Pingra.Application.Checks;
 using Pingra.Application.Common;
+using Pingra.Application.Incidents;
 using Pingra.Application.Monitors;
 using Pingra.Application.Organizations;
 using Pingra.Domain.Auditing;
+using Pingra.Domain.Alerts;
 using Pingra.Domain.Common;
+using Pingra.Domain.Incidents;
 using Pingra.Domain.Monitors;
 using Pingra.Domain.Organizations;
 using Pingra.Integration.Tests.Fixtures;
@@ -266,7 +271,7 @@ public sealed class MonitorUseCaseTests
         new(true, [new MonitorHeaderInput(name, value, true)]);
 
     /// <summary>One organization on the Free plan with its owner, kept in memory.</summary>
-    private sealed class World : IMonitors, IPlans, IOrganizations, IUnitOfWork, IAuditLog, ICurrentUser
+    private sealed class World : IMonitors, IPlans, IOrganizations, IUnitOfWork, IAuditLog, ICurrentUser, IMonitorLock, IIncidents, IAlertOutbox, IAlertAudience
     {
         private readonly Guid _userId = Guid.CreateVersion7();
         private readonly CurrentTenant _tenant = new();
@@ -299,7 +304,8 @@ public sealed class MonitorUseCaseTests
 
         public UpdateMonitor Update() => new(Signed(_mutation), this, this, _reader, _trail, Clock);
 
-        public PauseMonitor Pause() => new(Signed(_mutation), this, _trail, Clock);
+        public PauseMonitor Pause() => new(
+            Signed(_mutation), this, this, new IncidentTracker(this, new AlertEnqueuer(this, this)), _trail, Clock);
 
         public ResumeMonitor Resume() => new(Signed(_mutation), this, _trail, Clock);
 
@@ -353,6 +359,21 @@ public sealed class MonitorUseCaseTests
         Task IUnitOfWork.SaveAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         void IAuditLog.Add(AuditLogEntry entry) => Audit.Add(entry);
+
+        Task<bool> IMonitorLock.LockAsync(Guid monitorId, CancellationToken ct) => Task.FromResult(Monitors.Exists(m => m.Id == monitorId));
+
+        void IIncidents.Add(Incident incident) => throw new NotSupportedException();
+
+        Task<Incident?> IIncidents.FindOpenAsync(Guid monitorId, CancellationToken ct) => Task.FromResult<Incident?>(null);
+
+        void IAlertOutbox.Add(AlertDelivery delivery) => throw new NotSupportedException();
+
+        Task<IReadOnlyList<Guid>> IAlertAudience.FindChannelsAsync(Guid monitorId, Guid incidentId, AlertEvent alertEvent, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        Task<IReadOnlyList<Guid>> IAlertAudience.FindManagersAsync(CancellationToken ct) => throw new NotSupportedException();
+
+        Task<OrganizationLabel> IAlertAudience.DescribeOrganizationAsync(CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class ManualClock : TimeProvider

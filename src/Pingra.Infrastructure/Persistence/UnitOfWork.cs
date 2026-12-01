@@ -50,4 +50,5 @@ internal static class DatabaseNames
     public const string OrganizationSlugIndex = "ix_organizations_slug";
     public const string OpenInvitationIndex = "ix_organization_invitations_open";
     public const string MemberKey = "pk_organization_members";
+    public const string OpenIncidentIndex = "ix_incidents_open";
 }
