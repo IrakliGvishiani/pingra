@@ -17,10 +17,12 @@ public sealed record ChannelDto(
     bool HasSecret,
     bool IsEnabled,
     string Scope,
+    IReadOnlyList<Guid> MonitorIds,
+    ChannelTestDto? LastTest,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
-    public static ChannelDto From(AlertChannel channel, OrganizationRole? role)
+    public static ChannelDto From(AlertChannel channel, OrganizationRole? role, IReadOnlyList<Guid> monitorIds, ChannelTestDto? lastTest)
     {
         var complete = channel.Type is ChannelType.Email && role is { } known && OrganizationPermissions.Can(known, OrganizationAction.ManageChannels);
         return new ChannelDto(
@@ -32,11 +34,27 @@ public sealed record ChannelDto(
             channel.SigningSecret is not null,
             channel.IsEnabled,
             channel.Scope.ToString(),
+            monitorIds,
+            lastTest,
             channel.CreatedAt,
             channel.UpdatedAt);
     }
 
     public override string ToString() => $"{nameof(ChannelDto)} {Id}";
+}
+
+/// <summary>How a test message is doing. LastError is a code, NextAttemptAt is null when there is no next attempt.</summary>
+public sealed record ChannelTestDto(
+    Guid Id, string Status, int Attempts, DateTimeOffset RequestedAt, DateTimeOffset? NextAttemptAt, DateTimeOffset? SentAt, string? LastError)
+{
+    public static ChannelTestDto From(AlertDelivery delivery) => new(
+        delivery.Id,
+        delivery.Status.ToString(),
+        delivery.Attempts,
+        delivery.CreatedAt,
+        delivery.Status is DeliveryStatus.Pending or DeliveryStatus.Failed ? delivery.NextAttemptAt : null,
+        delivery.SentAt,
+        delivery.LastError);
 }
 
 /// <summary>The only answer that contains the signing secret: after creating a webhook and after rotating. Null for email.</summary>
@@ -45,7 +63,7 @@ public sealed record ChannelSecretDto(ChannelDto Channel, string? SigningSecret)
     public override string ToString() => nameof(ChannelSecretDto);
 }
 
-public sealed record CreateChannelInput(string? Type = null, string? Name = null, string? Target = null, string? Scope = null)
+public sealed record CreateChannelInput(string? Type = null, string? Name = null, string? Target = null, string? Scope = null, IReadOnlyList<Guid>? MonitorIds = null)
 {
     public override string ToString() => nameof(CreateChannelInput);
 }
@@ -63,6 +81,9 @@ public sealed record UpdateChannelInput
     public Optional<string> Scope { get; init; }
 
     public Optional<bool?> IsEnabled { get; init; }
+
+    /// <summary>The monitors that select the channel. They count while its scope is Selected.</summary>
+    public Optional<IReadOnlyList<Guid>> MonitorIds { get; init; }
 
     public override string ToString() => nameof(UpdateChannelInput);
 }

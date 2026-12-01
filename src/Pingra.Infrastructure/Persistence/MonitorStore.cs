@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Pingra.Application.Common;
 using Pingra.Application.Monitors;
+using Pingra.Domain.Incidents;
 using Pingra.Domain.Monitors;
 using Pingra.Domain.Organizations;
 
@@ -52,7 +53,9 @@ internal sealed class MonitorStore(PingraDbContext db) : IMonitors, IMonitorQuer
                 m.LastCheckedAt,
                 m.LastStatusCode,
                 m.LastResponseMs,
-                m.LastErrorType == null ? null : m.LastErrorType.ToString()))
+                m.LastErrorType == null ? null : m.LastErrorType.ToString(),
+                db.Incidents.Where(i => i.MonitorId == m.Id && i.Status == IncidentStatus.Open).Select(i => (Guid?)i.Id).FirstOrDefault(),
+                m.ConfigErrorNotifiedAt != null))
             .ToPageAsync(page, ct);
     }
 
@@ -72,7 +75,8 @@ internal sealed class MonitorStore(PingraDbContext db) : IMonitors, IMonitorQuer
             groups.Where(g => g.IsPaused).Sum(g => g.Count),
             Count(MonitorState.Unknown),
             Count(MonitorState.Up),
-            Count(MonitorState.Down));
+            Count(MonitorState.Down),
+            await db.Monitors.CountAsync(m => m.ConfigErrorNotifiedAt != null, ct));
     }
 
     private static string EscapeLike(string text) => text

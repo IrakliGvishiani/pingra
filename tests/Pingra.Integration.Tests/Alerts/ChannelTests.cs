@@ -73,6 +73,9 @@ public abstract class ChannelsTest(AccountsFixture fixture) : MonitorsTest(fixtu
         Assert.Contains((field, code), error.Errors.Select(e => (e.Field, e.Code)));
     }
 
+    /// <summary>Records with lists in them are never equal.</summary>
+    protected static string Json(ChannelDto channel) => System.Text.Json.JsonSerializer.Serialize(channel);
+
     protected Task<long> CountAsync(string table, Guid org) => Task.Run(async () =>
         (long)(await SqlAsync($"SELECT count(*) FROM {table} WHERE organization_id = @o", ("o", org)))!);
 
@@ -286,8 +289,8 @@ public sealed class ChannelCrudTests(AccountsFixture fixture) : ChannelsTest(fix
             () => UpdateAsync(owner, org, id, new UpdateChannelInput { Name = "Other", Target = "http://example.com/" }), "target", "scheme_not_allowed");
         await AssertFieldAsync(() => UpdateAsync(owner, org, id, new UpdateChannelInput { IsEnabled = new(true, null) }), "isEnabled", "required");
         await AssertFieldAsync(() => UpdateAsync(owner, org, id, new UpdateChannelInput { Scope = "x" }), "scope", "invalid_value");
-        Assert.Equal(changed, await ReadAsync(owner, org, id));
-        Assert.Equal(changed, await UpdateAsync(owner, org, id, new UpdateChannelInput()));
+        Assert.Equal(Json(changed), Json(await ReadAsync(owner, org, id)));
+        Assert.Equal(Json(changed), Json(await UpdateAsync(owner, org, id, new UpdateChannelInput())));
         Assert.Equal("channel.created(Webhook);channel.updated(scope, isEnabled)", await ChannelAuditAsync(org));
     }
 
@@ -400,7 +403,7 @@ public sealed class ChannelAccessTests(AccountsFixture fixture) : ChannelsTest(f
         Assert.Equal("https://hooks.example.com/…", list[hook].Target);
         Assert.Equal(manages ? owner.Email : owner.Email[..1] + "***@example.com", list[mail].Target);
         Assert.Equal((true, !manages), (list[hook].IsTargetMasked, list[mail].IsTargetMasked));
-        Assert.Equal(list[hook], await ReadAsync(user, org, hook, role));
+        Assert.Equal(Json(list[hook]), Json(await ReadAsync(user, org, hook, role)));
 
         var actions = new Func<Task>[]
         {

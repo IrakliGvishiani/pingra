@@ -49,7 +49,7 @@ public sealed class CreateMonitor(
                 var monitor = Monitor.Create(name!, target!, schedule!, expectations!, headers, timeProvider.GetUtcNow());
                 monitors.Add(monitor);
                 audit.Record("monitor.created", "monitor", monitor.Id);
-                return MonitorDto.From(monitor);
+                return MonitorDto.From(monitor, null);
             },
             ct);
     }

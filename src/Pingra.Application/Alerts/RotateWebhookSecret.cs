@@ -11,6 +11,7 @@ public sealed class RotateWebhookSecret(
     IAlertChannels channels,
     ITokenGenerator tokens,
     ISecretProtector protector,
+    ChannelPresenter presenter,
     AuditTrail audit,
     TimeProvider timeProvider)
 {
@@ -22,7 +23,7 @@ public sealed class RotateWebhookSecret(
             var secret = tokens.Create();
             channel.RotateSecret(protector.Protect(secret), timeProvider.GetUtcNow());
             audit.Record("channel.secret_rotated", "channel", channel.Id);
-            return new ChannelSecretDto(ChannelDto.From(channel, actor.Role), secret);
+            return new ChannelSecretDto(await presenter.DescribeAsync(channel, actor.Role, ct), secret);
         },
         ct);
 }

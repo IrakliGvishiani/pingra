@@ -73,6 +73,9 @@ public sealed class Monitor : ITenantEntity
     /// <summary>Since when the secret settings cannot be read. Owners and Admins were told then, and not again until it ends.</summary>
     public DateTimeOffset? ConfigErrorNotifiedAt { get; private set; }
 
+    /// <summary>Its secrets cannot be read. True until a check worked again, so also right after they were entered.</summary>
+    public bool NeedsSecretReentry => ConfigErrorNotifiedAt is not null;
+
     /// <summary>When somebody last asked for a check.</summary>
     public DateTimeOffset? CheckRequestedAt { get; private set; }
 

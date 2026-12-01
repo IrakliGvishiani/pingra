@@ -102,7 +102,7 @@ public sealed class MonitorCrudTests(AccountsFixture fixture) : MonitorsTest(fix
         var owner = await NewUserAsync();
         var monitor = await CreateAsync(await NewOrganizationAsync(owner), owner);
         Assert.Equal(
-            "body,bodyContains,createdAt,expectedStatus,failureThreshold,headers,id,intervalSeconds,isPaused,lastCheckedAt,lastErrorType,lastResponseMs,lastStatusCode,maxResponseMs,method,name,recoveryThreshold,state,timeoutSeconds,updatedAt,url",
+            "body,bodyContains,createdAt,expectedStatus,failureThreshold,headers,id,intervalSeconds,isPaused,lastCheckedAt,lastErrorType,lastResponseMs,lastStatusCode,maxResponseMs,method,name,needsSecretReentry,openIncidentId,recoveryThreshold,state,timeoutSeconds,updatedAt,url",
             string.Join(',', monitor.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
     }
 
@@ -444,10 +444,10 @@ public sealed class MonitorListTests(AccountsFixture fixture) : MonitorsTest(fix
         var list = await GetAsync(Root(org), owner);
         Assert.Equal(4, list.Json.GetProperty("totalCount").GetInt32());
         Assert.Equal(
-            ["id", "intervalSeconds", "isPaused", "lastCheckedAt", "lastErrorType", "lastResponseMs", "lastStatusCode", "method", "name", "state", "url"],
+            ["id", "intervalSeconds", "isPaused", "lastCheckedAt", "lastErrorType", "lastResponseMs", "lastStatusCode", "method", "name", "needsSecretReentry", "openIncidentId", "state", "url"],
             list.Json.GetProperty("items")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(
-            "{\"limit\":50,\"total\":4,\"paused\":0,\"unknown\":4,\"up\":0,\"down\":0}", list.Json.GetProperty("summary").GetRawText());
+            "{\"limit\":50,\"total\":4,\"paused\":0,\"unknown\":4,\"up\":0,\"down\":0,\"needsSecretReentry\":0}", list.Json.GetProperty("summary").GetRawText());
     }
 
     [Theory]
@@ -494,7 +494,7 @@ public sealed class MonitorListTests(AccountsFixture fixture) : MonitorsTest(fix
         var list = await GetAsync($"{Root(org)}?state=Down", owner);
         Assert.Equal(1, list.Json.GetProperty("totalCount").GetInt32());
         Assert.Equal(
-            "{\"limit\":50,\"total\":4,\"paused\":1,\"unknown\":2,\"up\":1,\"down\":1}", list.Json.GetProperty("summary").GetRawText());
+            "{\"limit\":50,\"total\":4,\"paused\":1,\"unknown\":2,\"up\":1,\"down\":1,\"needsSecretReentry\":0}", list.Json.GetProperty("summary").GetRawText());
     }
 
     [Fact]

@@ -23,6 +23,8 @@ public sealed class AlertChannel : ITenantEntity
 {
     public const int NameMaxLength = 100;
 
+    public static readonly TimeSpan TestInterval = TimeSpan.FromSeconds(10);
+
     private AlertChannel()
     {
     }
@@ -46,6 +48,9 @@ public sealed class AlertChannel : ITenantEntity
     public bool IsEnabled { get; private set; }
 
     public ChannelScope Scope { get; private set; }
+
+    /// <summary>When somebody last asked for a test message.</summary>
+    public DateTimeOffset? TestRequestedAt { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -93,6 +98,21 @@ public sealed class AlertChannel : ITenantEntity
 
         SigningSecret = signingSecret;
         UpdatedAt = now;
+    }
+
+    public void RequestTest(DateTimeOffset now)
+    {
+        if (!IsEnabled)
+        {
+            throw DomainException.Conflict(ErrorCodes.ChannelDisabled, "The channel is disabled.");
+        }
+
+        if (TestRequestedAt is { } last && now - last < TestInterval)
+        {
+            throw DomainException.Conflict(ErrorCodes.TestTooSoon, "Wait ten seconds between two tests of a channel.");
+        }
+
+        TestRequestedAt = now;
     }
 
     /// <summary>Enough to recognize it, too little to use it: b***@example.com, or scheme and host of a URL.</summary>

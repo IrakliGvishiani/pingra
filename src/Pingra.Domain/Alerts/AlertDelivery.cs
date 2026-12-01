@@ -104,6 +104,13 @@ public sealed class AlertDelivery : ITenantEntity
         return delivery;
     }
 
+    public static AlertDelivery ForTest(Guid id, AlertChannel channel, string payload, DateTimeOffset now)
+    {
+        var delivery = Create(id, channel.OrganizationId, AlertEvent.Test, payload, now);
+        delivery.ChannelId = channel.Id;
+        return delivery;
+    }
+
     public static AlertDelivery ForConfigurationError(Guid id, Monitor monitor, Guid userId, string payload, DateTimeOffset now)
     {
         var delivery = Create(id, monitor.OrganizationId, AlertEvent.ConfigurationError, payload, now);

@@ -29,6 +29,9 @@ public static class ErrorCodes
     public const string MonitorPaused = "monitor_paused";
     public const string ChannelNotFound = "channel_not_found";
     public const string ChannelHasNoSecret = "channel_has_no_secret";
+    public const string ChannelDisabled = "channel_disabled";
+    public const string TestTooSoon = "test_too_soon";
+    public const string IncidentNotFound = "incident_not_found";
     public const string TargetNotAMember = "target_not_a_member";
     public const string CheckNowTooSoon = "check_now_too_soon";
     public const string RangeNotSupportedYet = "range_not_supported_yet";

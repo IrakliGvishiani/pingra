@@ -96,5 +96,9 @@ public sealed class WebhookSignatureTests
         var reasons = typeof(Domain.Alerts.SendReasons).GetFields().Select(f => (string)f.GetValue(null)!).ToList();
         Assert.True(reasons.Count >= 11);
         Assert.All(reasons, r => Assert.Contains($"`{r}`", Docs(), StringComparison.Ordinal));
+
+        // The web client has a text for each of them (delivery-text.spec.ts).
+        var web = File.ReadAllText(Path.Combine(Root(), "web", "src", "testing", "reasons.ts"));
+        Assert.All(reasons, r => Assert.Contains($"'{r}'", web, StringComparison.Ordinal));
     }
 }

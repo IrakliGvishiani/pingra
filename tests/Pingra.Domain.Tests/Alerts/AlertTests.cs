@@ -107,6 +107,30 @@ public sealed class AlertChannelTests
         Assert.Null(NewEmail().TargetCiphertext);
     }
 
+    [Theory]
+    [InlineData(0, "test_too_soon")]
+    [InlineData(9.999, "test_too_soon")]
+    [InlineData(10, null)]
+    [InlineData(3600, null)]
+    public void One_test_in_ten_seconds(double seconds, string? code)
+    {
+        var channel = NewWebhook();
+        channel.RequestTest(_now);
+        Assert.Equal(_now, channel.TestRequestedAt);
+        var error = Record.Exception(() => channel.RequestTest(_now.AddSeconds(seconds))) as DomainException;
+        Assert.Equal(code, error?.Code);
+        Assert.Equal(code is null ? _now.AddSeconds(seconds) : _now, channel.TestRequestedAt);
+    }
+
+    [Fact]
+    public void A_disabled_channel_is_not_tested()
+    {
+        var channel = NewWebhook();
+        channel.SetEnabled(false, _now);
+        Assert.Equal((ErrorKind.Conflict, "channel_disabled"), (Assert.Throws<DomainException>(() => channel.RequestTest(_now)) is var e ? (e.Kind, e.Code) : default));
+        Assert.Null(channel.TestRequestedAt);
+    }
+
     [Fact]
     public void Only_webhooks_have_a_secret()
     {
@@ -182,6 +206,15 @@ public sealed class AlertDeliveryTests
     [InlineData(AlertEvent.ConfigurationError)]
     public void Other_events_do_not_belong_to_an_incident(AlertEvent alertEvent) => Assert.Throws<ArgumentException>(
         () => AlertDelivery.ForIncident(AlertDelivery.NewId(_now), NewIncident(), Guid.CreateVersion7(), alertEvent, "{}", _now));
+
+    [Fact]
+    public void A_test_belongs_to_nothing_but_its_channel()
+    {
+        var channel = AlertChannel.Email("Mail", EmailAddress.FromStorage("bob@example.com"), ChannelScope.AllMonitors, _now);
+        var delivery = AlertDelivery.ForTest(AlertDelivery.NewId(_now), channel, "{}", _now);
+        Assert.Equal((channel.Id, AlertEvent.Test, DeliveryStatus.Pending), (delivery.ChannelId!.Value, delivery.Event, delivery.Status));
+        Assert.Equal((null, null, null), (delivery.IncidentId, delivery.MonitorId, delivery.RecipientUserId));
+    }
 
     [Fact]
     public void A_configuration_error_goes_to_a_person_and_belongs_to_the_monitor()

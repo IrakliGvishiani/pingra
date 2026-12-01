@@ -148,6 +148,10 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("target_ciphertext");
 
+                    b.Property<DateTimeOffset?>("TestRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("test_requested_at");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(20)

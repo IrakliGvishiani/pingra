@@ -13,6 +13,7 @@ internal sealed class MonitorConfiguration : IEntityTypeConfiguration<Monitor>
     public void Configure(EntityTypeBuilder<Monitor> builder)
     {
         builder.ToTable("monitors");
+        builder.Ignore(m => m.NeedsSecretReentry);
         builder.Property(m => m.Name).HasMaxLength(MonitorName.MaxLength);
         builder.Property(m => m.Url).HasMaxLength(MonitorUrl.MaxLength);
         builder.Property(m => m.Headers)

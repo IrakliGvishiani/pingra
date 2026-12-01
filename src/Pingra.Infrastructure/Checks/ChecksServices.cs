@@ -38,10 +38,13 @@ public static class ChecksServices
     {
         services.AddScoped<IMonitorLock, LeaseStore>();
         services.AddScoped<IIncidents, IncidentStore>();
+        services.AddScoped<IIncidentQueries, IncidentStore>();
         services.AddScoped<IAlertOutbox, AlertOutboxStore>();
         services.AddScoped<IAlertAudience, AlertOutboxStore>();
         services.AddScoped<IAlertChannels, AlertChannelStore>();
-        services.AddScoped<IMonitorChannels, AlertChannelStore>();
+        services.AddScoped<IMonitorChannels, ChannelSelectionStore>();
+        services.AddScoped<IChannelMonitors, ChannelSelectionStore>();
+        services.AddScoped<ITestDeliveries, TestDeliveryStore>();
         services.AddScoped<IMemberDirectory, AlertChannelStore>();
         services.AddScoped<AlertEnqueuer>();
         services.AddScoped<IncidentTracker>();

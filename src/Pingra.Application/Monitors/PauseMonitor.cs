@@ -12,6 +12,7 @@ public sealed class PauseMonitor(
     IMonitorLock monitorLock,
     IncidentTracker incidents,
     AuditTrail audit,
+    MonitorPresenter presenter,
     TimeProvider timeProvider)
 {
     public Task<MonitorDto> ExecuteAsync(Guid id, CancellationToken ct) => mutation.RunAsync(
@@ -27,7 +28,7 @@ public sealed class PauseMonitor(
                 audit.Record("monitor.paused", "monitor", monitor.Id);
             }
 
-            return MonitorDto.From(monitor);
+            return await presenter.DescribeAsync(monitor, ct);
         },
         ct);
 }

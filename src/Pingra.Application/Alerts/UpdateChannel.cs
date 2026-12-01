@@ -1,3 +1,4 @@
+using Pingra.Application.Common;
 using Pingra.Application.Organizations;
 using Pingra.Application.Security;
 using Pingra.Domain.Alerts;
@@ -12,6 +13,9 @@ public sealed class UpdateChannel(
     IAlertChannels channels,
     ChannelInputReader reader,
     ISecretProtector protector,
+    IChannelMonitors monitors,
+    ChannelPresenter presenter,
+    IUnitOfWork unitOfWork,
     AuditTrail audit,
     TimeProvider timeProvider)
 {
@@ -51,14 +55,22 @@ public sealed class UpdateChannel(
                 changes.Add(("isEnabled", () => channel.SetEnabled(input.IsEnabled.Value!.Value, now)));
             }
 
+            var selected = input.MonitorIds.IsSet ? await reader.ReadMonitorsAsync(input.MonitorIds.Value, errors, ct) : null;
             FieldRules.ThrowIfAny(errors);
+            if (selected is not null)
+            {
+                await monitors.ReplaceAsync(channel.Id, selected, ct);
+                changes.Add(("monitorIds", () => { }));
+            }
+
             if (changes.Count > 0)
             {
                 changes.ForEach(change => change.Apply());
                 audit.Record("channel.updated", "channel", channel.Id, string.Join(", ", changes.Select(c => c.Field)));
             }
 
-            return ChannelDto.From(channel, actor.Role);
+            await unitOfWork.SaveAsync(ct);
+            return await presenter.DescribeAsync(channel, actor.Role, ct);
         },
         ct);
 

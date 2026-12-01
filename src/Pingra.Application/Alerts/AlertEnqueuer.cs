@@ -24,6 +24,15 @@ public sealed class AlertEnqueuer(IAlertOutbox outbox, IAlertAudience audience)
         }
     }
 
+    public async Task<AlertDelivery> EnqueueTestAsync(AlertChannel channel, DateTimeOffset now, CancellationToken ct)
+    {
+        var id = AlertDelivery.NewId(now);
+        var payload = AlertPayload.Write(id, AlertEvent.Test, null, null, await audience.DescribeOrganizationAsync(ct), now);
+        var delivery = AlertDelivery.ForTest(id, channel, payload, now);
+        outbox.Add(delivery);
+        return delivery;
+    }
+
     /// <summary>One message for each Owner and Admin. They are the ones who can enter a secret again and know the keys.</summary>
     public async Task EnqueueConfigurationErrorAsync(Monitor monitor, DateTimeOffset now, CancellationToken ct)
     {

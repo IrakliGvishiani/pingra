@@ -153,7 +153,7 @@ public sealed class MonitorUseCaseTests
         var results = new[]
         {
             created,
-            await new GetMonitor(_world).ExecuteAsync(created.Id, Ct),
+            await new GetMonitor(_world, new MonitorPresenter(_world)).ExecuteAsync(created.Id, Ct),
             await _world.Update().ExecuteAsync(created.Id, new UpdateMonitorInput { Name = "New" }, Ct),
             await _world.Pause().ExecuteAsync(created.Id, Ct),
             await _world.Resume().ExecuteAsync(created.Id, Ct),
@@ -207,7 +207,7 @@ public sealed class MonitorUseCaseTests
         var id = (await _world.Create().ExecuteAsync(Valid() with { Method = "HEAD" }, Ct)).Id;
         typeof(Monitor).GetProperty(nameof(Monitor.BodyContains))!.SetValue(_world.Monitors[0], "old");
 
-        Assert.Equal("old", (await new GetMonitor(_world).ExecuteAsync(id, Ct)).BodyContains);
+        Assert.Equal("old", (await new GetMonitor(_world, new MonitorPresenter(_world)).ExecuteAsync(id, Ct)).BodyContains);
         Assert.Equal("New", (await _world.Update().ExecuteAsync(id, new UpdateMonitorInput { Name = "New" }, Ct)).Name);
         Assert.Null((await _world.Update().ExecuteAsync(id, new UpdateMonitorInput { BodyContains = new(true, null) }, Ct)).BodyContains);
     }
@@ -245,7 +245,7 @@ public sealed class MonitorUseCaseTests
         var id = Guid.CreateVersion7();
         Func<Task>[] calls =
         [
-            () => new GetMonitor(_world).ExecuteAsync(id, Ct),
+            () => new GetMonitor(_world, new MonitorPresenter(_world)).ExecuteAsync(id, Ct),
             () => _world.Update().ExecuteAsync(id, new UpdateMonitorInput(), Ct),
             () => _world.Pause().ExecuteAsync(id, Ct),
             () => _world.Resume().ExecuteAsync(id, Ct),
@@ -302,12 +302,12 @@ public sealed class MonitorUseCaseTests
 
         public CreateMonitor Create() => new(Signed(_mutation), this, this, _reader, _trail, Clock);
 
-        public UpdateMonitor Update() => new(Signed(_mutation), this, this, _reader, _trail, Clock);
+        public UpdateMonitor Update() => new(Signed(_mutation), this, this, _reader, _trail, new MonitorPresenter(this), Clock);
 
         public PauseMonitor Pause() => new(
-            Signed(_mutation), this, this, new IncidentTracker(this, new AlertEnqueuer(this, this)), _trail, Clock);
+            Signed(_mutation), this, this, new IncidentTracker(this, new AlertEnqueuer(this, this)), _trail, new MonitorPresenter(this), Clock);
 
-        public ResumeMonitor Resume() => new(Signed(_mutation), this, _trail, Clock);
+        public ResumeMonitor Resume() => new(Signed(_mutation), this, _trail, new MonitorPresenter(this), Clock);
 
         public DeleteMonitor Delete() => new(Signed(_mutation), this, _trail);
 

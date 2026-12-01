@@ -15,7 +15,7 @@ namespace Pingra.Integration.Tests.Organizations;
 [Collection(AccountsCollection.Name)]
 public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest(fixture)
 {
-    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId);
+    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId, Guid ChannelId, Guid IncidentId);
 
     private async Task<Tenant> NewTenantAsync()
     {
@@ -41,7 +41,9 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
             """,
             ("m", monitor.Json.GetProperty("id").GetGuid()),
             ("o", org));
-        return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid(), monitor.Json.GetProperty("id").GetGuid());
+        return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid(), monitor.Json.GetProperty("id").GetGuid(),
+            (Guid)(await SqlAsync("SELECT id FROM alert_channels WHERE organization_id = @o", ("o", org)))!,
+            (Guid)(await SqlAsync("SELECT id FROM incidents WHERE organization_id = @o", ("o", org)))!);
     }
 
     /// <summary>Discovered from routing, so a new tenant endpoint is covered without touching this test.</summary>
@@ -56,11 +58,13 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         .Replace("{orgId:guid}", org.ToString(), StringComparison.Ordinal)
         .Replace("{userId:guid}", ids.Member.Id.ToString(), StringComparison.Ordinal)
         .Replace("{invitationId:guid}", ids.InvitationId.ToString(), StringComparison.Ordinal)
-        .Replace("{monitorId:guid}", ids.MonitorId.ToString(), StringComparison.Ordinal);
+        .Replace("{monitorId:guid}", ids.MonitorId.ToString(), StringComparison.Ordinal)
+        .Replace("{channelId:guid}", ids.ChannelId.ToString(), StringComparison.Ordinal)
+        .Replace("{incidentId:guid}", ids.IncidentId.ToString(), StringComparison.Ordinal);
 
     private static object? Body(HttpMethod method, Tenant ids) => method == HttpMethod.Get || method == HttpMethod.Delete
         ? null
-        : new { name = "Hacked", role = "Viewer", email = "x@example.com", userId = ids.Member.Id, url = "https://evil.example", intervalSeconds = 300 };
+        : new { name = "Hacked", role = "Viewer", email = "x@example.com", userId = ids.Member.Id, url = "https://evil.example", intervalSeconds = 300, type = "Webhook", target = "https://evil.example/", channelIds = Array.Empty<Guid>() };
 
     private async Task<string?> SnapshotAsync(Guid org) => (string?)await SqlAsync(
         """
@@ -82,10 +86,10 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     public void All_tenant_endpoints_are_discovered()
     {
         // Guards the discovery itself: an empty list would make the tests below pass vacuously.
-        Assert.Equal(21, TenantEndpoints().Count);
+        Assert.Equal(32, TenantEndpoints().Count);
         Assert.All(
             TenantEndpoints(),
-            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty)), StringComparison.Ordinal));
+            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty)), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -137,6 +141,18 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
             await PatchAsync($"{own}/members/{victim.Member.Id}", new { role = "Viewer" }, attacker.Owner), HttpStatusCode.NotFound, "member_not_found");
         AssertProblem(
             await PostAsync($"{own}/transfer-ownership", new { userId = victim.Member.Id }, attacker.Owner), HttpStatusCode.NotFound, "member_not_found");
+
+        AssertProblem(await GetAsync($"{own}/incidents/{victim.IncidentId}", attacker.Owner), HttpStatusCode.NotFound, "incident_not_found");
+        AssertProblem(await GetAsync($"{own}/channels/{victim.ChannelId}", attacker.Owner), HttpStatusCode.NotFound, "channel_not_found");
+        AssertProblem(await PatchAsync($"{own}/channels/{victim.ChannelId}", new { name = "Hacked" }, attacker.Owner), HttpStatusCode.NotFound, "channel_not_found");
+        AssertProblem(await DeleteAsync($"{own}/channels/{victim.ChannelId}", attacker.Owner), HttpStatusCode.NotFound, "channel_not_found");
+        AssertProblem(await PostAsync($"{own}/channels/{victim.ChannelId}/test", user: attacker.Owner), HttpStatusCode.NotFound, "channel_not_found");
+        AssertProblem(await PostAsync($"{own}/channels/{victim.ChannelId}/rotate-secret", user: attacker.Owner), HttpStatusCode.NotFound, "channel_not_found");
+        AssertProblem(await GetAsync($"{own}/monitors/{victim.MonitorId}/channels", attacker.Owner), HttpStatusCode.NotFound, "monitor_not_found");
+        AssertProblem(
+            await SendAsync(HttpMethod.Put, $"{own}/monitors/{victim.MonitorId}/channels", new { channelIds = Array.Empty<Guid>() }, attacker.Owner.AccessToken),
+            HttpStatusCode.NotFound,
+            "monitor_not_found");
 
         Assert.Equal(before, await SnapshotAsync(victim.Id));
     }

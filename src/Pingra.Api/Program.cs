@@ -1,6 +1,8 @@
+using Pingra.Api.Alerts;
 using Pingra.Api.Auth;
 using Pingra.Api.Diagnostics;
 using Pingra.Api.Health;
+using Pingra.Api.Incidents;
 using Pingra.Api.Monitors;
 using Pingra.Api.Organizations;
 using Pingra.Application;
@@ -66,6 +68,8 @@ var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
 api.MapOrganizationEndpoints();
 api.MapMonitorEndpoints();
+api.MapIncidentEndpoints();
+api.MapChannelEndpoints();
 
 if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {

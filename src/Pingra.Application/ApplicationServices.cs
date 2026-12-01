@@ -4,6 +4,7 @@ using Pingra.Application.Auth;
 using Pingra.Application.Checks;
 using Pingra.Application.Common;
 using Pingra.Application.Email;
+using Pingra.Application.Incidents;
 using Pingra.Application.Monitors;
 using Pingra.Application.Organizations;
 
@@ -63,7 +64,13 @@ public static class ApplicationServices
         services.AddScoped<ListChannels>();
         services.AddScoped<RotateWebhookSecret>();
         services.AddScoped<SetMonitorChannels>();
+        services.AddScoped<GetMonitorChannels>();
+        services.AddScoped<TestChannel>();
         services.AddScoped<ChannelInputReader>();
+        services.AddScoped<ChannelPresenter>();
+        services.AddScoped<MonitorPresenter>();
+        services.AddScoped<ListIncidents>();
+        services.AddScoped<GetIncident>();
         services.AddScoped<MonitorInputReader>();
         services.AddScoped<EmailJobHandler>();
         return services;

@@ -51,7 +51,7 @@ internal sealed class AlertOutboxStore(PingraDbContext db) : IAlertOutbox, IAler
         db.Organizations.Select(o => new OrganizationLabel(o.Id, o.Name, o.Slug.Value)).SingleAsync(ct);
 }
 
-internal sealed class AlertChannelStore(PingraDbContext db) : IAlertChannels, IMonitorChannels, IMemberDirectory
+internal sealed class AlertChannelStore(PingraDbContext db) : IAlertChannels, IMemberDirectory
 {
     public void Add(AlertChannel channel) => db.AlertChannels.Add(channel);
 
@@ -64,17 +64,6 @@ internal sealed class AlertChannelStore(PingraDbContext db) : IAlertChannels, IM
     public Task<PagedResult<AlertChannel>> ListAsync(PageRequest page, CancellationToken ct) =>
         db.AlertChannels.AsNoTracking().OrderBy(c => c.Name).ThenBy(c => c.Id).ToPageAsync(page, ct);
 
-    public async Task<IReadOnlyList<Guid>> FindExistingAsync(IReadOnlyCollection<Guid> channelIds, CancellationToken ct) =>
-        await db.AlertChannels.Where(c => channelIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
-
-    public async Task ReplaceAsync(Guid monitorId, IReadOnlyCollection<Guid> channelIds, CancellationToken ct)
-    {
-        var current = await db.MonitorAlertChannels.Where(s => s.MonitorId == monitorId).ToListAsync(ct);
-        db.MonitorAlertChannels.RemoveRange(current.Where(s => !channelIds.Contains(s.ChannelId)));
-        db.MonitorAlertChannels.AddRange(
-            channelIds.Except(current.Select(s => s.ChannelId)).Select(channelId => new MonitorAlertChannel(monitorId, channelId)));
-    }
-
     public Task<bool> IsConfirmedMemberAsync(string normalizedEmail, CancellationToken ct) =>
         db.OrganizationMembers.AnyAsync(
             m => db.Users.Any(u => u.Id == m.UserId && u.NormalizedEmail == normalizedEmail && u.EmailConfirmed), ct);
@@ -84,4 +73,49 @@ internal sealed class AlertChannelStore(PingraDbContext db) : IAlertChannels, IM
          join u in db.Users on m.UserId equals u.Id
          where m.UserId == userId && u.EmailConfirmed && (m.Role == OrganizationRole.Owner || m.Role == OrganizationRole.Admin)
          select u.Email).FirstOrDefaultAsync(ct);
+}
+
+/// <summary>Which monitors selected which channels, from both sides.</summary>
+internal sealed class ChannelSelectionStore(PingraDbContext db) : IMonitorChannels, IChannelMonitors
+{
+    async Task<IReadOnlyList<Guid>> IMonitorChannels.FindExistingAsync(IReadOnlyCollection<Guid> channelIds, CancellationToken ct) =>
+        await db.AlertChannels.Where(c => channelIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> FindSelectedAsync(Guid monitorId, CancellationToken ct) =>
+        await db.MonitorAlertChannels.Where(s => s.MonitorId == monitorId).OrderBy(s => s.ChannelId).Select(s => s.ChannelId).ToListAsync(ct);
+
+    async Task IMonitorChannels.ReplaceAsync(Guid monitorId, IReadOnlyCollection<Guid> channelIds, CancellationToken ct)
+    {
+        var current = await db.MonitorAlertChannels.Where(s => s.MonitorId == monitorId).ToListAsync(ct);
+        db.MonitorAlertChannels.RemoveRange(current.Where(s => !channelIds.Contains(s.ChannelId)));
+        db.MonitorAlertChannels.AddRange(
+            channelIds.Except(current.Select(s => s.ChannelId)).Select(channelId => new MonitorAlertChannel(monitorId, channelId)));
+    }
+
+    async Task<IReadOnlyList<Guid>> IChannelMonitors.FindExistingAsync(IReadOnlyCollection<Guid> monitorIds, CancellationToken ct) =>
+        await db.Monitors.Where(m => monitorIds.Contains(m.Id)).Select(m => m.Id).ToListAsync(ct);
+
+    public async Task<ILookup<Guid, Guid>> FindSelectedAsync(IReadOnlyCollection<Guid> channelIds, CancellationToken ct) =>
+        (await db.MonitorAlertChannels.AsNoTracking().Where(s => channelIds.Contains(s.ChannelId)).ToListAsync(ct))
+        .ToLookup(s => s.ChannelId, s => s.MonitorId);
+
+    async Task IChannelMonitors.ReplaceAsync(Guid channelId, IReadOnlyCollection<Guid> monitorIds, CancellationToken ct)
+    {
+        var current = await db.MonitorAlertChannels.Where(s => s.ChannelId == channelId).ToListAsync(ct);
+        db.MonitorAlertChannels.RemoveRange(current.Where(s => !monitorIds.Contains(s.MonitorId)));
+        db.MonitorAlertChannels.AddRange(
+            monitorIds.Except(current.Select(s => s.MonitorId)).Select(monitorId => new MonitorAlertChannel(monitorId, channelId)));
+    }
+}
+
+internal sealed class TestDeliveryStore(PingraDbContext db) : ITestDeliveries
+{
+    public async Task<IReadOnlyDictionary<Guid, AlertDelivery>> FindNewestAsync(IReadOnlyCollection<Guid> channelIds, CancellationToken ct)
+    {
+        var tests = db.AlertDeliveries.AsNoTracking()
+            .Where(d => d.Event == AlertEvent.Test && d.ChannelId != null && channelIds.Contains(d.ChannelId.Value));
+        return await tests
+            .Where(d => !tests.Any(newer => newer.ChannelId == d.ChannelId && newer.Id > d.Id)) // ids follow the time
+            .ToDictionaryAsync(d => d.ChannelId!.Value, ct);
+    }
 }

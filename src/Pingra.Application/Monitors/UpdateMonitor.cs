@@ -15,6 +15,7 @@ public sealed class UpdateMonitor(
     IPlans plans,
     MonitorInputReader reader,
     AuditTrail audit,
+    MonitorPresenter presenter,
     TimeProvider timeProvider)
 {
     public Task<MonitorDto> ExecuteAsync(Guid id, UpdateMonitorInput input, CancellationToken ct) => mutation.RunAsync(
@@ -90,7 +91,7 @@ public sealed class UpdateMonitor(
                 audit.Record("monitor.updated", "monitor", monitor.Id, string.Join(", ", ChangedFields(input)));
             }
 
-            return MonitorDto.From(monitor);
+            return await presenter.DescribeAsync(monitor, ct);
         },
         ct);
 

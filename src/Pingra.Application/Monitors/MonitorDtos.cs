@@ -28,10 +28,12 @@ public sealed record MonitorDto(
     int? LastStatusCode,
     int? LastResponseMs,
     string? LastErrorType,
+    Guid? OpenIncidentId,
+    bool NeedsSecretReentry,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
-    public static MonitorDto From(Monitor monitor) => new(
+    public static MonitorDto From(Monitor monitor, Guid? openIncidentId) => new(
         monitor.Id,
         monitor.Name.Value,
         monitor.Url.Value,
@@ -51,6 +53,8 @@ public sealed record MonitorDto(
         monitor.LastStatusCode,
         monitor.LastResponseMs,
         monitor.LastErrorType?.ToString(),
+        openIncidentId,
+        monitor.NeedsSecretReentry,
         monitor.CreatedAt,
         monitor.UpdatedAt);
 
@@ -68,10 +72,12 @@ public sealed record MonitorListItemDto(
     DateTimeOffset? LastCheckedAt,
     int? LastStatusCode,
     int? LastResponseMs,
-    string? LastErrorType);
+    string? LastErrorType,
+    Guid? OpenIncidentId,
+    bool NeedsSecretReentry);
 
 /// <summary>Counts of all monitors of the organization, regardless of filters. Limit comes from the plan.</summary>
-public sealed record MonitorSummaryDto(int Limit, int Total, int Paused, int Unknown, int Up, int Down);
+public sealed record MonitorSummaryDto(int Limit, int Total, int Paused, int Unknown, int Up, int Down, int NeedsSecretReentry);
 
 /// <summary>A page as everywhere, plus the summary.</summary>
 public sealed record MonitorListDto(
