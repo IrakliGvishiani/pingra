@@ -69,6 +69,11 @@ const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   body_contains_not_allowed_for_head: 'Responses to HEAD have no body to search. Use GET or POST.',
 };
 
+/** Check errors that need an explanation, because they are not about the target and somebody has to act. */
+const CHECK_NOTICES: Readonly<Record<string, string>> = {
+  ConfigurationError: "Pingra could not read the monitor's secret settings. Re-enter the secret headers.",
+};
+
 export function errorMessage(error: ApiError): string {
   if (error.code === 'plan_limit_reached' && error.usage) {
     return `Your plan allows ${error.usage.limit} monitors and ${error.usage.usage} are in use. Delete one to make room.`;
@@ -78,6 +83,10 @@ export function errorMessage(error: ApiError): string {
 
 export function fieldMessage(code: string): string {
   return lookup(FIELD_MESSAGES, code) ?? GENERIC_FIELD_ERROR;
+}
+
+export function checkNotice(errorType: string | null): string | null {
+  return errorType === null ? null : (lookup(CHECK_NOTICES, errorType) ?? null);
 }
 
 function lookup(messages: Readonly<Record<string, string>>, code: string): string | undefined {

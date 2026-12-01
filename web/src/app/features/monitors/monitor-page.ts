@@ -3,6 +3,7 @@ import { Component, DestroyRef, computed, effect, inject, input, signal, untrack
 import { MatButton } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { Router, RouterLink } from '@angular/router';
+import { checkNotice } from '../../core/api/error-messages';
 import { MonitorApi } from '../../core/api/monitor-api';
 import { MonitorDto } from '../../core/api/models';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
@@ -50,6 +51,9 @@ const AFTER_CHECK_NOW_MS = 2_000;
             never
           }
         </p>
+        @if (notice(); as message) {
+          <p class="notice" role="alert">{{ message }}</p>
+        }
         @if (organizationId(); as organization) {
           <app-monitor-results [organizationId]="organization" [monitorId]="m.id" [version]="version()" />
         }
@@ -98,6 +102,12 @@ const AFTER_CHECK_NOW_MS = 2_000;
     dd {
       overflow-wrap: anywhere;
     }
+    .notice {
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
     pre {
       overflow: auto;
       max-height: 20rem;
@@ -142,6 +152,7 @@ export class MonitorPage {
     const answer = m?.lastStatusCode === null ? [] : [`${m?.lastStatusCode} in ${m?.lastResponseMs} ms`];
     return [...(m?.lastErrorType ? [m.lastErrorType] : []), ...answer].join(', ');
   });
+  protected readonly notice = computed(() => checkNotice(this.monitor.value()?.lastErrorType ?? null));
   private readonly clock = inject(CLOCK);
   private cancelSoon: (() => void) | null = null;
 

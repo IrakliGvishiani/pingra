@@ -174,6 +174,35 @@ describe('Monitor detail with results', () => {
     });
   }
 
+  for (const role of ['Owner', 'Viewer'] as const) {
+    it(`explains to a ${role} that the secret settings cannot be read`, async () => {
+      await open(role);
+      await answer([checkResult({ success: false, statusCode: null, responseMs: null, errorType: 'ConfigurationError' })], {
+        monitor: { lastCheckedAt: '2026-11-29T12:00:00Z', lastErrorType: 'ConfigurationError', state: 'Up' },
+      });
+      const alert = element().querySelector('[role=alert]')!;
+      expect(alert.textContent!.trim()).toBe("Pingra could not read the monitor's secret settings. Re-enter the secret headers.");
+      expect(element().querySelector('app-monitor-badges')!.textContent).toContain('Up');
+      expect(element().querySelector('tbody')!.textContent).toContain('Failed');
+    });
+  }
+
+  it('explains nothing special about other errors', async () => {
+    await open();
+    await answer([], { monitor: { lastCheckedAt: '2026-11-29T12:00:00Z', lastErrorType: 'Timeout' } });
+    expect(element().querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('withdraws the explanation after the next successful check', async () => {
+    await open();
+    await answer([], { monitor: { lastCheckedAt: '2026-11-29T12:00:00Z', lastErrorType: 'ConfigurationError' } });
+    expect(element().querySelector('[role=alert]')).not.toBeNull();
+    env.clock.advance(15_000);
+    await settle();
+    await answer([], { monitor: { lastCheckedAt: '2026-11-29T12:01:00Z', lastStatusCode: 200, lastResponseMs: 5 } });
+    expect(element().querySelector('[role=alert]')).toBeNull();
+  });
+
   describe('polling', () => {
     it('refreshes every 15 seconds without hiding what is shown', async () => {
       await open();
