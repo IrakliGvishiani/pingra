@@ -111,3 +111,70 @@ jobs:
 
       - name: Start, check, refuse placeholder keys, tear down
         run: bash scripts/app-profile-smoke.sh
+
+  # Started by hand only. The smoke flow in headless Chromium against the compose stack (Development settings, so that the
+  # placeholder keys of the repository are enough) and the development server of the web client.
+  e2e-smoke:
+    name: End-to-end smoke flow (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_DISABLE_ENV_FILE: "1"
+      # The browser and this job see the demo target on the host, the Worker sees it in the network of compose.
+      DEMO_URL: http://localhost:5090
+      DEMO_TARGET_URL: http://demo-target:8080
+      PRO_PLAN_COMMAND: >-
+        docker compose exec -T postgres psql -U pingra -d pingra -c
+        "UPDATE organizations SET plan_id = (SELECT id FROM plans WHERE name = 'Pro') WHERE slug = '{slug}'"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Start the stack
+        run: docker compose --profile app up -d --build
+
+      - name: Install the web client and Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Start the web client
+        working-directory: web
+        run: |
+          nohup npm start > "$RUNNER_TEMP/web.log" 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -sf -o /dev/null http://localhost:4200/ && curl -sf -o /dev/null http://127.0.0.1:5080/health/ready; then exit 0; fi
+            sleep 2
+          done
+          echo "The web client or the API did not start."
+          exit 1
+
+      - name: Smoke flow
+        working-directory: web
+        run: npm run smoke
+
+      - name: Logs
+        if: failure()
+        run: |
+          docker compose --profile app ps --all
+          docker compose --profile app logs --no-color --timestamps
+          cat "$RUNNER_TEMP/web.log" || true
+
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots
+          path: web/e2e/screenshots
+          if-no-files-found: ignore
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile app down --volumes --remove-orphans

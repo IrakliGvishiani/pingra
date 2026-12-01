@@ -1,6 +1,6 @@
 // Scripted smoke flow in headless Chromium against the real API, web client and Mailpit.
 //   WEB_URL (http://localhost:4200)  MAILPIT_URL (http://127.0.0.1:8025)  SHOTS (folder for screenshots)
-//   DEMO_URL (http://localhost:5090) and PRO_PLAN_COMMAND (a shell command that moves the organization {slug} to the Pro plan of
+//   DEMO_URL (http://localhost:5090), DEMO_TARGET_URL (the same as the Worker sees it) and PRO_PLAN_COMMAND (a shell command that moves the organization {slug} to the Pro plan of
 //   the test database; plans cannot be changed through the API yet). Needs API, Worker and DemoTarget.
 import { mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -11,6 +11,8 @@ const WEB = process.env.WEB_URL ?? 'http://localhost:4200';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const SHOTS = process.env.SHOTS ?? 'e2e/screenshots';
 const DEMO = process.env.DEMO_URL ?? 'http://localhost:5090';
+// How the Worker reaches the same demo target. Different when it runs in a container.
+const TARGET = process.env.DEMO_TARGET_URL ?? DEMO;
 const PRO_PLAN = process.env.PRO_PLAN_COMMAND;
 const PASSWORD = 'Change_Me-1234!';
 const id = Date.now().toString(36);
@@ -146,7 +148,7 @@ try {
   const newMonitor = async (name) => {
     await a.page.goto(`${monitors}/new`);
     await fill(a.page, 'name', name);
-    await fill(a.page, 'url', `${DEMO}/ok`);
+    await fill(a.page, 'url', `${TARGET}/ok`);
   };
 
   await a.page.goto(`${WEB}/o/acme-${id}/overview`);
@@ -156,7 +158,7 @@ try {
   await shot(a.page, 'monitors-empty');
   await a.page.getByRole('link', { name: 'New monitor' }).click();
   await fill(a.page, 'name', 'Checkout');
-  await fill(a.page, 'url', `${DEMO}/ok`);
+  await fill(a.page, 'url', `${TARGET}/ok`);
   await a.page.locator('mat-select[formControlName=intervalSeconds]').click();
   check((await a.page.getByRole('option').first().textContent()).trim() === '5 minutes', 'only intervals of the plan are offered');
   await a.page.keyboard.press('Escape');
@@ -240,10 +242,10 @@ try {
     await row(name).getByRole('link', { name: `Edit ${name}` }).click();
     await a.page.locator('app-headers-editor [formControlName=value]').waitFor();
   };
-  const other = new URL(DEMO);
+  const other = new URL(TARGET);
   other.port = String(Number(other.port) + 1);
   await edit('Checkout 2');
-  await fill(a.page, 'url', `${DEMO}/ok?path=only`);
+  await fill(a.page, 'url', `${TARGET}/ok?path=only`);
   check(await a.page.getByText('leave empty to keep').isVisible(), 'another path keeps the stored secret');
   await fill(a.page, 'url', `${other.origin}/ok`);
   await a.page.getByText('The address leads to another server.').waitFor();
