@@ -24,10 +24,11 @@ public sealed class CheckStatisticsTests
     public void Without_any_answer_there_are_no_times() =>
         Assert.Equal(new CheckStatistics(2, 2, 0, null, null, null, null), CheckStatistics.Of([Fail(), Fail()]));
 
-    [Fact]
-    public void Internal_errors_are_not_counted() => Assert.Equal(
-        new CheckStatistics(1, 0, 100, 10, 10, 10, 10),
-        CheckStatistics.Of([Ok(10), Fail(CheckErrorType.InternalError), Fail(CheckErrorType.InternalError)]));
+    [Theory]
+    [InlineData(CheckErrorType.InternalError)]
+    [InlineData(CheckErrorType.ConfigurationError)]
+    public void Faults_of_pingra_are_not_counted(CheckErrorType type) => Assert.Equal(
+        new CheckStatistics(1, 0, 100, 10, 10, 10, 10), CheckStatistics.Of([Ok(10), Fail(type), Fail(type)]));
 
     [Theory]
     [InlineData(1, 1)]

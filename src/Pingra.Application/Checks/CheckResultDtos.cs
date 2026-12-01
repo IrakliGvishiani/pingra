@@ -4,7 +4,7 @@ namespace Pingra.Application.Checks;
 public sealed record CheckResultDto(
     long Id, DateTimeOffset CheckedAt, bool Success, int? StatusCode, int? ResponseMs, string? ErrorType, string? ErrorMessage);
 
-/// <summary>Everything after Failures is null when there is nothing to calculate from. Internal errors are not counted.</summary>
+/// <summary>Everything after Failures is null when there is nothing to calculate from. InternalError and ConfigurationError are not counted.</summary>
 public sealed record MonitorStatsDto(
     string Range,
     DateTimeOffset From,

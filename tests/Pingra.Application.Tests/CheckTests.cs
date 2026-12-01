@@ -182,6 +182,8 @@ public sealed class RunCheckTests
     {
         var outcome = await UseCase(new UnreadableProtector()).ExecuteAsync(Create(), Ct);
         Assert.Equal(CheckErrorType.ConfigurationError, outcome.Failure?.Type);
+        Assert.Equal("Pingra could not read the monitor's secret settings. Re-enter the secret headers.", outcome.Failure!.Message);
+        Assert.False(outcome.AffectsState);
         Assert.DoesNotContain("X-Token", outcome.Failure!.Message, StringComparison.Ordinal);
         Assert.Null(_executor.Request);
     }

@@ -506,7 +506,7 @@ public sealed class CheckRunnerTests(PostgresFixture postgres) : CheckEngineTest
     [Fact]
     public async Task An_unreadable_secret_is_a_result_and_the_loop_goes_on()
     {
-        var broken = await NewMonitorAsync(10, headers: MonitorHeader.Secret("X-Token", new ProtectedValue("v1:gone:AAAA")));
+        var broken = await NewMonitorAsync(10, failures: 1, headers: MonitorHeader.Secret("X-Token", new ProtectedValue("v1:gone:AAAA")));
         var fine = await NewMonitorAsync(5);
         var node = NewNode();
         await node.Runner.StartAsync(Ct);
@@ -517,6 +517,9 @@ public sealed class CheckRunnerTests(PostgresFixture postgres) : CheckEngineTest
         var message = (string)(await SqlAsync("SELECT error_message FROM check_results WHERE monitor_id = @id", ("id", broken)))!;
         Assert.DoesNotContain("X-Token", message, StringComparison.Ordinal);
         Assert.DoesNotContain("v1:", message, StringComparison.Ordinal);
+        var monitor = await ReadAsync(broken);
+        Assert.Equal((MonitorState.Unknown, 0, CheckErrorType.ConfigurationError), (monitor.State, monitor.ConsecutiveFailures, monitor.LastErrorType));
+        Assert.True(monitor.NextRunAt > Now.AddMinutes(4));
         Assert.Equal(MonitorState.Up, (await ReadAsync(fine)).State);
         Assert.Single(Executor.Requests);
     }

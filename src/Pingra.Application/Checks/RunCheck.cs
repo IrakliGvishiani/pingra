@@ -25,7 +25,7 @@ public sealed partial class RunCheck(
         catch (SecretUnreadableException)
         {
             return CheckOutcome.Failed(new CheckFailure(
-                CheckErrorType.ConfigurationError, "A secret header cannot be read. Enter its value again."));
+                CheckErrorType.ConfigurationError, "Pingra could not read the monitor's secret settings. Re-enter the secret headers."));
         }
 
         var exchange = await executor.ExecuteAsync(

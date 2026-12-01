@@ -4,7 +4,7 @@ namespace Pingra.Domain.Checks;
 public sealed record CheckSample(bool Success, int? ResponseMs, CheckErrorType? ErrorType);
 
 /// <summary>
-/// Figures about a set of results. Internal errors say nothing about the target, so they are left out. Null means that
+/// Figures about a set of results. Faults of Pingra say nothing about the target, so they are left out. Null means that
 /// there is nothing to calculate from.
 /// </summary>
 public sealed record CheckStatistics(
@@ -12,7 +12,7 @@ public sealed record CheckStatistics(
 {
     public static CheckStatistics Of(IEnumerable<CheckSample> samples)
     {
-        var counted = samples.Where(s => s.ErrorType is not CheckErrorType.InternalError).ToList();
+        var counted = samples.Where(s => s.ErrorType?.ConcernsTarget() ?? true).ToList();
         var failures = counted.Count(s => !s.Success);
         var times = counted.Where(s => s.ResponseMs is not null).Select(s => s.ResponseMs!.Value).Order().ToList();
         return new CheckStatistics(

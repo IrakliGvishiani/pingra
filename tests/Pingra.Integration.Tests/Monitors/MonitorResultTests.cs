@@ -112,6 +112,7 @@ public sealed class MonitorStatsTests(AccountsFixture fixture) : ResultsTest(fix
         await AddResultAsync(org, id, 6, 300);
         await AddResultAsync(org, id, 7, null, "Timeout", null);
         await AddResultAsync(org, id, 8, null, "InternalError", null);
+        await AddResultAsync(org, id, 9, null, "ConfigurationError", null);
         await AddResultAsync(org, id, 120, 1000);
         await AddResultAsync(org, id, 25 * 60, 5000);
 

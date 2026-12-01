@@ -82,13 +82,35 @@ public sealed class MonitorCheckTests
         Assert.Equal("Down!WentDown", Run(monitor, "F"));
     }
 
+    public static TheoryData<CheckErrorType> ErrorTypes() => [.. Enum.GetValues<CheckErrorType>()];
+
+    /// <summary>A new type has to be decided on here.</summary>
     [Theory]
-    [InlineData(CheckErrorType.InternalError, false)]
-    [InlineData(CheckErrorType.ConfigurationError, true)]
-    [InlineData(CheckErrorType.Timeout, true)]
-    [InlineData(CheckErrorType.Blocked, true)]
-    public void Only_an_internal_error_says_nothing_about_the_target(CheckErrorType type, bool affects) =>
+    [MemberData(nameof(ErrorTypes))]
+    public void Only_faults_of_pingra_say_nothing_about_the_target(CheckErrorType type)
+    {
+        var affects = type is not (CheckErrorType.InternalError or CheckErrorType.ConfigurationError);
         Assert.Equal(affects, CheckOutcome.Failed(new CheckFailure(type, "x")).AffectsState);
+
+        var monitor = Create(1, 1);
+        Run(monitor, "S");
+        Assert.Equal(affects ? StateTransition.WentDown : StateTransition.None, monitor.RecordCheck(CheckOutcome.Failed(new CheckFailure(type, "x")), _now));
+        Assert.Equal(affects ? MonitorState.Down : MonitorState.Up, monitor.State);
+        Assert.Equal(type, monitor.LastErrorType);
+    }
+
+    [Fact]
+    public void An_unreadable_key_takes_no_monitor_down_however_long_it_lasts()
+    {
+        var monitor = Create(1, 1);
+        var unreadable = CheckOutcome.Failed(new CheckFailure(CheckErrorType.ConfigurationError, "x"));
+        for (var i = 0; i < 50; i++)
+        {
+            Assert.Equal(StateTransition.None, monitor.RecordCheck(unreadable, _now.AddMinutes(i)));
+        }
+
+        Assert.Equal((MonitorState.Unknown, 0), (monitor.State, monitor.ConsecutiveFailures));
+    }
 
     [Fact]
     public void Threshold_ten_needs_exactly_ten()

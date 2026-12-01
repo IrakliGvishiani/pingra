@@ -17,6 +17,16 @@ public enum CheckErrorType
     InternalError,
 }
 
+public static class CheckErrorTypes
+{
+    /// <summary>
+    /// False for faults of Pingra: a bug, or a key that cannot read the stored secrets. They are recorded, but they say
+    /// nothing about the target, so they never move a monitor, open an incident or count in the uptime.
+    /// </summary>
+    public static bool ConcernsTarget(this CheckErrorType type) =>
+        type is not (CheckErrorType.InternalError or CheckErrorType.ConfigurationError);
+}
+
 /// <summary>
 /// Why a check failed. Messages are written by this application. They never contain header values, bodies, resolved
 /// addresses or query strings, because results are stored and shown.
@@ -57,7 +67,7 @@ public sealed record CheckOutcome
     public bool Success => Failure is null;
 
     /// <summary>False when the check says nothing about the target, so that a fault of ours never takes a monitor down.</summary>
-    public bool AffectsState => Failure?.Type is not CheckErrorType.InternalError;
+    public bool AffectsState => Failure?.Type.ConcernsTarget() ?? true;
 
     public int? StatusCode { get; }
 
