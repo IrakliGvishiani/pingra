@@ -131,12 +131,14 @@ Checks reach private addresses only for `localhost` and `demo-target`, and only 
 dotnet test                       # all .NET tests; needs Docker for the Testcontainers tests
 cd web && npm test                # Angular unit tests in headless Chromium
 cd web && npm run build           # production build
-cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API and `npm start`
+cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API, Worker, DemoTarget and `npm start`
 bash scripts/app-profile-smoke.sh   # the app profile in Production with throwaway keys; own compose project and ports
 ```
 
 `tests/shared` holds what both sides use: the test vectors of the expected-status grammar are read by the .NET and the web
 tests, so the two parsers cannot drift apart.
+
+At the end of phase 3: 623 domain, 120 application and 719 integration tests (.NET, 1462 together) and 483 web tests.
 
 The first web test run needs Playwright's Chromium: `cd web && npx playwright install chromium`.
 `global.json` switches `dotnet test` to Microsoft.Testing.Platform; run one project with
@@ -197,6 +199,13 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 - **No rate limiting until phase 6.** Emails can be requested in bulk, and an account whose address is known can be
   locked for 15 minutes at a time.
+- **No incidents and alerts until phase 4.** A monitor changes its state, and nobody is told.
+- Raw results are kept forever until phase 5, and statistics cover at most 24 hours.
+- Faults of Pingra (`InternalError`, and `ConfigurationError` when a stored secret cannot be read) are listed as failed results, but they
+  change no state and are not part of the uptime. A monitor that cannot be checked therefore keeps its last state.
+- A check on request that arrives while the monitor is being checked does not lead to a second check.
+- Only the page of a monitor refreshes itself. The list and the overview are as old as their last load.
+- The smoke flow needs a command that moves its organization to the Pro plan, because plans cannot be changed through the API.
 - Auth emails are queued in memory and lost when the process crashes. They move to the outbox in phase 4.
 - Unconfirmed accounts are not purged yet.
 - `POST /api/v1/invitations/preview` is anonymous: whoever holds an invitation link sees the organization name, the role

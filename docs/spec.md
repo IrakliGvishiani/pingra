@@ -150,8 +150,8 @@ target, schedule, expectations or headers) and `last_status_code`, `last_respons
 is held and the version is unchanged. Incidents and outbox rows follow in phase 4; until then a check returns a `StateTransition`.
 
 Results and check-now: `results` are paged, the newest first, `from` included and `to` not. `stats` knows `1h` and `24h` and is calculated from
-raw rows; `InternalError` is not counted. `check-now` makes a monitor due, once in 10 s. An `InternalError` (a fault of Pingra) is recorded
-and changes neither state nor counters, and neither does a result that arrives while the monitor is paused. The Worker waits until the
+raw rows; `InternalError` and `ConfigurationError` are not counted. `check-now` makes a monitor due, once in 10 s. An `InternalError` (a fault of Pingra) or
+`ConfigurationError` (a stored secret cannot be read) is recorded and changes neither state nor counters, and neither does a result that arrives while the monitor is paused. The Worker waits until the
 migrations are applied.
 
 ### 6.2 Check execution

@@ -39,6 +39,8 @@ drained, the connection is closed.
 
 **Results are data.** The executor returns an answer or a failure and throws only for cancellation. Messages are our own,
 at most 200 characters, without addresses, headers, bodies or URLs. An unreadable secret is a `ConfigurationError`.
+Like `InternalError` it is a fault of Pingra (`ConcernsTarget` is false): recorded and explained to the user, but it moves no state, opens
+no incident and is not part of the uptime. Otherwise a wrong key would report every monitor with a secret as down.
 
 **Rules are separate objects** (`ICheckRule`). A new expectation is a new class and a registration. The first rule that fails
 is reported: status, time, text.

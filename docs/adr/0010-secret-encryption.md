@@ -56,6 +56,7 @@ There is no job that re-encrypts all rows. It is needed before an old key can be
 ## Consequences
 
 - **Key loss** makes every stored secret unreadable for good. Keys have to be backed up separately from the database.
+  Monitors with secrets then stop being checked (`ConfigurationError`) and keep their last state.
 - **No HSM or KMS.** Keys are in the memory and the configuration of both processes. Whoever controls one of them, or
   can read its environment, can decrypt everything. The encryption protects database files, dumps and backups.
 - **Not bound to the row.** A ciphertext does not name its monitor or header, so somebody with write access to the
