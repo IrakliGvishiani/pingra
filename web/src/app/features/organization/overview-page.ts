@@ -1,15 +1,17 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
+import { IncidentApi } from '../../core/api/incident-api';
 import { MonitorApi } from '../../core/api/monitor-api';
-import { MonitorListDto } from '../../core/api/models';
+import { IncidentListItemDto, MonitorListDto, Page } from '../../core/api/models';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
 import { OrganizationErrors } from '../../core/organizations/organization-errors';
 import { Loadable } from '../../core/ui/loadable';
 import { StatePanel } from '../../core/ui/state-panel';
+import { RecentIncidents } from '../incidents/recent-incidents';
 
 @Component({
-  imports: [MatCardModule, RouterLink, StatePanel],
+  imports: [MatCardModule, RouterLink, StatePanel, RecentIncidents],
   template: `
     <h1>{{ organization()?.name }}</h1>
     <app-state-panel [loading]="monitors.loading()" [error]="monitors.error()" (retry)="load()">
@@ -21,10 +23,19 @@ import { StatePanel } from '../../core/ui/state-panel';
           </mat-card>
         }
       </div>
+      @if (needsSecrets(); as count) {
+        <p class="notice" role="alert">
+          Pingra cannot read the secret settings of {{ count === 1 ? 'one monitor' : count + ' monitors' }}.
+          <a [routerLink]="['/o', organization()?.slug, 'monitors']">Show monitors</a>
+        </p>
+      }
       <p>
         {{ usage() }} <a [routerLink]="['/o', organization()?.slug, 'monitors']">Show monitors</a>
       </p>
     </app-state-panel>
+    @if (organization(); as org) {
+      <app-recent-incidents [organizationId]="org.id" [slug]="org.slug" />
+    }
     <section aria-labelledby="plan">
       <h2 id="plan">Plan: {{ organization()?.plan?.name }}</h2>
       <dl class="limits">
@@ -38,6 +49,15 @@ import { StatePanel } from '../../core/ui/state-panel';
     </section>
   `,
   styles: `
+    .notice {
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+    .notice a {
+      color: inherit;
+    }
     .count {
       margin: 0;
       font: var(--mat-sys-headline-medium);
@@ -46,10 +66,12 @@ import { StatePanel } from '../../core/ui/state-panel';
 })
 export class OverviewPage {
   private readonly api = inject(MonitorApi);
+  private readonly incidents = inject(IncidentApi);
   private readonly errors = inject(OrganizationErrors);
   protected readonly organization = inject(CurrentOrganization).organization;
 
   protected readonly monitors = new Loadable<MonitorListDto>();
+  protected readonly openIncidents = new Loadable<Page<IncidentListItemDto>>();
   private readonly organizationId = computed(() => this.organization()?.id ?? null);
   private readonly summary = computed(() => this.monitors.value()?.summary ?? null);
   protected readonly cards = computed(() => {
@@ -61,9 +83,12 @@ export class OverviewPage {
           { label: 'Down', value: summary.down },
           { label: 'Unknown', value: summary.unknown },
           { label: 'Paused', value: summary.paused },
+          { label: 'Open incidents', value: this.openIncidents.value()?.totalCount ?? '–' },
+          ...(summary.needsSecretReentry > 0 ? [{ label: 'Secrets unreadable', value: summary.needsSecretReentry }] : []),
         ]
       : [];
   });
+  protected readonly needsSecrets = computed(() => this.summary()?.needsSecretReentry ?? 0);
   protected readonly usage = computed(() => {
     const summary = this.summary();
     return summary ? `${summary.total} of ${summary.limit} monitors used.` : '';
@@ -93,8 +118,11 @@ export class OverviewPage {
   protected async load(): Promise<void> {
     const id = this.organizationId();
     if (id !== null) {
-      // Only the summary is needed, and it comes with every page.
-      const error = await this.monitors.load(this.api.list(id, { page: 1, pageSize: 1 }));
+      // Only the numbers are needed, and they come with every page. Without the incidents the rest is still shown.
+      const [error] = await Promise.all([
+        this.monitors.load(this.api.list(id, { page: 1, pageSize: 1 })),
+        this.openIncidents.load(this.incidents.list(id, { page: 1, pageSize: 1, status: 'Open' })),
+      ]);
       if (error?.status === 404) {
         await this.errors.handle(error);
       }

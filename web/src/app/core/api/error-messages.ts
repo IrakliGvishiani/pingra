@@ -1,4 +1,5 @@
 import { ApiError } from './api-error';
+import { DeliveryStatus } from './models';
 
 /** The only place where codes of the API become text for people. */
 
@@ -34,7 +35,12 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   invitation_already_accepted: 'This invitation was already accepted.',
 
   monitor_not_found: 'This monitor does not exist any more.',
-  plan_limit_reached: 'Your plan does not allow more monitors.',
+  incident_not_found: 'This incident does not exist any more.',
+  channel_not_found: 'This channel does not exist any more.',
+  channel_disabled: 'This channel is disabled. Enable it to send a test.',
+  channel_has_no_secret: 'Only webhook channels have a signing secret.',
+  test_too_soon: 'Please wait ten seconds between two tests of a channel.',
+  plan_limit_reached: 'Your plan does not allow more.',
   check_now_too_soon: 'Please wait ten seconds between two requested checks.',
   monitor_paused: 'This monitor is paused. Resume it to check it.',
   range_not_supported_yet: 'This period is not available yet.',
@@ -55,7 +61,11 @@ const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   password_policy: 'This password does not meet the rules.',
   mismatch: 'This does not match.',
 
-  scheme_not_allowed: 'Use an HTTP or HTTPS address.',
+  scheme_not_allowed: 'This scheme is not allowed. Webhooks need HTTPS, monitors HTTP or HTTPS.',
+  target_not_a_member: 'Only confirmed members of this organization can receive alerts.',
+  masked_target: 'Enter the complete URL, or leave this empty to keep the stored one.',
+  webhook_scheme: 'Use an HTTPS address.',
+  webhook_credentials: 'Remove the user name and password from the address.',
   credentials_not_allowed: 'Remove the user name and password from the address. Use a secret header instead.',
   interval_below_plan_minimum: 'Your plan does not allow such a short interval.',
   exceeds_interval: 'The timeout must not be longer than the interval.',
@@ -74,9 +84,82 @@ const CHECK_NOTICES: Readonly<Record<string, string>> = {
   ConfigurationError: "Pingra could not read the monitor's secret settings. Re-enter the secret headers.",
 };
 
+/** Why a monitor is down. */
+const CAUSES: Readonly<Record<string, string>> = {
+  Timeout: 'No complete answer in time',
+  Dns: 'The host name could not be resolved',
+  Connect: 'The connection failed',
+  Tls: 'The secure connection failed',
+  UnexpectedStatus: 'Unexpected status code',
+  TooSlow: 'The answer was too slow',
+  BodyMismatch: 'The response did not contain the expected text',
+  Blocked: 'The target address is not allowed',
+  TooManyRedirects: 'Too many redirects',
+};
+
+const RESOLVED: Readonly<Record<string, string>> = {
+  Recovered: 'the monitor recovered',
+  MonitorPaused: 'the monitor was paused',
+};
+
+/** Why a message did not arrive (SendReasons of the API). */
+const DELIVERY_REASONS: Readonly<Record<string, string>> = {
+  channel_disabled: 'the channel was disabled',
+  channel_deleted: 'the channel was deleted',
+  recipient_not_a_member: 'the recipient is not a confirmed member any more',
+  redirect_not_followed: 'the receiver answered with a redirect, which is never followed',
+  timeout: 'the receiver did not answer in time',
+  email_failed: 'the mail server did not accept the message',
+  blocked: 'the address or port of the target is not allowed',
+  url_invalid: 'the stored target is not a valid URL',
+  dns_failed: 'the host name of the receiver could not be resolved',
+  tls_failed: 'the secure connection to the receiver failed',
+  connect_failed: 'the receiver could not be reached',
+  secret_unreadable: 'Pingra could not read the settings of the channel. Edit the channel and enter its target again',
+  interrupted: 'Pingra was interrupted while sending',
+  internal_error: 'something went wrong on our side',
+};
+
+const UNKNOWN_REASON = 'the reason is unknown';
+
+function deliveryReason(code: string | null): string {
+  const status = /^status_(\d{3})$/.exec(code ?? '');
+  return status ? `the receiver answered with status ${status[1]}` : (lookup(DELIVERY_REASONS, code ?? '') ?? UNKNOWN_REASON);
+}
+
+export interface DeliveryState {
+  readonly status: DeliveryStatus;
+  readonly attempts: number;
+  readonly lastError: string | null;
+}
+
+/** What happened to a message, in words, for every status of the outbox. */
+export function deliveryText({ status, attempts, lastError }: DeliveryState): string {
+  switch (status) {
+    case 'Sent':
+      return attempts > 1 ? `Delivered after ${attempts} attempts.` : 'Delivered.';
+    case 'Pending':
+      return attempts > 0 ? `Not delivered yet: ${deliveryReason(lastError)}. It is tried again.` : 'Waiting to be sent.';
+    case 'Failed':
+      return `Not delivered yet: ${deliveryReason(lastError)}. It is tried again.`;
+    case 'Dead':
+      return `Not delivered, and not tried again: ${deliveryReason(lastError)}.`;
+    default:
+      return 'The state of this message is unknown.';
+  }
+}
+
+export function causeText(cause: string): string {
+  return lookup(CAUSES, cause) ?? cause;
+}
+
+export function resolvedText(reason: string): string {
+  return lookup(RESOLVED, reason) ?? reason;
+}
+
 export function errorMessage(error: ApiError): string {
   if (error.code === 'plan_limit_reached' && error.usage) {
-    return `Your plan allows ${error.usage.limit} monitors and ${error.usage.usage} are in use. Delete one to make room.`;
+    return `Your plan allows ${error.usage.limit} and ${error.usage.usage} are in use. Delete one to make room.`;
   }
   return lookup(ERROR_MESSAGES, error.code) ?? GENERIC_ERROR;
 }

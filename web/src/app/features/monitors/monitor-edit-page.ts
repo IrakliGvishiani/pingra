@@ -13,6 +13,7 @@ import { StatePanel } from '../../core/ui/state-panel';
 import { Submission } from '../../core/ui/submission';
 import { ToastService } from '../../core/ui/toast.service';
 import { MonitorFields } from './monitor-fields';
+import { MonitorNotify } from './monitor-notify';
 import { MonitorForm, changes, createMonitorForm, toInput } from './monitor-form';
 
 interface Editing {
@@ -24,7 +25,7 @@ interface Editing {
 
 /** Creates a monitor, or edits the one with the id of the route. */
 @Component({
-  imports: [MatButton, RouterLink, FormError, StatePanel, MonitorFields],
+  imports: [MatButton, RouterLink, FormError, StatePanel, MonitorFields, MonitorNotify],
   template: `
     <h1>{{ id() ? 'Edit monitor' : 'New monitor' }}</h1>
     @if (!allowed()) {
@@ -41,6 +42,11 @@ interface Editing {
                 <a matButton [routerLink]="back()">Cancel</a>
               </div>
             </form>
+            @if (edit.monitor; as m) {
+              <app-monitor-notify [organizationId]="org.id" [slug]="org.slug" [monitorId]="m.id" />
+            } @else {
+              <p>You can choose who is told about this monitor after it was created.</p>
+            }
           }
         }
       </app-state-panel>

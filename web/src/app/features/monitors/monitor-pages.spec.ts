@@ -3,7 +3,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Boundaries, accessToken, monitor, monitorList, organization, page, problem, session, settle } from '../../../testing/fakes';
+import { Boundaries, accessToken, channel, monitor, monitorList, organization, page, problem, session, settle } from '../../../testing/fakes';
 import { Role } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
@@ -132,6 +132,14 @@ describe('Monitor pages', () => {
       expect([...element().querySelectorAll('.tag')].map((t) => t.textContent)).toEqual(['Down', 'Paused']);
       expect(text()).toContain('Every 5 minutes');
       expect(text()).toContain('never');
+    });
+
+    it('marks a monitor whose secrets cannot be read', async () => {
+      await open('/o/acme/monitors', 'Viewer');
+      await answerList([monitor({ id: ID, needsSecretReentry: true }), monitor({ id: 'other', name: 'Other' })]);
+      const tags = [...element().querySelectorAll('.tag')].map((t) => t.textContent);
+      expect(tags).toEqual(['Unknown', 'Secrets unreadable', 'Unknown']);
+      expect(element().querySelector('.tag[title]')!.getAttribute('title')).toContain('Re-enter the secret headers.');
     });
 
     it('shows the last response time and error', async () => {
@@ -352,7 +360,7 @@ describe('Monitor pages', () => {
       await submit();
       http.expectOne(MONITORS).flush({ ...problem('plan_limit_reached'), limit: 5, usage: 5 }, FORBIDDEN);
       await stable();
-      expect(text()).toContain('Your plan allows 5 monitors and 5 are in use.');
+      expect(text()).toContain('Your plan allows 5 and 5 are in use.');
       expect(field('name').value).toBe('API');
       http.expectNone(ORG);
     });
@@ -499,14 +507,38 @@ describe('Monitor pages', () => {
     });
   });
 
+  describe('notify section', () => {
+    it('belongs to the editing of a monitor', async () => {
+      await open(`/o/acme/monitors/${ID}/edit`, 'Member');
+      await answerOne();
+      http.expectOne((r) => r.url === `${ORG}/channels`).flush(page({ ...channel(), name: 'Hook' }));
+      http.expectOne(`${ONE}/channels`).flush({ channelIds: [] });
+      await stable();
+      expect(text()).toContain('Notify');
+      expect(text()).toContain('Hook');
+    });
+
+    it('is announced for a new monitor', async () => {
+      await open('/o/acme/monitors/new');
+      expect(text()).toContain('You can choose who is told about this monitor after it was created.');
+      http.expectNone((r) => r.url === `${ORG}/channels`);
+    });
+
+    it('is not for a Viewer', async () => {
+      await open(`/o/acme/monitors/${ID}/edit`, 'Viewer');
+      http.expectNone((r) => r.url === `${ORG}/channels`);
+      expect(text()).not.toContain('Notify');
+    });
+  });
+
   describe('overview', () => {
     it('shows real counts and the usage of the plan', async () => {
       await open('/o/acme/overview');
-      const list = { ...monitorList([]), summary: { limit: 5, total: 4, paused: 1, unknown: 2, up: 1, down: 1 } };
+      const list = { ...monitorList([]), summary: { limit: 5, total: 4, paused: 1, unknown: 2, up: 1, down: 1, needsSecretReentry: 0 } };
       listRequest().flush(list);
       await stable();
       const cards = [...element().querySelectorAll('mat-card')].map((c) => c.textContent!.trim().replace(/\s+/g, ' '));
-      expect(cards).toEqual(['Monitors4', 'Up1', 'Down1', 'Unknown2', 'Paused1']);
+      expect(cards).toEqual(['Monitors4', 'Up1', 'Down1', 'Unknown2', 'Paused1', 'Open incidents–']);
       expect(text()).toContain('4 of 5 monitors used.');
     });
 

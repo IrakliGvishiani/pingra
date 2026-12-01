@@ -1,7 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { Router, RouterLink } from '@angular/router';
 import { checkNotice } from '../../core/api/error-messages';
 import { MonitorApi } from '../../core/api/monitor-api';
@@ -13,22 +12,28 @@ import { CLOCK, PAGE_VISIBILITY } from '../../core/platform/tokens';
 import { Loadable } from '../../core/ui/loadable';
 import { Polling } from '../../core/ui/polling';
 import { StatePanel } from '../../core/ui/state-panel';
-import { formatInterval } from './interval';
+import { RecentIncidents } from '../incidents/recent-incidents';
 import { MonitorActions } from './monitor-actions';
 import { MonitorBadges } from './monitor-badges';
 import { MonitorResults } from './monitor-results';
+import { MonitorSettings } from './monitor-settings';
 
 const POLL_INTERVAL_MS = 15_000;
 const AFTER_CHECK_NOW_MS = 2_000;
 
 @Component({
-  imports: [DatePipe, MatButton, MatCardModule, RouterLink, StatePanel, MonitorBadges, MonitorResults],
+  imports: [DatePipe, MatButton, RouterLink, StatePanel, MonitorBadges, MonitorResults, MonitorSettings, RecentIncidents],
   providers: [MonitorActions],
   template: `
     <app-state-panel [loading]="monitor.loading()" [error]="monitor.error()" (retry)="load()">
       @if (monitor.value(); as m) {
         <h1>{{ m.name }}</h1>
-        <app-monitor-badges [state]="m.state" [isPaused]="m.isPaused" />
+        <app-monitor-badges [state]="m.state" [isPaused]="m.isPaused" [needsSecretReentry]="m.needsSecretReentry" />
+        @if (m.openIncidentId; as incident) {
+          <p class="notice" role="alert">
+            This monitor is down. <a [routerLink]="[incidents(), incident]">Show the incident</a>
+          </p>
+        }
         @if (canManage()) {
           <div class="actions">
             @if (!m.isPaused) {
@@ -56,63 +61,22 @@ const AFTER_CHECK_NOW_MS = 2_000;
         }
         @if (organizationId(); as organization) {
           <app-monitor-results [organizationId]="organization" [monitorId]="m.id" [version]="version()" />
+          <app-recent-incidents [organizationId]="organization" [slug]="slug()" [monitorId]="m.id" [version]="version()" />
         }
-        <section aria-labelledby="settings">
-          <h2 id="settings">Settings</h2>
-          <dl class="limits">
-            @for (item of settings(); track item.label) {
-              <div>
-                <dt>{{ item.label }}</dt>
-                <dd>{{ item.value }}</dd>
-              </div>
-            }
-          </dl>
-          @if (m.headers.length > 0) {
-            <h3>Headers</h3>
-            <ul class="rows">
-              @for (header of m.headers; track header.name) {
-                <li>
-                  <div class="main">
-                    <strong>{{ header.name }}</strong>
-                    <div class="sub">{{ header.isSecret ? '••••••' : header.value }}</div>
-                  </div>
-                  @if (header.isSecret) {
-                    <span class="tag">Secret</span>
-                  }
-                </li>
-              }
-            </ul>
-          }
-          @if (m.body; as body) {
-            <h3>Body</h3>
-            <pre>{{ body }}</pre>
-          }
-        </section>
-        <div class="cards">
-          <mat-card appearance="outlined">
-            <mat-card-header><mat-card-title>Incidents</mat-card-title></mat-card-header>
-            <mat-card-content><p>Incidents appear here once alerting is available.</p></mat-card-content>
-          </mat-card>
-        </div>
+        <app-monitor-settings [monitor]="m" />
       }
     </app-state-panel>
     <p><a [routerLink]="base()">All monitors</a></p>
   `,
   styles: `
-    dd {
-      overflow-wrap: anywhere;
-    }
     .notice {
       padding: 0.75rem 1rem;
       border-radius: 0.5rem;
       background: var(--mat-sys-error-container);
       color: var(--mat-sys-on-error-container);
     }
-    pre {
-      overflow: auto;
-      max-height: 20rem;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
+    .notice a {
+      color: inherit;
     }
   `,
 })
@@ -127,23 +91,9 @@ export class MonitorPage {
 
   protected readonly monitor = new Loadable<MonitorDto>();
   protected readonly canManage = computed(() => can(this.current.role(), 'manage-monitors'));
-  protected readonly base = computed(() => `/o/${this.current.organization()?.slug}/monitors`);
-  protected readonly settings = computed(() => {
-    const m = this.monitor.value();
-    return m
-      ? [
-          { label: 'URL', value: m.url },
-          { label: 'Method', value: m.method },
-          { label: 'Interval', value: formatInterval(m.intervalSeconds) },
-          { label: 'Timeout', value: `${m.timeoutSeconds} s` },
-          { label: 'Expected status', value: m.expectedStatus },
-          { label: 'Maximum response time', value: m.maxResponseMs === null ? 'none' : `${m.maxResponseMs} ms` },
-          { label: 'Response contains', value: m.bodyContains ?? 'not checked' },
-          { label: 'Failures until down', value: m.failureThreshold },
-          { label: 'Successes until up', value: m.recoveryThreshold },
-        ]
-      : [];
-  });
+  protected readonly slug = computed(() => this.current.organization()?.slug ?? '');
+  protected readonly base = computed(() => `/o/${this.slug()}/monitors`);
+  protected readonly incidents = computed(() => `/o/${this.slug()}/incidents`);
   protected readonly organizationId = computed(() => this.current.organization()?.id ?? null);
 
   protected readonly version = signal(0);
@@ -152,7 +102,11 @@ export class MonitorPage {
     const answer = m?.lastStatusCode === null ? [] : [`${m?.lastStatusCode} in ${m?.lastResponseMs} ms`];
     return [...(m?.lastErrorType ? [m.lastErrorType] : []), ...answer].join(', ');
   });
-  protected readonly notice = computed(() => checkNotice(this.monitor.value()?.lastErrorType ?? null));
+  protected readonly notice = computed(() => {
+    const m = this.monitor.value();
+    // It stays until a check worked again, also when the last check failed for another reason.
+    return checkNotice(m?.needsSecretReentry ? 'ConfigurationError' : (m?.lastErrorType ?? null));
+  });
   private readonly clock = inject(CLOCK);
   private cancelSoon: (() => void) | null = null;
 
@@ -207,11 +161,13 @@ export class MonitorPage {
   protected async pause(monitor: MonitorDto): Promise<void> {
     await this.actions.pause(monitor);
     await this.load(true);
+    this.version.update((v) => v + 1);
   }
 
   protected async resume(monitor: MonitorDto): Promise<void> {
     await this.actions.resume(monitor);
     await this.load(true);
+    this.version.update((v) => v + 1);
   }
 
   protected async remove(monitor: MonitorDto): Promise<void> {

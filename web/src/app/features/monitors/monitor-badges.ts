@@ -5,6 +5,9 @@ import { MonitorState } from '../../core/api/models';
   selector: 'app-monitor-badges',
   template: `
     <span class="tag" [class.up]="state() === 'Up'" [class.down]="state() === 'Down'">{{ state() }}</span>
+    @if (needsSecretReentry()) {
+      <span class="tag down" title="Pingra could not read the secret settings. Re-enter the secret headers.">Secrets unreadable</span>
+    }
     @if (isPaused()) {
       <span class="tag">Paused</span>
     }
@@ -12,6 +15,7 @@ import { MonitorState } from '../../core/api/models';
   styles: `
     :host {
       display: inline-flex;
+      flex-wrap: wrap;
       gap: 0.5rem;
     }
     .up {
@@ -27,4 +31,5 @@ import { MonitorState } from '../../core/api/models';
 export class MonitorBadges {
   readonly state = input.required<MonitorState>();
   readonly isPaused = input.required<boolean>();
+  readonly needsSecretReentry = input(false);
 }

@@ -32,7 +32,7 @@ import { MonitorBadges } from './monitor-badges';
               }
             </div>
           </div>
-          <app-monitor-badges [state]="row.monitor.state" [isPaused]="row.monitor.isPaused" />
+          <app-monitor-badges [state]="row.monitor.state" [isPaused]="row.monitor.isPaused" [needsSecretReentry]="row.monitor.needsSecretReentry" />
           @if (canManage()) {
             @if (row.monitor.isPaused) {
               <button

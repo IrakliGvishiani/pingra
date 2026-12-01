@@ -1,7 +1,8 @@
 // Scripted smoke flow in headless Chromium against the real API, web client and Mailpit.
 //   WEB_URL (http://localhost:4200)  MAILPIT_URL (http://127.0.0.1:8025)  SHOTS (folder for screenshots)
 //   DEMO_URL (http://localhost:5090), DEMO_TARGET_URL (the same as the Worker sees it) and PRO_PLAN_COMMAND (a shell command that moves the organization {slug} to the Pro plan of
-//   the test database; plans cannot be changed through the API yet). Needs API, Worker and DemoTarget.
+//   the test database; plans cannot be changed through the API yet). SINK_SECRET_COMMAND restarts DemoTarget with the signing secret that
+//   it finds in the environment variable SINK_SECRET. Needs API, Worker and DemoTarget.
 import { mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ const DEMO = process.env.DEMO_URL ?? 'http://localhost:5090';
 // How the Worker reaches the same demo target. Different when it runs in a container.
 const TARGET = process.env.DEMO_TARGET_URL ?? DEMO;
 const PRO_PLAN = process.env.PRO_PLAN_COMMAND;
+const SINK_SECRET = process.env.SINK_SECRET_COMMAND;
 const PASSWORD = 'Change_Me-1234!';
 const id = Date.now().toString(36);
 const alice = `alice-${id}@example.com`;
@@ -262,6 +264,58 @@ try {
   if (!PRO_PLAN) throw new Error('PRO_PLAN_COMMAND is not set');
   execSync(PRO_PLAN.replaceAll('{slug}', `acme-${id}`), { stdio: 'ignore' });
   const control = (action) => fetch(`${DEMO}/control/${action}`, { method: 'POST' });
+
+  // Alert channels: an email to Alice, and a webhook to the demo target, which needs the signing secret.
+  if (!SINK_SECRET) throw new Error('SINK_SECRET_COMMAND is not set');
+  const until = async (what, probe, seconds = 60) => {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) {
+      if (await probe()) return;
+    }
+    throw new Error(`FAILED: ${what}`);
+  };
+  const sink = async () => (await fetch(`${DEMO}/webhook-sink`)).json();
+  const received = async (event) => (await sink()).deliveries.filter((d) => d.event === event);
+  const subjects = async () => {
+    const found = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${alice}`)}`)).json();
+    return (found.messages ?? []).map((m) => m.Subject);
+  };
+  const dialog = a.page.locator('mat-dialog-container');
+  await a.page.getByRole('link', { name: 'Channels' }).click();
+  await click(a.page, 'New channel');
+  await dialog.locator('[formControlName=name]').fill('Mail');
+  await dialog.locator('[formControlName=target]').fill(bob);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await dialog.getByText('Only confirmed members of this organization can receive alerts.').waitFor();
+  await dialog.locator('[formControlName=target]').fill(alice);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  check(true, 'an email channel takes the address of a member, and of nobody else');
+  await click(a.page, 'New channel');
+  await dialog.locator('mat-select[formControlName=type]').click();
+  await a.page.getByRole('option', { name: 'Webhook', exact: true }).click();
+  await dialog.locator('[formControlName=name]').fill('Hook');
+  await dialog.locator('[formControlName=target]').fill(`${TARGET}/webhook-sink?token=in-the-url`);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await dialog.getByText('This secret is shown only once.').waitFor();
+  const signing = await dialog.locator('input').inputValue();
+  check(/^[\w-]{43}$/.test(signing), 'the signing secret is shown');
+  await click(a.page, 'I have stored it');
+  await dialog.waitFor({ state: 'detached' });
+  await a.page.reload();
+  await a.page.getByText('/…').first().waitFor();
+  const seen = answers.filter((text) => text.includes(signing)).length;
+  check(seen === 1 && !(await a.page.content()).includes(signing), 'the signing secret is in one answer only, and gone after that');
+  check(!(await a.page.content()).includes('in-the-url') && !answers.join().includes('in-the-url'), 'the URL is never shown again');
+  await shot(a.page, 'channels');
+  execSync(SINK_SECRET, { stdio: 'ignore', env: { ...process.env, SINK_SECRET: signing } });
+  await until('DemoTarget is back', () => fetch(`${DEMO}/control/state`).then((r) => r.ok, () => false));
+  await a.page.getByRole('button', { name: 'Send test to Hook' }).click();
+  await a.page.getByText(/Last test .*Delivered/).waitFor({ timeout: 60_000 });
+  check((await received('Test'))[0]?.signatureValid === true, 'a test message arrives with a valid signature');
+  await a.page.getByRole('button', { name: 'Send test to Mail' }).click();
+  await until('the test email', async () => (await subjects()).includes('[Pingra] Test message'));
+  check(true, 'a test email arrives');
+
   await control('recover');
   await newMonitor('Demo');
   await a.page.locator('mat-select[formControlName=intervalSeconds]').click();
@@ -296,10 +350,31 @@ try {
   });
   check(chart.drawn && /Response times of the last \d+ checks: .* [2-9] failed/.test(chart.label), 'the chart is drawn and described');
   await a.page.screenshot({ path: join(SHOTS, `${String(++step).padStart(2, '0')}-demo-down.png`), fullPage: true });
+  await a.page.getByText('This monitor is down.').waitFor();
+  await until('the email about the incident', async () => (await subjects()).includes('[Pingra] Demo is DOWN'));
+  await until('the webhook about the incident', async () => (await received('Opened')).some((d) => d.signatureValid && d.answeredWith === 204));
+  check(true, 'the incident opens: a banner, an email and a signed webhook');
+  await a.page.getByRole('link', { name: 'Show the incident' }).click();
+  await a.page.getByText('Incident of').waitFor();
+  check((await a.page.locator('app-delivery-table').getByText('Delivered.').count()) === 2, 'the incident shows what happened to both messages');
+  await shot(a.page, 'incident');
+  await a.page.goBack();
+  await badge('Down');
+
+  // The receiver fails once, so the next message is repeated.
+  await fetch(`${DEMO}/control/sink-fail?count=1`, { method: 'POST' });
   await control('recover');
   await checkNow();
   await checkNow();
   await badge('Up');
+  await until('the first attempt', async () => (await received('Resolved')).some((d) => d.answeredWith === 500));
+  await until('the repeat', async () => (await received('Resolved')).some((d) => d.answeredWith === 204), 90);
+  const [failed, repeated] = [(await received('Resolved')).find((d) => d.answeredWith === 500), (await received('Resolved')).find((d) => d.answeredWith === 204)];
+  check(failed.deliveryId === repeated.deliveryId && repeated.signatureValid, 'a failed message is repeated with the same id');
+  await until('the email about the recovery', async () => (await subjects()).some((s) => s.startsWith('[Pingra] Demo is back UP after ')));
+  check((await a.page.getByText('This monitor is down.').count()) === 0, 'the banner is gone');
+  const opened = (await received('Opened')).length;
+  check(opened === 1, 'one message for each event and channel');
   check(true, 'after the recovery threshold it is Up again');
   await a.page.setViewportSize({ width: 390, height: 780 });
   await shot(a.page, 'demo-mobile');

@@ -1,14 +1,16 @@
 import { EnvironmentProviders, Provider } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { CheckResultDto, MonitorDto, MonitorStatsDto } from '../app/core/api/models';
+import { ChannelDto, CheckResultDto, DeliveryDto, IncidentListItemDto, MonitorDto, MonitorStatsDto } from '../app/core/api/models';
 import { authInterceptor } from '../app/core/auth/auth.interceptor';
 import { ToastService } from '../app/core/ui/toast.service';
 import { CHART_LOADER, ChartFactory, ChartPoint } from '../app/core/platform/chart';
 import {
   BROADCAST_CHANNEL,
+  CLIPBOARD,
   CLOCK,
   Channel,
+  Clipboard,
   Clock,
   KeyValueStorage,
   LOCAL_STORAGE,
@@ -114,6 +116,18 @@ export class FakeVisibility implements PageVisibility {
   }
 }
 
+export class FakeClipboard implements Clipboard {
+  allowed = true;
+  text = '';
+
+  async write(text: string): Promise<boolean> {
+    if (this.allowed) {
+      this.text = text;
+    }
+    return this.allowed;
+  }
+}
+
 /** Remembers what would be drawn. */
 export class FakeChart {
   loads = 0;
@@ -139,6 +153,7 @@ export class Boundaries {
   readonly toast = new FakeToast();
   readonly visibility = new FakeVisibility();
   readonly chart = new FakeChart();
+  readonly clipboard = new FakeClipboard();
 
   /** Replaces the browser, keeps the application (including the interceptor) real. */
   providers(): (Provider | EnvironmentProviders)[] {
@@ -156,6 +171,7 @@ export class Boundaries {
       { provide: SESSION_STORAGE, useValue: this.session },
       { provide: ToastService, useValue: this.toast },
       { provide: PAGE_VISIBILITY, useValue: this.visibility },
+      { provide: CLIPBOARD, useValue: this.clipboard },
       { provide: CHART_LOADER, useValue: this.chart.load },
     ];
   }
@@ -177,6 +193,18 @@ export function session(token = accessToken()) {
 
 export function problem(code: string, errors?: Record<string, { code: string; message: string }[]>) {
   return { code, title: 'x', detail: 'Server text that must never be shown.', errors };
+}
+
+/** The text of an element as it reads: neighbours are separated, also where the template has no space between them. */
+export function words(element: Element | null): string {
+  const texts: string[] = [];
+  if (element !== null) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      texts.push(walker.currentNode.textContent ?? '');
+    }
+  }
+  return texts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 /** Lets pending promises run. */
@@ -233,6 +261,8 @@ export function monitor(changes: Partial<MonitorDto> = {}): MonitorDto {
     lastStatusCode: null,
     lastResponseMs: null,
     lastErrorType: null,
+    openIncidentId: null,
+    needsSecretReentry: false,
     createdAt: '2026-11-29T12:00:00Z',
     updatedAt: '2026-11-29T12:00:00Z',
     ...changes,
@@ -241,7 +271,7 @@ export function monitor(changes: Partial<MonitorDto> = {}): MonitorDto {
 
 export function monitorList(items: readonly MonitorDto[], totalCount = items.length) {
   const paused = items.filter((m) => m.isPaused).length;
-  return { items, page: 1, pageSize: 20, totalCount, summary: { limit: 5, total: totalCount, paused, unknown: totalCount, up: 0, down: 0 } };
+  return { items, page: 1, pageSize: 20, totalCount, summary: { limit: 5, total: totalCount, paused, unknown: totalCount, up: 0, down: 0, needsSecretReentry: items.filter((m) => m.needsSecretReentry).length } };
 }
 
 export function checkResult(changes: Partial<CheckResultDto> = {}): CheckResultDto {
@@ -269,6 +299,57 @@ export function stats(changes: Partial<MonitorStatsDto> = {}): MonitorStatsDto {
     minMs: null,
     maxMs: null,
     p95Ms: null,
+    ...changes,
+  };
+}
+
+export function incident(changes: Partial<IncidentListItemDto> = {}): IncidentListItemDto {
+  return {
+    id: '019ad0a8-0000-7000-8000-0000000000a1',
+    monitorId: '019ad0a8-0000-7000-8000-000000000001',
+    monitorName: 'API',
+    status: 'Open',
+    startedAt: '2026-11-29T11:56:40Z',
+    resolvedAt: null,
+    resolvedReason: null,
+    cause: 'UnexpectedStatus',
+    lastStatusCode: 503,
+    failedChecks: 2,
+    ...changes,
+  };
+}
+
+export function delivery(changes: Partial<DeliveryDto> = {}): DeliveryDto {
+  return {
+    id: 'd-1',
+    channelId: 'c-1',
+    channelName: 'Hook',
+    channelType: 'Webhook',
+    event: 'Opened',
+    status: 'Sent',
+    attempts: 1,
+    createdAt: '2026-11-29T12:00:00Z',
+    nextAttemptAt: null,
+    sentAt: '2026-11-29T12:00:01Z',
+    lastError: null,
+    ...changes,
+  };
+}
+
+export function channel(changes: Partial<ChannelDto> = {}): ChannelDto {
+  return {
+    id: 'c-1',
+    type: 'Webhook',
+    name: 'Hook',
+    target: 'https://hooks.example.com/…',
+    isTargetMasked: true,
+    hasSecret: true,
+    isEnabled: true,
+    scope: 'AllMonitors',
+    monitorIds: [],
+    lastTest: null,
+    createdAt: '2026-11-29T12:00:00Z',
+    updatedAt: '2026-11-29T12:00:00Z',
     ...changes,
   };
 }

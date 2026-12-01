@@ -104,3 +104,22 @@ export const PAGE_VISIBILITY = new InjectionToken<PageVisibility>('PageVisibilit
     },
   }),
 });
+
+export interface Clipboard {
+  /** False when the browser does not allow it (no permission, insecure context). */
+  write(text: string): Promise<boolean>;
+}
+
+export const CLIPBOARD = new InjectionToken<Clipboard>('Clipboard', {
+  providedIn: 'root',
+  factory: () => ({
+    write: async (text) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  }),
+});

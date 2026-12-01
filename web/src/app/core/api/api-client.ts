@@ -12,6 +12,7 @@ export interface RequestOptions {
 export interface ApiClient {
   get<T>(path: string, options?: RequestOptions): Observable<T>;
   post<T>(path: string, body: unknown, options?: RequestOptions): Observable<T>;
+  put<T>(path: string, body: unknown): Observable<T>;
   patch<T>(path: string, body: unknown): Observable<T>;
   delete<T>(path: string): Observable<T>;
 }
@@ -31,6 +32,10 @@ export class HttpApiClient implements ApiClient {
     return this.run(
       this.http.post<T>(API_BASE + path, body, { params: { ...options?.query }, headers: { ...options?.headers } }),
     );
+  }
+
+  put<T>(path: string, body: unknown): Observable<T> {
+    return this.run(this.http.put<T>(API_BASE + path, body));
   }
 
   patch<T>(path: string, body: unknown): Observable<T> {

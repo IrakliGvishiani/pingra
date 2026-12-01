@@ -106,6 +106,8 @@ export interface MonitorDto {
   readonly lastStatusCode: number | null;
   readonly lastResponseMs: number | null;
   readonly lastErrorType: string | null;
+  readonly openIncidentId: string | null;
+  readonly needsSecretReentry: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -122,6 +124,8 @@ export interface MonitorListItemDto {
   readonly lastStatusCode: number | null;
   readonly lastResponseMs: number | null;
   readonly lastErrorType: string | null;
+  readonly openIncidentId: string | null;
+  readonly needsSecretReentry: boolean;
 }
 
 /** Counts of all monitors of the organization, regardless of filters. */
@@ -132,6 +136,7 @@ export interface MonitorSummaryDto {
   readonly unknown: number;
   readonly up: number;
   readonly down: number;
+  readonly needsSecretReentry: number;
 }
 
 export interface MonitorListDto extends Page<MonitorListItemDto> {
@@ -184,4 +189,89 @@ export interface MonitorStatsDto {
   readonly minMs: number | null;
   readonly maxMs: number | null;
   readonly p95Ms: number | null;
+}
+
+export type IncidentStatus = 'Open' | 'Resolved';
+
+export interface IncidentListItemDto {
+  readonly id: string;
+  readonly monitorId: string;
+  readonly monitorName: string;
+  readonly status: IncidentStatus;
+  readonly startedAt: string;
+  readonly resolvedAt: string | null;
+  readonly resolvedReason: string | null;
+  readonly cause: string;
+  readonly lastStatusCode: number | null;
+  readonly failedChecks: number;
+}
+
+export type DeliveryStatus = 'Pending' | 'Sent' | 'Failed' | 'Dead';
+
+/** The channel is null when it was deleted. `lastError` is a code. */
+export interface DeliveryDto {
+  readonly id: string;
+  readonly channelId: string | null;
+  readonly channelName: string | null;
+  readonly channelType: string | null;
+  readonly event: string;
+  readonly status: DeliveryStatus;
+  readonly attempts: number;
+  readonly createdAt: string;
+  readonly nextAttemptAt: string | null;
+  readonly sentAt: string | null;
+  readonly lastError: string | null;
+}
+
+export interface IncidentDto {
+  readonly incident: IncidentListItemDto;
+  readonly deliveries: readonly DeliveryDto[];
+}
+
+export type ChannelType = 'Email' | 'Webhook';
+export type ChannelScope = 'AllMonitors' | 'Selected';
+
+export interface ChannelTestDto {
+  readonly id: string;
+  readonly status: DeliveryStatus;
+  readonly attempts: number;
+  readonly requestedAt: string;
+  readonly nextAttemptAt: string | null;
+  readonly sentAt: string | null;
+  readonly lastError: string | null;
+}
+
+/** The URL of a webhook is always masked, and the signing secret is never part of it. */
+export interface ChannelDto {
+  readonly id: string;
+  readonly type: ChannelType;
+  readonly name: string;
+  readonly target: string;
+  readonly isTargetMasked: boolean;
+  readonly hasSecret: boolean;
+  readonly isEnabled: boolean;
+  readonly scope: ChannelScope;
+  readonly monitorIds: readonly string[];
+  readonly lastTest: ChannelTestDto | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** The only answer with a signing secret. Null for email. */
+export interface ChannelSecretDto {
+  readonly channel: ChannelDto;
+  readonly signingSecret: string | null;
+}
+
+export interface ChannelInput {
+  readonly type: ChannelType;
+  readonly name: string;
+  readonly target: string;
+  readonly scope: ChannelScope;
+  readonly monitorIds: readonly string[];
+  readonly isEnabled?: boolean;
+}
+
+export interface MonitorChannelsDto {
+  readonly channelIds: readonly string[];
 }

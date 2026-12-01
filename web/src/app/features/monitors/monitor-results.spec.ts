@@ -3,7 +3,9 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Boundaries, accessToken, checkResult, monitor, organization, problem, session, settle, stats } from '../../../testing/fakes';
+import {
+  Boundaries, accessToken, checkResult, incident, monitor, organization, page, problem, session, settle, stats, words,
+} from '../../../testing/fakes';
 import { CheckResultDto, Role } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
@@ -62,7 +64,7 @@ describe('Monitor detail with results', () => {
   };
   const pending = (part: string): TestRequest[] => http.match((r) => r.url === `${ONE}${part}`);
 
-  async function answer(results: readonly CheckResultDto[] = [], options: { total?: number; monitor?: object; stats?: object } = {}) {
+  async function answer(results: readonly CheckResultDto[] = [], options: { total?: number; monitor?: object; stats?: object; incidents?: unknown[] } = {}) {
     pending('').forEach((r) => r.flush(monitor({ id: ID, ...options.monitor })));
     await stable();
     pending('/results').forEach((r) => {
@@ -70,6 +72,7 @@ describe('Monitor detail with results', () => {
       r.flush({ items: results.slice(0, size), page: 1, pageSize: size, totalCount: options.total ?? results.length });
     });
     pending('/stats').forEach((r) => r.flush(stats({ range: r.request.params.get('range')!, ...options.stats })));
+    http.match((r) => r.url === `${ORG}/incidents`).forEach((r) => r.flush(page(...(options.incidents ?? []))));
     await stable();
   }
 
@@ -224,6 +227,62 @@ describe('Monitor detail with results', () => {
     await settle();
     await answer([], { monitor: { lastCheckedAt: '2026-11-29T12:01:00Z', lastStatusCode: 200, lastResponseMs: 5 } });
     expect(element().querySelector('[role=alert]')).toBeNull();
+  });
+
+  describe('incidents', () => {
+    it('shows a banner with a link while the monitor is down', async () => {
+      await open('Viewer');
+      await answer(RESULTS, { monitor: { state: 'Down', openIncidentId: 'i-1' } });
+      const banner = element().querySelector('[role=alert]')!;
+      expect(words(banner)).toBe('This monitor is down. Show the incident');
+      expect(banner.querySelector('a')!.getAttribute('href')).toBe('/o/acme/incidents/i-1');
+    });
+
+    it('has no banner without one, also when checks fail', async () => {
+      await open();
+      await answer(RESULTS, { monitor: { state: 'Up', lastErrorType: 'Timeout' } });
+      expect(element().querySelector('[role=alert]')).toBeNull();
+      expect(text()).toContain('There were no incidents.');
+    });
+
+    it('lists the last ones of this monitor', async () => {
+      await open();
+      http.expectOne(ONE).flush(monitor({ id: ID }));
+      await stable();
+      const request = http.expectOne((r) => r.url === `${ORG}/incidents`);
+      expect([request.request.params.get('monitorId'), request.request.params.get('pageSize')]).toEqual([ID, '5']);
+      request.flush(page(incident({ cause: 'Dns' })));
+      await stable();
+      expect(text()).toContain('The host name could not be resolved');
+    });
+
+    it('takes the banner away when the monitor recovers', async () => {
+      await open();
+      await answer(RESULTS, { monitor: { state: 'Down', openIncidentId: 'i-1' } });
+      env.clock.advance(15_000);
+      await settle();
+      await answer(RESULTS, { monitor: { state: 'Up' } });
+      expect(element().querySelector('[role=alert]')).toBeNull();
+    });
+
+    it('keeps the list when it cannot be brought up to date', async () => {
+      await open();
+      await answer(RESULTS, { incidents: [incident({ cause: 'Dns' })] });
+      env.clock.advance(15_000);
+      await settle();
+      http.expectOne(ONE).flush(monitor({ id: ID }));
+      await stable();
+      http.expectOne((r) => r.url === `${ORG}/incidents`).flush(null, { status: 500, statusText: 'x' });
+      await stable();
+      expect(text()).toContain('The host name could not be resolved');
+    });
+
+    it('asks for the secrets until a check worked again', async () => {
+      await open();
+      await answer(RESULTS, { monitor: { needsSecretReentry: true, lastErrorType: 'InternalError' } });
+      expect(element().querySelector('[role=alert]')!.textContent).toContain('Re-enter the secret headers.');
+      expect(text()).toContain('Secrets unreadable');
+    });
   });
 
   describe('polling', () => {
