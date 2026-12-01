@@ -189,17 +189,19 @@ public sealed class IncidentFlowTests(PostgresFixture postgres) : IncidentTest(p
     public async Task Only_failures_of_the_target_open_and_extend_incidents(CheckErrorType type)
     {
         await NewChannelAsync();
+        // Its own expectation: AffectsState is what is tested here.
+        var concernsTarget = type is not (CheckErrorType.InternalError or CheckErrorType.ConfigurationError);
         var outcome = CheckOutcome.Failed(new CheckFailure(type, "x"));
         var up = await NewMonitorAsync(failures: 1);
         await CheckAsync(up, outcome);
-        Assert.Equal(outcome.AffectsState ? 1 : 0, (await IncidentsAsync()).Count);
-        Assert.Equal(outcome.AffectsState ? 1 : 0, (await DeliveriesAsync()).Count(d => d.Event == AlertEvent.Opened));
+        Assert.Equal(concernsTarget ? 1 : 0, (await IncidentsAsync()).Count);
+        Assert.Equal(concernsTarget ? 1 : 0, (await DeliveriesAsync()).Count(d => d.Event == AlertEvent.Opened));
 
         var down = await NewMonitorAsync(failures: 1);
         await CheckAsync(down, Down);
         await CheckAsync(down, outcome);
         var incident = (await IncidentsAsync()).Single(i => i.MonitorId == down);
-        Assert.Equal((true, outcome.AffectsState ? 2 : 1), (incident.IsOpen, incident.FailedChecks));
+        Assert.Equal((true, concernsTarget ? 2 : 1), (incident.IsOpen, incident.FailedChecks));
     }
 
     [Fact]
