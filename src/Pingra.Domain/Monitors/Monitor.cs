@@ -306,13 +306,18 @@ public sealed class Monitor : ITenantEntity
         NextRunAt = now;
     }
 
-    /// <summary>True for the first result of an episode. A result of any other kind ends it.</summary>
+    /// <summary>True for the first result of an episode. Only a result of the target ends it, not another fault of ours.</summary>
     private bool TrackConfigurationError(CheckOutcome outcome, DateTimeOffset now)
     {
+        if (outcome.AffectsState)
+        {
+            ConfigErrorNotifiedAt = null; // the target answered or failed, so the secrets could be read
+            return false;
+        }
+
         if (outcome.Failure?.Type is not CheckErrorType.ConfigurationError)
         {
-            ConfigErrorNotifiedAt = null;
-            return false;
+            return false; // another fault of ours says nothing about the secrets
         }
 
         var first = ConfigErrorNotifiedAt is null;

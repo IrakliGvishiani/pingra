@@ -542,6 +542,27 @@ public sealed class ConfigurationErrorNotificationTests(PostgresFixture postgres
     }
 
     [Fact]
+    public async Task Faults_of_pingra_do_not_end_an_episode()
+    {
+        await NewMemberAsync("Owner");
+        var monitor = await NewMonitorAsync(failures: 1);
+        for (var i = 0; i < 3; i++)
+        {
+            await CheckAsync(monitor, Unreadable);
+            await CheckAsync(monitor, CheckOutcome.Broken);
+        }
+
+        Assert.Single(await DeliveriesAsync());
+        Assert.NotNull((await ReadAsync(monitor)).ConfigErrorNotifiedAt);
+
+        await CheckAsync(monitor, Failure); // the target failed, so the secrets could be read
+        Assert.Null((await ReadAsync(monitor)).ConfigErrorNotifiedAt);
+        await CheckAsync(monitor, CheckOutcome.Broken);
+        await CheckAsync(monitor, Unreadable);
+        Assert.Equal(2, (await DeliveriesAsync()).Count);
+    }
+
+    [Fact]
     public async Task Without_recipients_the_episode_still_counts()
     {
         var monitor = await NewMonitorAsync();

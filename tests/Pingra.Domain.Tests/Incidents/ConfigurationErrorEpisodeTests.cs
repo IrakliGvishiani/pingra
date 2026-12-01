@@ -39,7 +39,11 @@ public sealed class ConfigurationErrorEpisodeTests
     [InlineData("SC", "-!")]
     [InlineData("CSC", "!-!")]
     [InlineData("CFC", "!-!")]
-    [InlineData("CIC", "!-!")]
+    [InlineData("CIC", "!--")]
+    [InlineData("CICICI", "!-----")]
+    [InlineData("CIICFIC", "!-----!")]
+    [InlineData("ICIC", "-!--")]
+    [InlineData("CISIC", "!---!")]
     [InlineData("CCSCC", "!--!-")]
     [InlineData("SFI", "---")]
     public void One_notification_for_each_episode(string checks, string expected)

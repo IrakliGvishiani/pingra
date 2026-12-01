@@ -14,7 +14,6 @@ public enum ResolvedReason
 {
     Recovered,
     MonitorPaused,
-    MonitorDeleted,
 }
 
 /// <summary>

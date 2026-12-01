@@ -85,14 +85,13 @@ public sealed class IncidentTests
     [Theory]
     [InlineData(ResolvedReason.Recovered)]
     [InlineData(ResolvedReason.MonitorPaused)]
-    [InlineData(ResolvedReason.MonitorDeleted)]
     public void Resolves_once(ResolvedReason reason)
     {
         var incident = NewIncident();
         Assert.True(incident.Resolve(reason, _now.AddMinutes(1)));
         Assert.Equal((IncidentStatus.Resolved, reason, _now.AddMinutes(1)), (incident.Status, incident.ResolvedReason, incident.ResolvedAt));
 
-        Assert.False(incident.Resolve(ResolvedReason.MonitorDeleted, _now.AddMinutes(2)));
+        Assert.False(incident.Resolve(reason is ResolvedReason.Recovered ? ResolvedReason.MonitorPaused : ResolvedReason.Recovered, _now.AddMinutes(2)));
         Assert.Equal((reason, _now.AddMinutes(1)), (incident.ResolvedReason, incident.ResolvedAt));
         Assert.False(incident.RecordFailedCheck(Failed()));
         Assert.Equal(1, incident.FailedChecks);
