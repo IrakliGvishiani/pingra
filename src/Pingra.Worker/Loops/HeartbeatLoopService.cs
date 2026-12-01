@@ -3,8 +3,8 @@ using Microsoft.Extensions.Options;
 namespace Pingra.Worker.Loops;
 
 /// <summary>
-/// Base for the worker's hosted loops. In phase 0 a loop only logs a heartbeat at its configured
-/// interval; later phases put the real work into <see cref="RunIterationAsync"/>.
+/// Base for a loop that works at a fixed interval. So far it only logs a heartbeat; the work comes with phase 5
+/// (<see cref="RunIterationAsync"/>). Loops that claim work use <see cref="ClaimLoop{T}"/>.
 /// Shutdown is graceful: the stopping token ends the wait and the loop exits after the current iteration.
 /// </summary>
 public abstract partial class HeartbeatLoopService(

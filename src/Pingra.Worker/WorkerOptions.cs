@@ -13,8 +13,7 @@ public sealed class WorkerOptions
 }
 
 /// <summary>
-/// Settings for one hosted loop, bound from "Worker:{LoopName}" as named options
-/// (AlertDispatcher, Maintenance).
+/// Settings for one hosted loop, bound from "Worker:{LoopName}" as named options (Maintenance).
 /// </summary>
 public sealed class LoopOptions
 {

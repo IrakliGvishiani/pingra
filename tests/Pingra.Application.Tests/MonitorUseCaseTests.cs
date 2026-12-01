@@ -368,6 +368,8 @@ public sealed class MonitorUseCaseTests
 
         void IAlertOutbox.Add(AlertDelivery delivery) => throw new NotSupportedException();
 
+        public Task DeleteAllAsync(CancellationToken ct) => throw new NotSupportedException();
+
         Task<IReadOnlyList<Guid>> IAlertAudience.FindChannelsAsync(Guid monitorId, Guid incidentId, AlertEvent alertEvent, CancellationToken ct) =>
             throw new NotSupportedException();
 

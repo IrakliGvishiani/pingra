@@ -10,6 +10,8 @@ internal sealed class AlertOutboxStore(PingraDbContext db) : IAlertOutbox, IAler
 {
     public void Add(AlertDelivery delivery) => db.AlertDeliveries.Add(delivery);
 
+    public Task DeleteAllAsync(CancellationToken ct) => db.AlertDeliveries.ExecuteDeleteAsync(ct);
+
     public async Task<IReadOnlyList<Guid>> FindChannelsAsync(Guid monitorId, Guid incidentId, AlertEvent alertEvent, CancellationToken ct) =>
         await db.AlertChannels
             .Where(c => c.IsEnabled)
@@ -58,4 +60,10 @@ internal sealed class AlertChannelStore(PingraDbContext db) : IAlertChannels, IM
     public Task<bool> IsConfirmedMemberAsync(string normalizedEmail, CancellationToken ct) =>
         db.OrganizationMembers.AnyAsync(
             m => db.Users.Any(u => u.Id == m.UserId && u.NormalizedEmail == normalizedEmail && u.EmailConfirmed), ct);
+
+    public Task<string?> FindManagerAddressAsync(Guid userId, CancellationToken ct) =>
+        (from m in db.OrganizationMembers
+         join u in db.Users on m.UserId equals u.Id
+         where m.UserId == userId && u.EmailConfirmed && (m.Role == OrganizationRole.Owner || m.Role == OrganizationRole.Admin)
+         select u.Email).FirstOrDefaultAsync(ct);
 }

@@ -1,0 +1,51 @@
+[
+  {
+    "name": "a complete message",
+    "secret": "change_me_webhook_secret_for_tests_only",
+    "timestamp": 1796126400,
+    "body": "{\"version\":1,\"deliveryId\":\"019aa000-0000-7000-8000-000000000001\",\"event\":\"Opened\",\"createdAt\":\"2026-12-01T12:00:00+00:00\",\"incident\":{\"id\":\"019aa000-0000-7000-8000-000000000002\",\"status\":\"Open\",\"startedAt\":\"2026-12-01T12:00:00+00:00\",\"resolvedAt\":null,\"cause\":\"UnexpectedStatus\",\"lastStatusCode\":503,\"failedChecks\":1},\"monitor\":{\"id\":\"019aa000-0000-7000-8000-000000000003\",\"name\":\"Payments\",\"url\":\"https://example.com/health\"},\"organization\":{\"id\":\"019aa000-0000-7000-8000-000000000004\",\"name\":\"Acme\",\"slug\":\"acme\"}}",
+    "signature": "t=1796126400,v1=46599f5f23979eef3d34f77c1e90e5fde49a8165d15a9d68345f848b7b74b36d"
+  },
+  {
+    "name": "an empty body",
+    "secret": "change_me_webhook_secret_for_tests_only",
+    "timestamp": 1796126400,
+    "body": "",
+    "signature": "t=1796126400,v1=461ed0390925c16fc182bd2037a1452303ebf58b06dfe32b9ad4a9a6956569d3"
+  },
+  {
+    "name": "another time",
+    "secret": "change_me_webhook_secret_for_tests_only",
+    "timestamp": 1796126401,
+    "body": "{\"version\":1,\"deliveryId\":\"019aa000-0000-7000-8000-000000000001\",\"event\":\"Opened\",\"createdAt\":\"2026-12-01T12:00:00+00:00\",\"incident\":{\"id\":\"019aa000-0000-7000-8000-000000000002\",\"status\":\"Open\",\"startedAt\":\"2026-12-01T12:00:00+00:00\",\"resolvedAt\":null,\"cause\":\"UnexpectedStatus\",\"lastStatusCode\":503,\"failedChecks\":1},\"monitor\":{\"id\":\"019aa000-0000-7000-8000-000000000003\",\"name\":\"Payments\",\"url\":\"https://example.com/health\"},\"organization\":{\"id\":\"019aa000-0000-7000-8000-000000000004\",\"name\":\"Acme\",\"slug\":\"acme\"}}",
+    "signature": "t=1796126401,v1=f079a66493ba200fcc11c2f187a6b5a0fb1a4f4902c7f6c2ca03382242ebca08"
+  },
+  {
+    "name": "another secret",
+    "secret": "change_me_another_secret",
+    "timestamp": 1796126400,
+    "body": "{\"version\":1,\"deliveryId\":\"019aa000-0000-7000-8000-000000000001\",\"event\":\"Opened\",\"createdAt\":\"2026-12-01T12:00:00+00:00\",\"incident\":{\"id\":\"019aa000-0000-7000-8000-000000000002\",\"status\":\"Open\",\"startedAt\":\"2026-12-01T12:00:00+00:00\",\"resolvedAt\":null,\"cause\":\"UnexpectedStatus\",\"lastStatusCode\":503,\"failedChecks\":1},\"monitor\":{\"id\":\"019aa000-0000-7000-8000-000000000003\",\"name\":\"Payments\",\"url\":\"https://example.com/health\"},\"organization\":{\"id\":\"019aa000-0000-7000-8000-000000000004\",\"name\":\"Acme\",\"slug\":\"acme\"}}",
+    "signature": "t=1796126400,v1=a3685039e06274d89d5e10b8447ac0927974ad309a0bd740e408218bebf277f3"
+  },
+  {
+    "name": "characters outside ASCII",
+    "secret": "change_me_schlüssel",
+    "timestamp": 1,
+    "body": "{\"name\":\"Überwachung – 你好\"}",
+    "signature": "t=1,v1=61743e9087e8ccd36a7dd096bcdb24ac97731e3c0f68d3fecd375a7ab04fab85"
+  },
+  {
+    "name": "spaces and line breaks are part of the body",
+    "secret": "change_me",
+    "timestamp": 2000000000,
+    "body": "{ \"a\": 1,\r\n  \"b\": [ ] }\n",
+    "signature": "t=2000000000,v1=b4686794d492081d0437641f3b74d62ff6913e73a6632e4140ee92a5105b7922"
+  },
+  {
+    "name": "a secret that is longer than a block of SHA-256",
+    "secret": "change_me_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "timestamp": 1796126400,
+    "body": "{}",
+    "signature": "t=1796126400,v1=9d049f0abae87ec5524aa4d44c4f0cefcc00e0ac3dde55a40c0ec448beee5ff4"
+  }
+]

@@ -11,10 +11,12 @@ using Pingra.Domain.Checks;
 using Pingra.Domain.Monitors;
 using Pingra.Domain.Organizations;
 using Pingra.Infrastructure;
+using Pingra.Infrastructure.Alerts;
 using Pingra.Infrastructure.Checks;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Integration.Tests.Fixtures;
 using Pingra.Worker;
+using Pingra.Worker.Alerts;
 using Pingra.Worker.Checks;
 
 namespace Pingra.Integration.Tests.Worker;
@@ -78,6 +80,10 @@ public sealed class WorkerNode : IAsyncDisposable
                 ["Database:ConnectionString"] = database,
                 ["Checks:PollInterval"] = "00:00:00.050",
                 ["Checks:ShutdownGracePeriod"] = "00:00:02",
+                ["Alerts:PollInterval"] = "00:00:00.050",
+                ["Alerts:ShutdownGracePeriod"] = "00:00:02",
+                ["Email:Host"] = "mail.invalid",
+                ["Email:FromAddress"] = "no-reply@pingra.localhost",
             })
             .AddInMemoryCollection(settings ?? [])
             .Build();
@@ -87,6 +93,7 @@ public sealed class WorkerNode : IAsyncDisposable
         services.AddPingraChecks(configuration);
         services.AddPingraCheckStores();
         services.AddPingraAlertStores();
+        services.AddPingraAlertSending(configuration);
         services.AddSingleton(time);
         if (executor is not null)
         {
@@ -111,6 +118,8 @@ public sealed class WorkerNode : IAsyncDisposable
     public SchemaGateService GateKeeper => Services.GetServices<IHostedService>().OfType<SchemaGateService>().Single();
 
     public CheckRunnerService Runner => Services.GetServices<IHostedService>().OfType<CheckRunnerService>().Single();
+
+    public AlertDispatcherService Dispatcher => Services.GetServices<IHostedService>().OfType<AlertDispatcherService>().Single();
 
     public FakeLogCollector Logs => Services.GetFakeLogCollector();
 
@@ -152,9 +161,10 @@ public abstract class CheckEngineTest(PostgresFixture postgres) : IAsyncLifetime
         GC.SuppressFinalize(this);
     }
 
-    protected WorkerNode NewNode(Dictionary<string, string?>? settings = null, ISecretProtector? protector = null)
+    protected WorkerNode NewNode(
+        Dictionary<string, string?>? settings = null, ISecretProtector? protector = null, Action<IServiceCollection>? configure = null)
     {
-        var node = new WorkerNode(Database, Time, Executor, settings, protector);
+        var node = new WorkerNode(Database, Time, Executor, settings, protector, configure: configure);
         _nodes.Add(node);
         return node;
     }

@@ -8,6 +8,9 @@ namespace Pingra.Application.Alerts;
 public interface IAlertOutbox
 {
     void Add(AlertDelivery delivery);
+
+    /// <summary>Of the organization, at once. Deliveries without an incident and a channel do not go with anything else.</summary>
+    Task DeleteAllAsync(CancellationToken ct);
 }
 
 public sealed record OrganizationLabel(Guid Id, string Name, string Slug);
@@ -49,4 +52,7 @@ public interface IMemberDirectory
 {
     /// <summary>Whether somebody with this confirmed address belongs to the organization.</summary>
     Task<bool> IsConfirmedMemberAsync(string normalizedEmail, CancellationToken ct);
+
+    /// <summary>The confirmed address of somebody who is (still) Owner or Admin, otherwise null.</summary>
+    Task<string?> FindManagerAddressAsync(Guid userId, CancellationToken ct);
 }

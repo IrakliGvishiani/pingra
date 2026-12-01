@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Options;
+using Pingra.Infrastructure.Alerts;
+using Pingra.Worker.Alerts;
 using Pingra.Worker.Checks;
 using Pingra.Worker.Loops;
 
@@ -16,13 +18,10 @@ public static class WorkerServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        foreach (var loop in new[] { AlertDispatcherService.Name, MaintenanceService.Name })
-        {
-            services.AddOptions<LoopOptions>(loop)
-                .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{loop}"))
-                .ValidateDataAnnotations()
-                .ValidateOnStart();
-        }
+        services.AddOptions<LoopOptions>(MaintenanceService.Name)
+            .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{MaintenanceService.Name}"))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddOptions<CheckRunnerOptions>()
             .Bind(configuration.GetSection(CheckRunnerOptions.SectionName))
@@ -32,6 +31,18 @@ public static class WorkerServiceCollectionExtensions
                 "Checks:ShutdownGracePeriod must be shorter than Worker:ShutdownTimeout.")
             .ValidateOnStart();
         services.AddScoped<MonitorCheckJob>();
+
+        services.AddOptions<AlertDispatcherOptions>()
+            .Bind(configuration.GetSection(AlertDispatcherOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate<IOptions<WorkerOptions>>(
+                (alerts, worker) => alerts.ShutdownGracePeriod < worker.Value.ShutdownTimeout,
+                "Alerts:ShutdownGracePeriod must be shorter than Worker:ShutdownTimeout.")
+            .Validate<IOptions<AlertOptions>>(
+                (dispatcher, alerts) => alerts.Value.WebhookTimeout < dispatcher.SendTimeout,
+                "Alerts:WebhookTimeout must be shorter than Alerts:SendTimeout.")
+            .ValidateOnStart();
+        services.AddScoped<DeliveryJob>();
 
         services.AddOptions<HostOptions>()
             .Configure<IOptions<WorkerOptions>>((host, worker) =>

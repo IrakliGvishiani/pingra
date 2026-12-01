@@ -276,7 +276,7 @@ public sealed class IncidentFlowTests(PostgresFixture postgres) : IncidentTest(p
     }
 
     [Fact]
-    public async Task Deliveries_and_selections_go_with_the_channel()
+    public async Task Selections_go_with_the_channel_and_deliveries_stay()
     {
         var channel = await NewChannelAsync(ChannelScope.Selected);
         var monitor = await NewMonitorAsync(failures: 1);
@@ -284,7 +284,7 @@ public sealed class IncidentFlowTests(PostgresFixture postgres) : IncidentTest(p
         await CheckAsync(monitor, Down);
         Assert.Single(await DeliveriesAsync());
         await InTenantAsync(OrganizationId, db => db.AlertChannels.ExecuteDeleteAsync(Ct));
-        Assert.Empty(await DeliveriesAsync());
+        Assert.Null(Assert.Single(await DeliveriesAsync()).ChannelId);
         Assert.Equal(0, await CountAsync("monitor_alert_channels"));
         Assert.Single(await IncidentsAsync());
     }
@@ -377,10 +377,11 @@ public sealed class IncidentConcurrencyTests(PostgresFixture postgres) : Inciden
                 ("c", channel));
         }
 
-        var nobody = await Assert.ThrowsAsync<PostgresException>(() => SqlAsync(
-            "INSERT INTO alert_deliveries (id, organization_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (gen_random_uuid(), @o, 'Test', '{}', 'Pending', 0, now(), now())",
-            ("o", OrganizationId)));
-        Assert.Equal("ck_alert_deliveries_recipient", nobody.ConstraintName);
+        var both = await Assert.ThrowsAsync<PostgresException>(() => SqlAsync(
+            "INSERT INTO alert_deliveries (id, organization_id, channel_id, recipient_user_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (gen_random_uuid(), @o, @c, gen_random_uuid(), 'Test', '{}', 'Pending', 0, now(), now())",
+            ("o", OrganizationId),
+            ("c", channel)));
+        Assert.Equal("ck_alert_deliveries_recipient", both.ConstraintName);
     }
 
     /// <summary>Changes of the API lock the organization and then the monitor. A completion must not wait for the organization.</summary>

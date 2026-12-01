@@ -15,4 +15,7 @@
   <ItemGroup>
     <Compile Include="../shared/FakeSecretProtector.cs" Link="Fixtures/FakeSecretProtector.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../shared/webhook-signatures.json" Link="shared/webhook-signatures.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -9,7 +9,8 @@ namespace Pingra.Infrastructure.Persistence.Configurations;
 
 // Incidents and deliveries have no foreign key to organizations on purpose. Changes of the API lock the organization row
 // and then the monitor; a completion locks the monitor and inserts these rows. The key would make it wait for the
-// organization row, which is a deadlock. They are removed through the monitor or the channel.
+// organization row, which is a deadlock. They are removed through the monitor, and the
+// deliveries without one when the organization is deleted.
 
 internal sealed class IncidentConfiguration : IEntityTypeConfiguration<Incident>
 {
@@ -60,13 +61,15 @@ internal sealed class AlertDeliveryConfiguration : IEntityTypeConfiguration<Aler
         builder.Property(d => d.LastError).HasMaxLength(200);
         builder.Property(d => d.LeaseOwner).HasMaxLength(64);
         builder.HasOne<Incident>().WithMany().HasForeignKey(d => d.IncidentId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<AlertChannel>().WithMany().HasForeignKey(d => d.ChannelId).OnDelete(DeleteBehavior.Cascade);
+
+        // A deleted channel keeps its history. What was still waiting becomes Dead when it is due.
+        builder.HasOne<AlertChannel>().WithMany().HasForeignKey(d => d.ChannelId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<Monitor>().WithMany().HasForeignKey(d => d.MonitorId).OnDelete(DeleteBehavior.Cascade);
 
         // The same event of an incident reaches a channel once. Deliveries without an incident are exempt (NULLs differ).
         builder.HasIndex(d => new { d.IncidentId, d.ChannelId, d.Event }).IsUnique();
         builder.HasIndex(d => d.NextAttemptAt).HasFilter("status IN ('Pending', 'Failed')").HasDatabaseName("ix_alert_deliveries_due");
         builder.ToTable(t => t.HasCheckConstraint(
-            "ck_alert_deliveries_recipient", "(channel_id IS NOT NULL) <> (recipient_user_id IS NOT NULL)"));
+            "ck_alert_deliveries_recipient", "channel_id IS NULL OR recipient_user_id IS NULL"));
     }
 }

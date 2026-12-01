@@ -38,6 +38,10 @@ public sealed record AlertPayload(
         public static MonitorPart Of(Domain.Monitors.Monitor monitor) => new(monitor.Id, monitor.Name.Value, monitor.Url.WithoutQuery);
     }
 
+    /// <exception cref="JsonException">It was not written by Write.</exception>
+    public static AlertPayload Read(string json) =>
+        JsonSerializer.Deserialize<AlertPayload>(json, _json) ?? throw new JsonException("The payload is empty.");
+
     public static string Write(
         Guid deliveryId, AlertEvent alertEvent, Incident? incident, Domain.Monitors.Monitor? monitor, OrganizationLabel organization, DateTimeOffset now) =>
         JsonSerializer.Serialize(

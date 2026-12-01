@@ -23,6 +23,20 @@ public enum DeliveryStatus
     Dead,
 }
 
+/// <summary>What the end of an attempt did to a delivery.</summary>
+public enum DeliveryCompletion
+{
+    Sent,
+    WillRetry,
+    Dead,
+
+    /// <summary>The delivery does not exist any more.</summary>
+    Gone,
+
+    /// <summary>Somebody else claimed it meanwhile. Nothing is changed.</summary>
+    LeaseLost,
+}
+
 /// <summary>
 /// One message of the outbox. It goes to a channel, or to one person when Pingra itself has something to say. The
 /// payload is made once, so that every attempt sends the same. The id is stable and tells receivers about repeats.
@@ -39,6 +53,7 @@ public sealed class AlertDelivery : ITenantEntity
 
     public Guid? IncidentId { get; private set; }
 
+    /// <summary>Null for messages to a person, and after the channel was deleted.</summary>
     public Guid? ChannelId { get; private set; }
 
     /// <summary>Only for messages about a monitor that no incident belongs to.</summary>
@@ -53,10 +68,12 @@ public sealed class AlertDelivery : ITenantEntity
 
     public DeliveryStatus Status { get; private set; }
 
+    /// <summary>Attempts that ended. One that was interrupted does not count.</summary>
     public int Attempts { get; private set; }
 
     public DateTimeOffset NextAttemptAt { get; private set; }
 
+    /// <summary>The reason of the last attempt, a code. Null when it was sent.</summary>
     public string? LastError { get; private set; }
 
     public string? LeaseOwner { get; private set; }
@@ -92,8 +109,55 @@ public sealed class AlertDelivery : ITenantEntity
         return delivery;
     }
 
+    /// <summary>The end of a lease tells this claim from every other one, also of the same worker.</summary>
+    public bool IsHeldBy(string worker, DateTimeOffset leaseUntil) =>
+        Status is DeliveryStatus.Pending or DeliveryStatus.Failed && LeaseOwner == worker && LeaseUntil == leaseUntil;
+
+    /// <summary>
+    /// Records an attempt. A lease that has ended still counts while nobody else took it: what was sent is better recorded
+    /// than sent again.
+    /// </summary>
+    public DeliveryCompletion Complete(string worker, DateTimeOffset leaseUntil, SendResult result, RetrySchedule schedule, DateTimeOffset now)
+    {
+        if (!IsHeldBy(worker, leaseUntil))
+        {
+            return DeliveryCompletion.LeaseLost;
+        }
+
+        LeaseOwner = null;
+        LeaseUntil = null;
+        LastError = result.Reason;
+        if (result.Status is SendStatus.Refused)
+        {
+            return Bury(); // nothing was attempted
+        }
+
+        Attempts++;
+        if (result.Status is SendStatus.Sent)
+        {
+            Status = DeliveryStatus.Sent;
+            SentAt = now;
+            return DeliveryCompletion.Sent;
+        }
+
+        if (schedule.DelayAfter(Attempts) is not { } delay)
+        {
+            return Bury();
+        }
+
+        Status = DeliveryStatus.Failed;
+        NextAttemptAt = now + delay;
+        return DeliveryCompletion.WillRetry;
+    }
+
     /// <summary>The payload is not for logs.</summary>
     public override string ToString() => $"{Event} delivery {Id}";
+
+    private DeliveryCompletion Bury()
+    {
+        Status = DeliveryStatus.Dead;
+        return DeliveryCompletion.Dead;
+    }
 
     private static AlertDelivery Create(Guid id, Guid organizationId, AlertEvent alertEvent, string payload, DateTimeOffset now) => new()
     {

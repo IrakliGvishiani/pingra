@@ -107,6 +107,12 @@ services:
       Checks__AllowedPrivateHosts__1: demo-target
       Database__ConnectionString: *db-connection
       Redis__ConnectionString: "redis:6379"
+      # Alerts by email, and the links in them.
+      Web__BaseUrl: ${WEB_BASE_URL:-http://localhost:4200}
+      Email__Host: mailpit
+      Email__Port: "1025"
+      Email__Security: None
+      Email__FromAddress: no-reply@pingra.localhost
       # Passed on from the environment or .env (not set: the Development key). The Worker needs the same keys as the API.
       Secrets__Encryption__ActiveKeyId:
       Secrets__Encryption__Keys__k1:
@@ -116,6 +122,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     # Longer than Worker:ShutdownTimeout (30 s) so loops can finish gracefully on SIGTERM.
     stop_grace_period: 40s
     restart: unless-stopped

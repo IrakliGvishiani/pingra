@@ -18,12 +18,12 @@ public sealed partial class TenantModelTests
     // Production code that may bypass the filters. Worker code paths are added here by name when they exist.
     private static readonly string[] _filterBypassAllowed = [];
 
-    // Who may act in a tenant without a user. Abstractions.cs defines it, the job of the Worker uses it.
-    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs"];
+    // Who may act in a tenant without a user. Abstractions.cs defines it, the jobs of the Worker use it.
+    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs"];
 
     // Raw SQL is not covered by query filters. RowLocks returns no data; the health check runs SELECT 1.
-    // LeaseStore returns ids and times across tenants (SKIP LOCKED), never content.
-    private static readonly string[] _rawSqlAllowed = ["RowLocks.cs", "PostgresHealthCheck.cs", "LeaseStore.cs"];
+    // LeaseStore and DeliveryLeaseStore return ids and times across tenants (SKIP LOCKED), never content.
+    private static readonly string[] _rawSqlAllowed = ["RowLocks.cs", "PostgresHealthCheck.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs"];
 
     private static PingraDbContext CreateContext()
     {

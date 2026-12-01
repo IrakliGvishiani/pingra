@@ -55,6 +55,23 @@ public sealed class DevelopmentConfigurationTests
         Assert.Equal(development.Select((_, i) => $"Checks__AllowedPrivateHosts__{i}: demo-target"), entries);
     }
 
+    /// <summary>The Worker sends alerts by email. Without these settings it does not start.</summary>
+    [Fact]
+    public void The_worker_sends_email_like_the_api()
+    {
+        var (api, worker) = (Load("Pingra.Api"), Load("Pingra.Worker"));
+        Assert.All(
+            new[] { "Email:Host", "Email:Port", "Email:Security", "Email:FromAddress", "Email:FromName", "Web:BaseUrl" },
+            key => Assert.Equal(api[key], worker[key]));
+        Assert.Equal("127.0.0.1", worker["Email:Host"]);
+
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot(), "docker-compose.yml")).ReplaceLineEndings("\n");
+        string[] Settings(string service) => [.. compose.Split($"\n  {service}:\n")[1].Split("\n\n")[0].Split('\n')
+            .Select(l => l.Trim()).Where(l => l.StartsWith("Email__", StringComparison.Ordinal) || l.StartsWith("Web__", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+        Assert.Equal(5, Settings("worker").Length);
+        Assert.Equal(Settings("api"), Settings("worker"));
+    }
+
     private static string Format(System.Net.EndPoint endpoint) => endpoint switch
     {
         System.Net.DnsEndPoint dns => $"{dns.Host}:{dns.Port}",

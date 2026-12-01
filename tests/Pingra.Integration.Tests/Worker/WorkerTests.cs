@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Pingra.Worker;
+using Pingra.Worker.Alerts;
 using Pingra.Worker.Checks;
 using Pingra.Worker.Loops;
 
@@ -19,8 +20,7 @@ public sealed class WorkerTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings ?? new Dictionary<string, string?>
             {
-                ["Worker:AlertDispatcher:HeartbeatInterval"] = "00:00:10",
-                ["Worker:Maintenance:HeartbeatInterval"] = "00:01:00",
+                ["Worker:Maintenance:HeartbeatInterval"] = "00:00:10",
             })
             .Build();
 
@@ -47,10 +47,10 @@ public sealed class WorkerTests
         var time = new FakeTimeProvider();
         await using var services = BuildServices(time);
         var collector = services.GetFakeLogCollector();
-        var loop = services.GetServices<IHostedService>().OfType<AlertDispatcherService>().Single();
-        int Heartbeats() => collector.GetSnapshot().Count(r => r.Message.StartsWith("AlertDispatcher heartbeat", StringComparison.Ordinal));
+        var loop = services.GetServices<IHostedService>().OfType<MaintenanceService>().Single();
+        int Heartbeats() => collector.GetSnapshot().Count(r => r.Message.StartsWith("Maintenance heartbeat", StringComparison.Ordinal));
 
-        await StartAndWaitAsync(services, loop, collector, "AlertDispatcher");
+        await StartAndWaitAsync(services, loop, collector, "Maintenance");
         Assert.Equal(0, Heartbeats());
 
         for (var expected = 1; expected <= 3; expected++)
@@ -66,7 +66,7 @@ public sealed class WorkerTests
         await loop.StopAsync(Ct);
         Assert.NotNull(loop.ExecuteTask);
         Assert.True(loop.ExecuteTask.IsCompletedSuccessfully);
-        Assert.Contains(collector.GetSnapshot(), r => r.Message.StartsWith("AlertDispatcher stopped", StringComparison.Ordinal));
+        Assert.Contains(collector.GetSnapshot(), r => r.Message.StartsWith("Maintenance stopped", StringComparison.Ordinal));
     }
 
     [Fact]

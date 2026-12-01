@@ -263,7 +263,7 @@ namespace Pingra.Infrastructure.Persistence.Migrations
 
                     b.ToTable("alert_deliveries", null, t =>
                         {
-                            t.HasCheckConstraint("ck_alert_deliveries_recipient", "(channel_id IS NOT NULL) <> (recipient_user_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_alert_deliveries_recipient", "channel_id IS NULL OR recipient_user_id IS NULL");
                         });
                 });
 
@@ -1134,7 +1134,7 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                     b.HasOne("Pingra.Domain.Alerts.AlertChannel", null)
                         .WithMany()
                         .HasForeignKey("ChannelId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_alert_deliveries_alert_channels_channel_id");
 
                     b.HasOne("Pingra.Domain.Incidents.Incident", null)

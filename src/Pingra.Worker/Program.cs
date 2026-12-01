@@ -1,4 +1,5 @@
 using Pingra.Infrastructure;
+using Pingra.Infrastructure.Alerts;
 using Pingra.Infrastructure.Checks;
 using Pingra.Infrastructure.Security;
 using Pingra.Worker;
@@ -12,6 +13,7 @@ builder.Services.AddPingraPersistence(builder.Configuration);
 builder.Services.AddPingraChecks(builder.Configuration);
 builder.Services.AddPingraCheckStores();
 builder.Services.AddPingraAlertStores();
+builder.Services.AddPingraAlertSending(builder.Configuration);
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
