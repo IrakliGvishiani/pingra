@@ -1,5 +1,4 @@
 using System.Net;
-using System.Security.Authentication;
 using System.Text;
 using Pingra.Application.Checks;
 using Pingra.Domain.Checks;
@@ -17,30 +16,13 @@ internal sealed class HttpCheckExecutor : ICheckExecutor, IDisposable
     public const int MaxBodyBytes = 64 * 1024;
     public const string UserAgent = "Pingra/1.0";
 
-    private const int MaxHeadersKilobytes = 32;
-    private static readonly TimeSpan _connectTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan _connectionLifetime = TimeSpan.FromSeconds(30);
-
     private readonly HttpMessageInvoker _http;
     private readonly TimeProvider _time;
 
     public HttpCheckExecutor(GuardedConnector connector, TimeProvider time)
     {
         _time = time;
-        _http = new HttpMessageInvoker(new SocketsHttpHandler
-        {
-            ConnectCallback = connector.ConnectAsync,
-            AllowAutoRedirect = false,
-            UseProxy = false,
-            UseCookies = false,
-            AutomaticDecompression = DecompressionMethods.All,
-            ConnectTimeout = _connectTimeout,
-            PooledConnectionLifetime = _connectionLifetime,
-            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(5),
-            MaxResponseHeadersLength = MaxHeadersKilobytes,
-            MaxResponseDrainSize = 0, // the rest of a body is never read, the connection is closed instead
-            ActivityHeadersPropagator = null, // our trace ids are nobody else's business
-        });
+        _http = GuardedHttp.Create(connector, DecompressionMethods.All);
     }
 
     public void Dispose() => _http.Dispose();
@@ -53,11 +35,11 @@ internal sealed class HttpCheckExecutor : ICheckExecutor, IDisposable
         {
             return await SendAsync(request, linked.Token);
         }
-        catch (Exception e) when (!ct.IsCancellationRequested && e is OperationCanceledException or HttpRequestException or IOException or InvalidDataException)
+        catch (Exception e) when (!ct.IsCancellationRequested && GuardedHttp.IsFailure(e))
         {
             return timeout.IsCancellationRequested
                 ? CheckExchange.Failed(CheckErrorType.Timeout, $"No complete answer within {request.Timeout.TotalSeconds:0.###} s.")
-                : Describe(e);
+                : CheckExchange.Failed(GuardedHttp.Describe(e));
         }
     }
 
@@ -138,29 +120,5 @@ internal sealed class HttpCheckExecutor : ICheckExecutor, IDisposable
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         var length = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
         return Encoding.UTF8.GetString(buffer, 0, length);
-    }
-
-    /// <summary>Texts of our own. Messages of exceptions can contain addresses and parts of what was sent.</summary>
-    private static CheckExchange Describe(Exception exception)
-    {
-        for (var e = exception; e is not null; e = e.InnerException)
-        {
-            switch (e)
-            {
-                case ConnectRefusedException refused:
-                    return CheckExchange.Failed(refused.Type, refused.Message);
-                case AuthenticationException:
-                case HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError }:
-                    return CheckExchange.Failed(CheckErrorType.Tls, "The secure connection cannot be established (certificate or protocol).");
-                case InvalidDataException:
-                    return CheckExchange.Failed(CheckErrorType.BodyMismatch, "The response body cannot be decompressed.");
-                case OperationCanceledException:
-                    return CheckExchange.Failed(CheckErrorType.Connect, "The connection cannot be established in time.");
-                case HttpRequestException { HttpRequestError: HttpRequestError.ConfigurationLimitExceeded }:
-                    return CheckExchange.Failed(CheckErrorType.Connect, "The response headers are too large.");
-            }
-        }
-
-        return CheckExchange.Failed(CheckErrorType.Connect, "The connection failed or the answer is not valid HTTP.");
     }
 }

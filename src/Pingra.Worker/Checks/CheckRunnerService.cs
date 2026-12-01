@@ -1,12 +1,12 @@
 using Microsoft.Extensions.Options;
 using Pingra.Application.Checks;
 using Pingra.Domain.Checks;
+using Pingra.Worker.Loops;
 
 namespace Pingra.Worker.Checks;
 
 /// <summary>
-/// Claims due monitors and checks them, at most MaxConcurrency at a time. It claims only what it can start at once, so
-/// other workers get the rest. A monitor that was due many times runs once.
+/// Claims due monitors and checks them. A monitor that was due many times runs once.
 /// </summary>
 public sealed partial class CheckRunnerService(
     IServiceScopeFactory scopes,
@@ -19,46 +19,24 @@ public sealed partial class CheckRunnerService(
     private static readonly TimeSpan _releaseTimeout = TimeSpan.FromSeconds(5);
 
     private readonly CheckRunnerOptions _options = options.Value;
-    private readonly List<Task> _running = [];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var abort = new CancellationTokenSource();
         try
         {
             await gate.WaitAsync(stoppingToken);
-            LogStarted(logger, worker.Id);
-            while (!stoppingToken.IsCancellationRequested)
-            {
-                await RunIterationAsync(abort.Token, stoppingToken);
-            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Normal shutdown.
+            return; // Stopped before the database was ready.
         }
 
-        await DrainAsync(abort);
+        LogStarted(logger, worker.Id);
+        var loop = new ClaimLoop<ClaimedMonitor>(
+            _options.MaxConcurrency, _options.PollInterval, _options.ShutdownGracePeriod, time, ClaimAsync, RunAsync);
+        await loop.RunAsync(stoppingToken);
+        await ReleaseAsync();
         LogStopped(logger, worker.Id);
-    }
-
-    private async Task RunIterationAsync(CancellationToken abort, CancellationToken stoppingToken)
-    {
-        _running.RemoveAll(task => task.IsCompleted);
-        var free = _options.MaxConcurrency - _running.Count;
-        var claimed = free > 0 ? await ClaimAsync(free, stoppingToken) : [];
-        _running.AddRange(claimed.Select(monitor => Task.Run(() => RunAsync(monitor, abort), CancellationToken.None)));
-
-        var pause = Task.Delay(_options.PollInterval, time, stoppingToken);
-        if (claimed.Count == free && _running.Count > 0)
-        {
-            // Probably there is more. Do not wait for the interval when a slot becomes free before.
-            await Task.WhenAny(_running.Append(pause));
-        }
-        else
-        {
-            await pause;
-        }
     }
 
     private async Task<IReadOnlyList<ClaimedMonitor>> ClaimAsync(int limit, CancellationToken ct)
@@ -99,13 +77,8 @@ public sealed partial class CheckRunnerService(
         }
     }
 
-    private async Task DrainAsync(CancellationTokenSource abort)
+    private async Task ReleaseAsync()
     {
-        var all = Task.WhenAll(_running);
-        await Task.WhenAny(all, Task.Delay(_options.ShutdownGracePeriod, time, CancellationToken.None));
-        await abort.CancelAsync();
-        await all;
-
         try
         {
             using var timeout = new CancellationTokenSource(_releaseTimeout);

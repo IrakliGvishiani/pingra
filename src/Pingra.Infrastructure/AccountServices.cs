@@ -76,7 +76,19 @@ public static class AccountServices
         return services;
     }
 
+    /// <summary>Email from account actions and invitations (API only).</summary>
     public static IServiceCollection AddPingraEmail(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddPingraEmailSending(configuration);
+        services.AddSingleton(sp => new EmailTemplates(sp.GetRequiredService<IOptions<WebOptions>>().Value));
+        services.AddSingleton<EmailQueue>();
+        services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddHostedService<EmailQueueService>();
+        return services;
+    }
+
+    /// <summary>Only what is needed to send a message.</summary>
+    public static IServiceCollection AddPingraEmailSending(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<EmailOptions>()
             .Bind(configuration.GetSection(EmailOptions.SectionName))
@@ -89,11 +101,7 @@ public static class AccountServices
                 "Web:BaseUrl must be an absolute http or https URL.")
             .ValidateOnStart();
 
-        services.AddSingleton(sp => new EmailTemplates(sp.GetRequiredService<IOptions<WebOptions>>().Value));
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
-        services.AddSingleton<EmailQueue>();
-        services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailQueue>());
-        services.AddHostedService<EmailQueueService>();
         return services;
     }
 }

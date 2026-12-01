@@ -33,5 +33,7 @@ public sealed record CheckExchange
 
     public static CheckExchange Answered(CheckObservation observation) => new(observation, null);
 
-    public static CheckExchange Failed(CheckErrorType type, string message) => new(null, new CheckFailure(type, message));
+    public static CheckExchange Failed(CheckErrorType type, string message) => Failed(new CheckFailure(type, message));
+
+    public static CheckExchange Failed(CheckFailure failure) => new(null, failure);
 }
