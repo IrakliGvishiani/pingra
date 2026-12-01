@@ -21,6 +21,7 @@ awkward for data that must stay readable for years.
   New values use the active key. Every listed key can decrypt.
 - API and Worker refuse to start when a key is missing or is not 32 bytes, and outside Development also when it is the
   placeholder that is committed for local use.
+- Since phase 4 the URL and the signing secret of webhook channels are stored the same way (ADR 0013).
 - The domain holds a `ProtectedValue`, never plain text. Responses contain no value for a secret header, and there is
   no endpoint that reveals one.
 
@@ -49,7 +50,8 @@ later caller that forgets the rule loses a value instead of leaking it.
    could not read what the other one already writes.)
 3. Old values stay readable. They are rewritten only when somebody enters a new value.
 4. Remove the old key only when no row uses it:
-   `SELECT count(*) FROM monitors WHERE headers::text LIKE '%v1:<old id>:%'`.
+   `SELECT count(*) FROM monitors WHERE headers::text LIKE '%v1:<old id>:%'` and
+   `SELECT count(*) FROM alert_channels WHERE target_ciphertext LIKE 'v1:<old id>:%' OR signing_secret LIKE 'v1:<old id>:%'`.
 
 There is no job that re-encrypts all rows. It is needed before an old key can be retired on a schedule.
 

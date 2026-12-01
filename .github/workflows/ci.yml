@@ -71,6 +71,10 @@ jobs:
       - name: Install headless Chromium for the unit tests
         run: npx playwright install --with-deps chromium
 
+      - name: Webhook example of the documentation
+        working-directory: .
+        run: node scripts/check-webhook-docs.mjs
+
       - name: Unit tests (headless Chromium)
         run: npm test
 

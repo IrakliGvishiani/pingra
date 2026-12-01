@@ -1,6 +1,7 @@
 # SSRF: threat model
 
-Users decide which URLs the Worker requests. This document says what they cannot do with it, and what they still can.
+Users decide which URLs the Worker requests: the URLs of monitors, and since phase 4 the URLs of webhook channels (the second
+outbound surface, see below). Both use the same client and the same guard (`GuardedHttp`, `GuardedConnector`). This document says what they cannot do with it, and what they still can.
 Decisions: [ADR 0012](adr/0012-check-execution.md). Vectors: `tests/shared/ip-addresses.json`.
 
 ## What an attacker wants
@@ -32,6 +33,25 @@ Decisions: [ADR 0012](adr/0012-check-execution.md). Vectors: `tests/shared/ip-ad
 IPv4 blocked: `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12`, `192.0.0/24`, `192.0.2/24`, `192.88.99/24`, `192.168/16`,
 `198.18/15`, `198.51.100/24`, `203.0.113/24`, `224/4`, `240/4`. IPv6: everything outside `2000::/3`, and in it `2001::/23` (with Teredo),
 `2001:db8::/32`, `2002::/16`, `3fff::/20`.
+
+## Webhooks
+
+Owners and Admins decide where webhooks are posted to. Everything in the table above that concerns addresses, names, ports, proxies and
+TLS holds for them, because it is the same client. In addition:
+
+| Attack | Defense |
+|---|---|
+| A redirect to an internal address, or to another server that should receive a signed message | Redirects are never followed. The target of a redirect is not even resolved |
+| Plain http, to read or change messages on the way | Only https. Exception: the hosts in `Checks:AllowedPrivateHosts`. Checked when the channel is saved and again when a message is sent |
+| A URL that was written past the API | Parsed again when a message is sent |
+| Using the Worker to send requests of one's own choice | Method, headers and body are fixed. The body is JSON written by Pingra, in which only the names and the URL of the monitor are free text |
+| Reading answers | The body is not read. Only a code is stored (`status_503`, `blocked`, …), no text of the other side |
+| Slow or endless answers | 10 s until the headers arrive, then the connection is closed |
+| Reading the URL (it often contains a token) in the API, the database, the audit or logs | Encrypted, shown as scheme and host, decrypted by the sender only |
+| Receiving mail for somebody else's organization, or after leaving it | Email goes to confirmed members only, checked when the channel is saved and again when a message is sent |
+
+What remains: the stored code tells whether a public port is open, like the error type of a check, and a failing webhook is sent up to
+six times. Another organization's public webhook can be addressed, but without its secret the signature is wrong.
 
 ## What is NOT protected
 

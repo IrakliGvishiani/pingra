@@ -8,8 +8,8 @@ This is a portfolio project that shows production-style backend engineering: bac
 with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
 SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
 
-> **Status: phase 3.** Monitors check themselves: the Worker sends the requests, stores results and moves the state, and the web
-> client shows them. Incidents and alerts are phase 4.
+> **Status: phase 4, in progress.** Monitors check themselves, open incidents, and the Worker sends alerts by email and signed webhook
+> ([docs/webhooks.md](docs/webhooks.md)). The API and the pages for channels and incidents follow.
 
 ## Tech stack
 
@@ -132,11 +132,13 @@ dotnet test                       # all .NET tests; needs Docker for the Testcon
 cd web && npm test                # Angular unit tests in headless Chromium
 cd web && npm run build           # production build
 cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API, Worker, DemoTarget and `npm start`
+node scripts/check-webhook-docs.mjs # the Node example of docs/webhooks.md with the shared signature vectors
 bash scripts/app-profile-smoke.sh   # the app profile in Production with throwaway keys; own compose project and ports
 ```
 
 `tests/shared` holds what both sides use: the test vectors of the expected-status grammar are read by the .NET and the web
-tests, so the two parsers cannot drift apart.
+tests, so the two parsers cannot drift apart. The signature vectors of webhooks are read by the .NET tests and by both examples in
+[docs/webhooks.md](docs/webhooks.md).
 
 At the end of phase 3: 623 domain, 120 application and 719 integration tests (.NET, 1462 together) and 483 web tests.
 
@@ -170,7 +172,7 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 ## Configuration and secrets
 
-- Options classes bind the `Database`, `Redis`, `Jwt`, `Auth`, `Email`, `Web` and `Worker` sections and are validated at startup.
+- Options classes bind the `Database`, `Redis`, `Jwt`, `Auth`, `Email`, `Web`, `Checks`, `Alerts` and `Worker` sections and are validated at startup.
 - Environment variables override files (for example `Database__ConnectionString`).
 - `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
   defaults are obvious placeholders containing `change_me`.
@@ -181,6 +183,10 @@ as an explicit deployment step. A test fails if the model has changes without a 
   `Secrets__Encryption__ActiveKeyId` and `Secrets__Encryption__Keys__<id>` (base64 of 32 random bytes, for example from
   `openssl rand -base64 32`). Compose passes `k1` and `k2` on (see `.env.example`). Losing the key loses the stored secrets.
   Development has a committed placeholder key.
+- **Alerts**: the Worker needs the same `Email` settings as the API, and `Web:BaseUrl` for the links. `Alerts:PollInterval` (1 s),
+  `Alerts:MaxConcurrency` (10 per process), `Alerts:SendTimeout` (20 s), `Alerts:LeaseMargin` (30 s), `Alerts:WebhookTimeout` (10 s),
+  `Alerts:ShutdownGracePeriod` (20 s), `Alerts:RetryDelays` (30 s, 2 min, 10 min, 1 h, 6 h; there is one attempt more than delays).
+  Delivery is at least once ([ADR 0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md)).
 - **Check runner**: `Checks:PollInterval` (1 s), `Checks:MaxConcurrency` (10 per process), `Checks:ShutdownGracePeriod` (20 s),
   `Checks:AddressConnectTimeout` (5 s). Any number of workers can run; their clocks must differ by less than 10 s
   ([ADR 0003](docs/adr/0003-scheduling-with-database-leases.md)).
@@ -199,14 +205,17 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 - **No rate limiting until phase 6.** Emails can be requested in bulk, and an account whose address is known can be
   locked for 15 minutes at a time.
-- **No incidents and alerts until phase 4.** A monitor changes its state, and nobody is told.
+- **Alerts cannot be configured yet.** Channels have no endpoints and no pages until the end of phase 4.
+- A monitor that was already down before phase 4 recovers without an incident and without a message.
+- Alerts are sent at least once and in no guaranteed order. One organization with slow webhooks can delay those of others.
 - Raw results are kept forever until phase 5, and statistics cover at most 24 hours.
 - Faults of Pingra (`InternalError`, and `ConfigurationError` when a stored secret cannot be read) are listed as failed results, but they
   change no state and are not part of the uptime. A monitor that cannot be checked therefore keeps its last state.
 - A check on request that arrives while the monitor is being checked does not lead to a second check.
 - Only the page of a monitor refreshes itself. The list and the overview are as old as their last load.
 - The smoke flow needs a command that moves its organization to the Pro plan, because plans cannot be changed through the API.
-- Auth emails are queued in memory and lost when the process crashes. They move to the outbox in phase 4.
+- Auth emails are queued in memory and lost when the process crashes. Alerts use the outbox, auth
+  emails do not.
 - Unconfirmed accounts are not purged yet.
 - `POST /api/v1/invitations/preview` is anonymous: whoever holds an invitation link sees the organization name, the role
   and a masked address.
@@ -249,6 +258,7 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0010](docs/adr/0010-secret-encryption.md) | Single-layer AES-256-GCM with versioned keys for stored secrets |
 | [0011](docs/adr/0011-one-class-per-use-case.md) | One class per use case, no mediator |
 | [0012](docs/adr/0012-check-execution.md) | Check execution and the SSRF defense |
+| [0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md) | Outbox delivery semantics and webhook signing |
 
 Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).
 Engineering standards: [docs/engineering-standards.md](docs/engineering-standards.md).

@@ -37,7 +37,9 @@ Variants are added as classes, not by editing switch statements. A plain switch 
 - `OrganizationRequirement` takes the action, so a new tenant policy needs no new authorization handler.
 - `ICheckRule`: every expectation of a check is a class of its own (`ExpectedStatusRule`, `MaxResponseTimeRule`, `BodyContainsRule`). A new
   one is a new class and a registration.
-- *Planned:* one alert sender per channel type, resolved by key; rate-limit policies.
+- `IAlertSender`: one class per type of channel, found through `AlertSenders` (a map). A new type is a new class and a registration, the
+  dispatcher does not change.
+- *Planned:* rate-limit policies.
 - Deliberately a switch: `ErrorKind` to HTTP status, and the roles in `OrganizationPermissions`. Both sets are closed.
 
 ## Liskov substitution
@@ -50,7 +52,8 @@ Several implementations (a real one and a fake) share contract tests.
 - `EmailSenderContract` runs against `FakeEmailSender` and against `SmtpEmailSender` with a real Mailpit. It found that the
   fake ignored cancellation. Clock, caller and email queue have contracts, too.
 - `DnsResolverContract` and `EndpointConnectorContract` run against the real classes and the fakes the SSRF tests rely on.
-- *Planned:* the same for all alert senders.
+- `AlertSenderContract` (success, failure, cancellation) runs against the fake, the webhook sender, the email sender, and the email sender
+  with a real Mailpit.
 
 ## Interface segregation
 
@@ -115,7 +118,7 @@ BroadcastChannel); container and presentational components kept apart; no busine
 
 | Where | What | Plan |
 |---|---|---|
-| `EmailJobHandler` | Handles three kinds of jobs and sends them. | One handler per job when auth emails move to the outbox (phase 4). |
+| `EmailJobHandler` | Handles three kinds of jobs and sends them. | One handler per job when auth emails move to the outbox (not planned yet). |
 | `PingraDbContext` | Defines the model and enforces tenants on save. | Move the enforcement to an interceptor together with row-level security (phase 7). |
 | `UserAccounts` | Implements five role interfaces. | Acceptable while each is small. Split when one of them grows. |
 | `OrganizationInvitation.Create`, `Organization.Create` | Take raw strings and parse them, so that all field errors are reported together. | Keep. Parsing in the endpoint would spread the error collection. |
@@ -125,5 +128,8 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `UpdateMonitor` | Reads, checks and applies up to twelve optional properties in one class, and chooses between three ways to apply target and expectations. | Keep while there is one caller. Split by aggregate method when API keys get scopes per property (phase 6). |
 | `MonitorSettings.cs` (Domain) | Several small value objects in one file, unlike the rest. | Split with the next change. |
 | `MonitorStore` | Commands, queries and plans behind three role interfaces. | Same as `UserAccounts`. |
-| `Monitor` | Settings, state machine and lease rules in one aggregate (over 300 lines). | They share invariants (a completion needs all three). Split when incidents add more state (phase 4). |
+| `Monitor` | Settings, state machine and lease rules in one aggregate (over 300 lines). | They share invariants (a completion needs all three). Incidents became an aggregate of their own and added one field (the episode of unreadable secrets). Split when maintenance windows or similar add a rule. |
 | `MonitorPage` (web) | Loads, polls, refreshes after actions and renders the settings. | Move the settings to a presentational component when incidents are added (phase 4). |
+| `AlertChannelStore`, `AlertOutboxStore` | Implement three and two role interfaces. | Same as `UserAccounts`. |
+| `IMonitorLock`, `IDeliveryLock` | Two interfaces of the same shape. | Keep: they lock different things, and a shared one would need a type parameter or a name. |
+| `AlertRecipient` | Holds fields for both types of channel, each sender uses its own. | Give every type its own recipient when a third type of channel comes. |

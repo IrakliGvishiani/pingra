@@ -109,9 +109,9 @@ erDiagram
 | `check_results` | id (bigint), monitor_id, organization_id, checked_at, success, status_code, response_ms, error_type, error_message, worker_id |
 | `check_rollups` | monitor_id, granularity (hour/day), bucket_start, total, failures, avg_ms, min_ms, max_ms, p95_ms; PK (monitor_id, granularity, bucket_start) |
 | `incidents` | id, monitor_id, organization_id, started_at, resolved_at, status (Open/Resolved), cause, failed_checks |
-| `alert_channels` | id, organization_id, type (Email/Webhook), target, signing_secret (encrypted), is_enabled |
+| `alert_channels` | id, organization_id, type (Email/Webhook), name, target (email address, or scheme and host of a webhook), target_ciphertext (webhook URL, encrypted), signing_secret (encrypted), is_enabled, scope (AllMonitors/Selected) |
 | `monitor_alert_channels` | monitor_id, channel_id |
-| `alert_deliveries` (outbox) | id, incident_id, channel_id, event (Opened/Resolved), payload (jsonb), status (Pending/Sent/Failed/Dead), attempts, next_attempt_at, last_error, created_at, sent_at |
+| `alert_deliveries` (outbox) | id, organization_id, incident_id, channel_id, monitor_id, recipient_user_id, event (Opened/Resolved/Test/ConfigurationError), payload (jsonb), status (Pending/Sent/Failed/Dead), attempts, next_attempt_at, last_error (a code), lease_owner, lease_until, created_at, sent_at |
 | `api_keys` | id, organization_id, name, key_prefix, key_hash (SHA-256), scopes, created_by, created_at, last_used_at, revoked_at |
 | `status_pages` / `status_page_monitors` | slug (unique), title, is_public; display_name and sort order per monitor |
 | `audit_log` | organization_id, user_id, action, entity, entity_id, details, created_at (no foreign keys, like FinCore) |
@@ -168,8 +168,9 @@ Error types: `Timeout`, `Dns`, `Connect`, `Tls`, `UnexpectedStatus`, `TooSlow`, 
 - Pausing a monitor or deleting it closes its open incident.
 
 ### 6.4 Alerts (outbox)
-The dispatcher claims pending rows with `SKIP LOCKED`, sends them, and updates the status. Retries use exponential backoff;
-after a maximum number of attempts the row becomes `Dead` and is visible in the UI.
+The dispatcher claims pending rows with `SKIP LOCKED`, sends them, and updates the status. Retries use a fixed, growing
+schedule (30 s, 2 min, 10 min, 1 h, 6 h); after six attempts the row becomes `Dead` and is visible in the UI. Delivery is at least once. Details: ADR 0013,
+for receivers: `docs/webhooks.md`.
 Webhooks are signed: `X-Pingra-Signature: t=<unix>,v1=<HMAC-SHA256(secret, t + "." + body)>`, with a delivery id for receiver-side idempotency.
 Email goes through SMTP (in development a catch-all such as Mailpit in Docker Compose).
 

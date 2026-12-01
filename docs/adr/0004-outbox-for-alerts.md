@@ -34,9 +34,15 @@ receivers for idempotency.
   refuses a second one. A channel gets an event of an incident once (unique index on incident, channel and event).
 - **No foreign key from `incidents` and `alert_deliveries` to `organizations`.** Changes of the API lock the organization and then the
   monitor. A completion locks the monitor and inserts these rows; the key would make it wait for the organization, which is a
-  deadlock. The rows are removed through the monitor or the channel instead.
+  deadlock. The rows are removed through the monitor instead, and
+  what has no monitor is removed explicitly when the organization is deleted. Deliveries survive their channel (ADR 0013).
 - A channel that is deleted while a check is ending makes that transaction fail. The lease of the monitor ends and the check is
   repeated.
 - The payload is made once, when the row is written. Its monitor URL has no query string.
 - An unreadable secret (`ConfigurationError`) is about Pingra and not about the target. It opens no incident. Owners and Admins get one
-  message each when it begins (`monitors.config_error_notified_at`), without a channel. A result of any other kind ends the episode.
+  message each when it begins (`monitors.config_error_notified_at`), without a channel. Only a result of
+  the target ends the episode. An `InternalError` in between does not, otherwise alternating faults would send a message each time.
+
+## Implementation notes (phase 4, part B)
+
+How deliveries are claimed, sent, repeated and signed is [ADR 0013](0013-outbox-delivery-and-webhook-signing.md).
