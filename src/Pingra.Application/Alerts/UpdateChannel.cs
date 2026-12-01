@@ -1,4 +1,5 @@
 using Pingra.Application.Organizations;
+using Pingra.Application.Security;
 using Pingra.Domain.Alerts;
 using Pingra.Domain.Common;
 using Pingra.Domain.Organizations;
@@ -7,7 +8,12 @@ namespace Pingra.Application.Alerts;
 
 /// <summary>Partial update: only what was sent is read and checked. Nothing is changed unless all of it is valid.</summary>
 public sealed class UpdateChannel(
-    OrganizationMutation mutation, IAlertChannels channels, ChannelInputReader reader, AuditTrail audit, TimeProvider timeProvider)
+    OrganizationMutation mutation,
+    IAlertChannels channels,
+    ChannelInputReader reader,
+    ISecretProtector protector,
+    AuditTrail audit,
+    TimeProvider timeProvider)
 {
     public Task<ChannelDto> ExecuteAsync(Guid id, UpdateChannelInput input, CancellationToken ct) => mutation.RunAsync(
         OrganizationAction.ManageChannels,
@@ -24,7 +30,7 @@ public sealed class UpdateChannel(
                 changes.Add(("name", () => channel.Rename(name, now)));
             }
 
-            if (input.Target.IsSet)
+            if (input.Target.IsSet && !string.IsNullOrWhiteSpace(input.Target.Value))
             {
                 changes.Add(("target", await ReadTargetAsync(channel, input.Target.Value, errors, now, ct)));
             }
@@ -62,7 +68,7 @@ public sealed class UpdateChannel(
         if (channel.Type is ChannelType.Webhook)
         {
             var url = reader.ReadUrl(value, errors);
-            return () => channel.ChangeTarget(url!, now);
+            return () => channel.ChangeTarget(url!.Protect(protector.Protect), now);
         }
 
         var address = await reader.ReadMemberAsync(value, errors, ct);

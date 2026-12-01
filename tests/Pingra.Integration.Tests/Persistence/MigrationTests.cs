@@ -85,6 +85,29 @@ public sealed class MigrationTests(PostgresFixture postgres)
         }
     }
 
+    /// <summary>No release could create channels before, so there is nothing to encrypt. If there is, it must not stay readable unnoticed.</summary>
+    [Fact]
+    public async Task A_webhook_with_a_plain_text_target_stops_the_migration_that_encrypts_targets()
+    {
+        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        await using var db = CreateContext(connectionString);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261201124745_IncidentsAndAlerts", Ct);
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO organizations (id, name, slug, plan_id, created_at) SELECT gen_random_uuid(), 'O', 'o-1', id, now() FROM plans LIMIT 1;
+            INSERT INTO alert_channels (id, organization_id, type, name, target, is_enabled, scope, created_at, updated_at)
+            SELECT gen_random_uuid(), id, 'Webhook', 'H', 'https://example.com/secret', true, 'AllMonitors', now(), now() FROM organizations
+            """,
+            Ct);
+        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync("EncryptedWebhookTargets", Ct));
+        Assert.Equal("ck_alert_channels_target", error.ConstraintName);
+
+        await db.Database.ExecuteSqlRawAsync("UPDATE alert_channels SET type = 'Email', target = 'a@example.com'", Ct);
+        await migrator.MigrateAsync(cancellationToken: Ct);
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
+    }
+
     [Fact]
     public async Task Sessions_from_before_the_absolute_lifetime_get_the_start_of_their_family()
     {

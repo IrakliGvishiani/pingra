@@ -5,8 +5,8 @@ using Pingra.Domain.Organizations;
 namespace Pingra.Application.Alerts;
 
 /// <summary>
-/// The target is complete for those who manage channels and masked for everybody else. The signing secret is never part
-/// of it.
+/// The URL of a webhook is masked for everybody, the address of an email channel for those who do not manage channels. The
+/// signing secret is never part of it.
 /// </summary>
 public sealed record ChannelDto(
     Guid Id,
@@ -22,7 +22,7 @@ public sealed record ChannelDto(
 {
     public static ChannelDto From(AlertChannel channel, OrganizationRole? role)
     {
-        var complete = role is { } known && OrganizationPermissions.Can(known, OrganizationAction.ManageChannels);
+        var complete = channel.Type is ChannelType.Email && role is { } known && OrganizationPermissions.Can(known, OrganizationAction.ManageChannels);
         return new ChannelDto(
             channel.Id,
             channel.Type.ToString(),
@@ -50,7 +50,10 @@ public sealed record CreateChannelInput(string? Type = null, string? Name = null
     public override string ToString() => nameof(CreateChannelInput);
 }
 
-/// <summary>A property that is not sent stays unchanged. The type cannot change.</summary>
+/// <summary>
+/// A property that is not sent stays unchanged, and so does the target when it is empty: nobody can send back what is only
+/// shown masked. The type cannot change.
+/// </summary>
 public sealed record UpdateChannelInput
 {
     public Optional<string> Name { get; init; }

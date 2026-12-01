@@ -17,7 +17,7 @@ public enum ChannelScope
 
 /// <summary>
 /// Where an organization is told about incidents. A target belongs to its type: it can only be made from a value object
-/// that fits. The secret that signs webhooks exists here only in its encrypted form.
+/// that fits. The URL of a webhook and the secret that signs it exist here only in their encrypted form.
 /// </summary>
 public sealed class AlertChannel : ITenantEntity
 {
@@ -35,7 +35,11 @@ public sealed class AlertChannel : ITenantEntity
 
     public string Name { get; private set; } = string.Empty;
 
+    /// <summary>The address of an email channel. Of a webhook only the part that may be shown.</summary>
     public string Target { get; private set; } = string.Empty;
+
+    /// <summary>The complete URL of a webhook. Null for email.</summary>
+    public ProtectedValue? TargetCiphertext { get; private set; }
 
     public ProtectedValue? SigningSecret { get; private set; }
 
@@ -48,10 +52,10 @@ public sealed class AlertChannel : ITenantEntity
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public static AlertChannel Email(string name, EmailAddress address, ChannelScope scope, DateTimeOffset now) =>
-        Create(ChannelType.Email, name, address.Value, null, scope, now);
+        Create(ChannelType.Email, name, address.Value, null, null, scope, now);
 
-    public static AlertChannel Webhook(string name, WebhookUrl url, ProtectedValue signingSecret, ChannelScope scope, DateTimeOffset now) =>
-        Create(ChannelType.Webhook, name, url.Value, signingSecret, scope, now);
+    public static AlertChannel Webhook(string name, ProtectedWebhookUrl url, ProtectedValue signingSecret, ChannelScope scope, DateTimeOffset now) =>
+        Create(ChannelType.Webhook, name, url.Masked, url.Ciphertext, signingSecret, scope, now);
 
     /// <summary>Empty when it is not valid; the reason is added to <paramref name="errors"/>.</summary>
     public static string ParseName(string? value, string field, List<FieldError> errors) =>
@@ -63,9 +67,10 @@ public sealed class AlertChannel : ITenantEntity
         UpdatedAt = now;
     }
 
-    public void ChangeTarget(EmailAddress address, DateTimeOffset now) => ChangeTarget(ChannelType.Email, address.Value, now);
+    public void ChangeTarget(EmailAddress address, DateTimeOffset now) => ChangeTarget(ChannelType.Email, address.Value, null, now);
 
-    public void ChangeTarget(WebhookUrl url, DateTimeOffset now) => ChangeTarget(ChannelType.Webhook, url.Value, now);
+    public void ChangeTarget(ProtectedWebhookUrl url, DateTimeOffset now) =>
+        ChangeTarget(ChannelType.Webhook, url.Masked, url.Ciphertext, now);
 
     public void ChangeScope(ChannelScope scope, DateTimeOffset now)
     {
@@ -93,18 +98,19 @@ public sealed class AlertChannel : ITenantEntity
     /// <summary>Enough to recognize it, too little to use it: b***@example.com, or scheme and host of a URL.</summary>
     public string MaskedTarget() => Type is ChannelType.Email
         ? EmailAddress.FromStorage(Target).Mask()
-        : WebhookUrl.FromStorage(Target).Mask();
+        : Target;
 
     /// <summary>The target can be somebody's address, or a URL with a token.</summary>
     public override string ToString() => $"{Type} channel {Id}";
 
     private static AlertChannel Create(
-        ChannelType type, string name, string target, ProtectedValue? secret, ChannelScope scope, DateTimeOffset now) => new()
+        ChannelType type, string name, string target, ProtectedValue? ciphertext, ProtectedValue? secret, ChannelScope scope, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
         Type = type,
         Name = name,
         Target = target,
+        TargetCiphertext = ciphertext,
         SigningSecret = secret,
         IsEnabled = true,
         Scope = scope,
@@ -112,7 +118,7 @@ public sealed class AlertChannel : ITenantEntity
         UpdatedAt = now,
     };
 
-    private void ChangeTarget(ChannelType type, string target, DateTimeOffset now)
+    private void ChangeTarget(ChannelType type, string target, ProtectedValue? ciphertext, DateTimeOffset now)
     {
         if (Type != type)
         {
@@ -120,6 +126,7 @@ public sealed class AlertChannel : ITenantEntity
         }
 
         Target = target;
+        TargetCiphertext = ciphertext;
         UpdatedAt = now;
     }
 }

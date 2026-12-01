@@ -27,6 +27,7 @@ public sealed class WebhookUrlTests
     [InlineData("http://demo-target./", "scheme_not_allowed")]
     [InlineData("ftp://example.com/", "scheme_not_allowed")]
     [InlineData("https://user:pass@example.com/", "credentials_not_allowed")]
+    [InlineData("https://example.com/…", "invalid_value")]
     [InlineData("example.com", "invalid_format")]
     [InlineData("", "required")]
     [InlineData(null, "required")]
@@ -39,8 +40,8 @@ public sealed class WebhookUrlTests
     public void Shows_scheme_and_host_only()
     {
         var url = WebhookUrl.Parse("https://Hooks.example.com:8443/T0/secret-path?token=secret#x", "target", _ => false, [])!;
-        Assert.Equal("https://hooks.example.com", url.Mask());
-        Assert.Equal("https://hooks.example.com", url.ToString());
+        Assert.Equal("https://hooks.example.com/…", url.Mask());
+        Assert.Equal("https://hooks.example.com/…", url.ToString());
     }
 }
 
@@ -52,7 +53,8 @@ public sealed class AlertChannelTests
     private static AlertChannel NewEmail() =>
         AlertChannel.Email("Mail", EmailAddress.FromStorage("bob@example.com"), ChannelScope.AllMonitors, _now);
 
-    private static WebhookUrl Url(string url = "https://example.com/hook") => WebhookUrl.FromStorage(url);
+    private static ProtectedWebhookUrl Url(string url = "https://example.com/hook") =>
+        WebhookUrl.FromStorage(url).Protect(text => new ProtectedValue("sealed:" + text.Length));
 
     private static AlertChannel NewWebhook() =>
         AlertChannel.Webhook("Hook", Url(), new ProtectedValue("cipher"), ChannelScope.Selected, _now);
@@ -84,7 +86,7 @@ public sealed class AlertChannelTests
             Assert.Equal(_later, channel.UpdatedAt);
         }
 
-        Assert.Equal(("New", "https://example.org/", ChannelScope.AllMonitors, false, "second"), (channel.Name, channel.Target, channel.Scope, channel.IsEnabled, channel.SigningSecret!.Ciphertext));
+        Assert.Equal(("New", "https://example.org/…", ChannelScope.AllMonitors, false, "second"), (channel.Name, channel.Target, channel.Scope, channel.IsEnabled, channel.SigningSecret!.Ciphertext));
     }
 
     [Fact]
@@ -92,6 +94,17 @@ public sealed class AlertChannelTests
     {
         Assert.Throws<InvalidOperationException>(() => NewEmail().ChangeTarget(Url(), _later));
         Assert.Throws<InvalidOperationException>(() => NewWebhook().ChangeTarget(EmailAddress.FromStorage("a@b.cd"), _later));
+    }
+
+    [Fact]
+    public void The_url_of_a_webhook_is_kept_masked_and_encrypted()
+    {
+        var channel = NewWebhook();
+        Assert.Equal(("https://example.com/…", "sealed:24"), (channel.Target, channel.TargetCiphertext!.Ciphertext));
+        channel.ChangeTarget(Url("https://example.org/a/b?token=1"), _later);
+        Assert.Equal(("https://example.org/…", "sealed:31"), (channel.Target, channel.TargetCiphertext!.Ciphertext));
+        Assert.Equal("https://example.org/…", Url("https://example.org/a/b?token=1").ToString());
+        Assert.Null(NewEmail().TargetCiphertext);
     }
 
     [Fact]
@@ -124,7 +137,7 @@ public sealed class AlertChannelTests
     public void Nothing_prints_the_target_or_the_secret()
     {
         Assert.Equal("b***@example.com", NewEmail().MaskedTarget());
-        Assert.Equal("https://example.com", NewWebhook().MaskedTarget());
+        Assert.Equal("https://example.com/…", NewWebhook().MaskedTarget());
         Assert.All(new[] { NewEmail().ToString(), NewWebhook().ToString() }, s =>
         {
             Assert.DoesNotContain("example", s, StringComparison.Ordinal);

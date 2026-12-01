@@ -144,6 +144,10 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("target");
 
+                    b.Property<string>("TargetCiphertext")
+                        .HasColumnType("text")
+                        .HasColumnName("target_ciphertext");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -160,7 +164,10 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                     b.HasIndex("OrganizationId")
                         .HasDatabaseName("ix_alert_channels_organization_id");
 
-                    b.ToTable("alert_channels", (string)null);
+                    b.ToTable("alert_channels", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_alert_channels_target", "(type = 'Webhook') = (target_ciphertext IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Pingra.Domain.Alerts.AlertDelivery", b =>

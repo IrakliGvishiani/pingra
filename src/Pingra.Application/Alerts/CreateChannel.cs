@@ -38,7 +38,7 @@ public sealed class CreateChannel(
             var secret = url is null ? null : tokens.Create();
             var channel = url is null
                 ? AlertChannel.Email(name, address!, scope!.Value, now)
-                : AlertChannel.Webhook(name, url, protector.Protect(secret!), scope!.Value, now);
+                : AlertChannel.Webhook(name, url.Protect(protector.Protect), protector.Protect(secret!), scope!.Value, now);
             channels.Add(channel);
             audit.Record("channel.created", "channel", channel.Id, channel.Type.ToString());
             return new ChannelSecretDto(ChannelDto.From(channel, actor.Role), secret);

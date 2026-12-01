@@ -31,8 +31,11 @@ internal sealed class AlertChannelConfiguration : IEntityTypeConfiguration<Alert
         builder.ToTable("alert_channels");
         builder.Property(c => c.Name).HasMaxLength(AlertChannel.NameMaxLength);
         builder.Property(c => c.Target).HasMaxLength(MonitorUrl.MaxLength);
+        builder.Property(c => c.TargetCiphertext).HasConversion(value => value!.Ciphertext, text => new ProtectedValue(text));
         builder.Property(c => c.SigningSecret).HasConversion(secret => secret!.Ciphertext, text => new ProtectedValue(text));
         builder.HasIndex(c => c.OrganizationId);
+        builder.ToTable(t => t.HasCheckConstraint(
+            "ck_alert_channels_target", "(type = 'Webhook') = (target_ciphertext IS NOT NULL)"));
         builder.HasOne<Organization>().WithMany().HasForeignKey(c => c.OrganizationId).OnDelete(DeleteBehavior.Cascade);
     }
 }

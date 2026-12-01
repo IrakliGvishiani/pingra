@@ -30,7 +30,7 @@ public abstract class IncidentTest(PostgresFixture postgres) : CheckEngineTest(p
         InTenantAsync(organization ?? OrganizationId, async db =>
         {
             var channel = AlertChannel.Webhook(
-                "Hook", WebhookUrl.FromStorage("https://example.com/hook"), new ProtectedValue("cipher"), scope, Now);
+                "Hook", WebhookUrl.FromStorage("https://example.com/hook").Protect(new FakeSecretProtector().Protect), new ProtectedValue("cipher"), scope, Now);
             channel.SetEnabled(enabled, Now);
             db.AlertChannels.Add(channel);
             await db.SaveChangesAsync(Ct);

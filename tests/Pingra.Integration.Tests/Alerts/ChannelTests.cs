@@ -100,14 +100,20 @@ public sealed class ChannelCrudTests(AccountsFixture fixture) : ChannelsTest(fix
 
         Assert.Matches("^[A-Za-z0-9_-]{43}$", created.SigningSecret); // 32 bytes as base64url
         Assert.Equal(("Webhook", "Hook", "AllMonitors", true, true), (created.Channel.Type, created.Channel.Name, created.Channel.Scope, created.Channel.IsEnabled, created.Channel.HasSecret));
-        Assert.Equal(("https://hooks.example.com/T0/secret-path?token=secret", false), (created.Channel.Target, created.Channel.IsTargetMasked));
+        Assert.Equal(("https://hooks.example.com/…", true), (created.Channel.Target, created.Channel.IsTargetMasked));
 
         var row = (string)(await SqlAsync("SELECT c::text FROM alert_channels c WHERE id = @id", ("id", created.Channel.Id)))!;
-        Assert.Contains("secret-path", row, StringComparison.Ordinal); // looks at the right row
+        Assert.Contains("https://hooks.example.com/…", row, StringComparison.Ordinal); // looks at the right row
+        Assert.All(new[] { "T0", "secret-path", "token=secret" }, s => Assert.DoesNotContain(s, row, StringComparison.Ordinal));
         Assert.DoesNotContain(created.SigningSecret!, row, StringComparison.Ordinal);
         var stored = (string)(await SqlAsync("SELECT signing_secret FROM alert_channels WHERE id = @id", ("id", created.Channel.Id)))!;
         Assert.StartsWith("v1:", stored, StringComparison.Ordinal);
         Assert.Equal(created.SigningSecret, Fixture.Factory.Services.GetRequiredService<ISecretProtector>().Unprotect(new ProtectedValue(stored)));
+        var target = (string)(await SqlAsync("SELECT target_ciphertext FROM alert_channels WHERE id = @id", ("id", created.Channel.Id)))!;
+        Assert.StartsWith("v1:", target, StringComparison.Ordinal);
+        Assert.Equal(
+            "https://hooks.example.com/T0/secret-path?token=secret",
+            Fixture.Factory.Services.GetRequiredService<ISecretProtector>().Unprotect(new ProtectedValue(target)));
     }
 
     [Fact]
@@ -126,10 +132,65 @@ public sealed class ChannelCrudTests(AccountsFixture fixture) : ChannelsTest(fix
             var json = System.Text.Json.JsonSerializer.Serialize(a);
             Assert.DoesNotContain(created.SigningSecret!, json, StringComparison.Ordinal);
             Assert.DoesNotContain("v1:", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("iphertext", json, StringComparison.Ordinal);
             Assert.DoesNotContain("SigningSecret", json, StringComparison.Ordinal);
             Assert.Contains("\"HasSecret\":true", json, StringComparison.Ordinal);
         });
         Assert.DoesNotContain(created.SigningSecret!, created.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_path_and_the_query_of_a_webhook_are_never_returned()
+    {
+        var (owner, org) = await NewProAsync();
+        var created = await CreateAsync(owner, org, Hook());
+        var answers = new object[]
+        {
+            created.Channel,
+            await ReadAsync(owner, org, created.Channel.Id),
+            await ListAsync(owner, org),
+            await UpdateAsync(owner, org, created.Channel.Id, new UpdateChannelInput { Name = "New" }),
+            (await RotateAsync(owner, org, created.Channel.Id)).Channel,
+            await UpdateAsync(owner, org, created.Channel.Id, new UpdateChannelInput { Target = "https://hooks.example.com/T0/other?token=secret" }),
+        };
+        var options = new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        Assert.All(answers, a =>
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(a, options);
+            Assert.Contains("\"Target\":\"https://hooks.example.com/…\",\"IsTargetMasked\":true", json, StringComparison.Ordinal);
+            Assert.All(new[] { "/T0", "secret-path", "other", "token=", "v1:" }, s => Assert.DoesNotContain(s, json, StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public async Task An_empty_target_keeps_what_is_stored_and_a_new_one_replaces_it()
+    {
+        var (owner, org) = await NewProAsync();
+        var hook = (await CreateAsync(owner, org, Hook())).Channel.Id;
+        var mail = (await CreateAsync(owner, org, new CreateChannelInput("Email", "Mail", owner.Email))).Channel.Id;
+        async Task<string> Stored(Guid id) =>
+            (string)(await SqlAsync("SELECT target || ' ' || coalesce(target_ciphertext, '') FROM alert_channels WHERE id = @id", ("id", id)))!;
+        var (hookBefore, mailBefore) = (await Stored(hook), await Stored(mail));
+
+        foreach (var empty in new[] { null, "", "  " })
+        {
+            await UpdateAsync(owner, org, hook, new UpdateChannelInput { Target = new(true, empty) });
+            await UpdateAsync(owner, org, mail, new UpdateChannelInput { Target = new(true, empty) });
+        }
+
+        Assert.Equal((hookBefore, mailBefore), (await Stored(hook), await Stored(mail)));
+        Assert.Equal("channel.created(Webhook);channel.created(Email)", await ChannelAuditAsync(org));
+
+        // Sending back what was shown must not replace the real URL.
+        await AssertFieldAsync(
+            () => UpdateAsync(owner, org, hook, new UpdateChannelInput { Target = "https://hooks.example.com/…" }), "target", "invalid_value");
+        Assert.Equal(hookBefore, await Stored(hook));
+
+        await UpdateAsync(owner, org, hook, new UpdateChannelInput { Target = "https://new.example.com/b" });
+        var stored = (await Stored(hook)).Split(' ');
+        Assert.Equal("https://new.example.com/…", stored[0]);
+        Assert.Equal(
+            "https://new.example.com/b", Fixture.Factory.Services.GetRequiredService<ISecretProtector>().Unprotect(new ProtectedValue(stored[1])));
     }
 
     [Fact]
@@ -336,9 +397,9 @@ public sealed class ChannelAccessTests(AccountsFixture fixture) : ChannelsTest(f
         var mail = (await CreateAsync(owner, org, new CreateChannelInput("Email", "Mail", owner.Email))).Channel.Id;
 
         var list = (await ListAsync(user, org, role)).Items.ToDictionary(c => c.Id);
-        Assert.Equal(manages ? "https://hooks.example.com/T0/secret-path?token=secret" : "https://hooks.example.com", list[hook].Target);
+        Assert.Equal("https://hooks.example.com/…", list[hook].Target);
         Assert.Equal(manages ? owner.Email : owner.Email[..1] + "***@example.com", list[mail].Target);
-        Assert.All(list.Values, c => Assert.Equal(!manages, c.IsTargetMasked));
+        Assert.Equal((true, !manages), (list[hook].IsTargetMasked, list[mail].IsTargetMasked));
         Assert.Equal(list[hook], await ReadAsync(user, org, hook, role));
 
         var actions = new Func<Task>[]
