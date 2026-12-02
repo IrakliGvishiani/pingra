@@ -19,8 +19,8 @@ recipient of this moment, and asks the sender of that type of channel (`AlertSen
 with a code and throws only when it is cancelled. Codes are the only text that is stored or logged: `SendResult` refuses anything else.
 
 **Completing.** One transaction under the row lock: `Sent`, or `Failed` with one attempt more and the next time, or `Dead`. The claim
-(worker and end of the lease) must be the one that was taken, so a worker that comes back late changes nothing. A lease that ended but
-that nobody took still counts: recording what was sent is better than sending it again.
+(worker and end of the lease) must be the one that was taken, so a worker that comes back late changes nothing. A lease that ended
+still counts until the next claim of any worker has recorded it as a crash.
 
 **At least once.** When a Worker dies between sending and completing, or the transaction fails, the lease ends and the message is sent
 again, with the same delivery id and the same payload. Exactly once is impossible without the help of the receiver, and the id is that
@@ -30,9 +30,10 @@ of the rest are released.
 **Retries.** 30 s, 2 min, 10 min, 1 h, 6 h, then `Dead`: six attempts in a little over seven hours (`Alerts:RetryDelays`). A fault of Pingra is a
 failed attempt, so it ends, too.
 
-**Interrupted attempts count.** A lease that ended without a completion means that a worker died. The claim that finds it adds one to
-`attempts` (`interrupted`). When none is left, the delivery becomes `Dead` without being sent, so one that kills its worker cannot go on
-forever. A lease that was released at a shutdown does not count.
+**Interrupted attempts count.** A lease that ended without a completion means that a worker died. The next claim records it like a
+failed attempt (`interrupted`): one attempt more, and the next one after the pause of the schedule, or `Dead` when none is left. So six
+crashes take as long as six failures, and a delivery that kills its worker cannot go on forever. A lease that was released at a shutdown
+does not count. The rule is the one of the aggregate, written in SQL because it has to cover all tenants in one statement.
 
 **What can change is tried again**: 5xx, 401 and 403 (a configuration of the receiver, for example during a rotation), 408, 425, 429, timeouts and connection errors, also DNS and TLS. A 3xx, every other 4xx, a
 blocked target, a malformed URL and settings that cannot be decrypted are `Dead` after this attempt. `Retry-After` replaces the pause of the schedule when it is longer, up to

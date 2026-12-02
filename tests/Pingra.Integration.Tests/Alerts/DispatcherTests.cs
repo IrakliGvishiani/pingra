@@ -131,35 +131,83 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
         Assert.Equal(0, await DispatchAsync(NewDispatcherNode()));
         Assert.Empty(Sender.Sent);
 
+        // The next claim records the attempt of the dead one, and the schedule decides when it is tried again.
         Time.Offset += TimeSpan.FromSeconds(11);
+        var before = Now;
+        Assert.Equal(0, await DispatchAsync(NewDispatcherNode()));
+        var row = await ReadDeliveryAsync(delivery.Id);
+        Assert.Equal((DeliveryStatus.Failed, 1, "interrupted", null, null), (row.Status, row.Attempts, row.LastError, row.LeaseOwner, row.LeaseUntil));
+        Assert.InRange(row.NextAttemptAt, before.AddSeconds(30), Now.AddSeconds(30));
+
+        Time.Offset += TimeSpan.FromSeconds(29);
+        Assert.Equal(0, await DispatchAsync(NewDispatcherNode()));
+        Time.Offset += TimeSpan.FromSeconds(2);
         Assert.Equal(1, await DispatchAsync(NewDispatcherNode()));
         Assert.Equal(delivery.Id, Assert.Single(Sender.Sent).DeliveryId);
-        var row = await ReadDeliveryAsync(delivery.Id);
+        row = await ReadDeliveryAsync(delivery.Id);
         Assert.Equal((DeliveryStatus.Sent, 2, null), (row.Status, row.Attempts, row.LeaseOwner)); // the interrupted one counts
     }
 
-    /// <summary>A delivery that kills its worker every time. Nothing is ever completed.</summary>
+    /// <summary>A delivery that kills its worker every time. Nothing is ever completed, and it takes the whole schedule.</summary>
     [Fact]
-    public async Task Interrupted_attempts_count_and_end()
+    public async Task Interrupted_attempts_follow_the_schedule_and_end()
     {
-        Time.Offset = TimeSpan.FromDays(50);
+        Time.Offset = TimeSpan.FromDays(50); // the clock of the machine says something else
         var delivery = await NewDeliveryAsync();
-        for (var interrupted = 0; interrupted < 6; interrupted++)
+        var started = Now;
+        var pauses = new[] { 30, 120, 600, 3600, 21600 };
+        for (var interrupted = 1; interrupted <= 6; interrupted++)
         {
-            Assert.Single(await ClaimDeliveriesAsync(NewDispatcherNode()));
-            var row = await ReadDeliveryAsync(delivery.Id);
-            Assert.Equal((DeliveryStatus.Pending, interrupted, interrupted == 0 ? null : "interrupted"), (row.Status, row.Attempts, row.LastError));
-            Time.Offset += Lease - TimeSpan.FromSeconds(10);
+            Assert.Single(await ClaimDeliveriesAsync(NewDispatcherNode())); // and the worker dies
+            Time.Offset += Lease + TimeSpan.FromSeconds(1);
+            var before = Now;
             Assert.Empty(await ClaimDeliveriesAsync(NewDispatcherNode()));
-            Time.Offset += TimeSpan.FromSeconds(11);
+            var row = await ReadDeliveryAsync(delivery.Id);
+            Assert.Equal((interrupted, "interrupted", null), (row.Attempts, row.LastError, row.LeaseOwner));
+            if (interrupted == 6)
+            {
+                Assert.Equal(DeliveryStatus.Dead, row.Status);
+                break;
+            }
+
+            Assert.Equal(DeliveryStatus.Failed, row.Status);
+            var pause = pauses[interrupted - 1];
+            Assert.InRange(row.NextAttemptAt, before.AddSeconds(pause), Now.AddSeconds(pause));
+            Time.Offset += TimeSpan.FromSeconds(pause - 5);
+            Assert.Empty(await ClaimDeliveriesAsync(NewDispatcherNode()));
+            Time.Offset += TimeSpan.FromSeconds(6);
         }
 
-        Assert.Equal(1, await DispatchAsync(NewDispatcherNode()));
-        var dead = await ReadDeliveryAsync(delivery.Id);
-        Assert.Equal((DeliveryStatus.Dead, 6, "interrupted", null), (dead.Status, dead.Attempts, dead.LastError, dead.LeaseOwner));
+        Assert.True(Now - started > TimeSpan.FromHours(7), "six crashes do not use up a delivery in minutes");
         Assert.Empty(Sender.Sent);
         Time.Offset += TimeSpan.FromDays(1);
         Assert.Empty(await ClaimDeliveriesAsync(NewDispatcherNode()));
+    }
+
+    [Fact]
+    public async Task The_schedule_of_interruptions_can_be_configured()
+    {
+        var delivery = await NewDeliveryAsync();
+        var settings = new Dictionary<string, string?> { ["Alerts:RetryDelays:0"] = "00:00:05" };
+        Assert.Single(await ClaimDeliveriesAsync(NewDispatcherNode(settings)));
+        Time.Offset += Lease + TimeSpan.FromSeconds(1);
+        Assert.Empty(await ClaimDeliveriesAsync(NewDispatcherNode(settings)));
+        Time.Offset += TimeSpan.FromSeconds(6);
+        Assert.Single(await ClaimDeliveriesAsync(NewDispatcherNode(settings)));
+        Time.Offset += Lease + TimeSpan.FromSeconds(1);
+        Assert.Empty(await ClaimDeliveriesAsync(NewDispatcherNode(settings)));
+        Assert.Equal((DeliveryStatus.Dead, 2), ((await ReadDeliveryAsync(delivery.Id)).Status, (await ReadDeliveryAsync(delivery.Id)).Attempts));
+    }
+
+    [Fact]
+    public async Task A_crash_is_recorded_once_by_parallel_claims()
+    {
+        var delivery = await NewDeliveryAsync();
+        Assert.Single(await ClaimDeliveriesAsync(NewDispatcherNode()));
+        Time.Offset += Lease + TimeSpan.FromSeconds(1);
+        var nodes = Enumerable.Range(0, 6).Select(_ => NewDispatcherNode()).ToList();
+        await Task.WhenAll(nodes.Select(n => ClaimDeliveriesAsync(n)));
+        Assert.Equal(1, (await ReadDeliveryAsync(delivery.Id)).Attempts);
     }
 
     [Fact]
@@ -171,6 +219,9 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
         Time.Offset += TimeSpan.FromSeconds(31);
         await ClaimDeliveriesAsync(NewDispatcherNode()); // dies
         Time.Offset += Lease + TimeSpan.FromSeconds(1);
+        Assert.Equal(0, await DispatchAsync(NewDispatcherNode()));
+        Assert.Equal((DeliveryStatus.Failed, 2, "interrupted"), ((await ReadDeliveryAsync(delivery.Id)).Status, (await ReadDeliveryAsync(delivery.Id)).Attempts, (await ReadDeliveryAsync(delivery.Id)).LastError));
+        Time.Offset += TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(1); // the pause after the second
         var before = Now;
         await DispatchAsync(NewDispatcherNode());
         var row = await ReadDeliveryAsync(delivery.Id);
@@ -200,6 +251,8 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
         var (late, successor) = (NewDispatcherNode(), NewDispatcherNode());
         var old = Assert.Single(await ClaimDeliveriesAsync(late));
         Time.Offset += Lease + TimeSpan.FromSeconds(1);
+        Assert.Empty(await ClaimDeliveriesAsync(successor)); // records the crash
+        Time.Offset += TimeSpan.FromSeconds(31);
         var current = Assert.Single(await ClaimDeliveriesAsync(successor));
 
         // Before sending: it sees that it is not its turn any more.
@@ -216,7 +269,7 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
         }
 
         var row = await ReadDeliveryAsync(delivery.Id);
-        Assert.Equal((successor.Id, 1, DeliveryStatus.Pending), (row.LeaseOwner, row.Attempts, row.Status));
+        Assert.Equal((successor.Id, 1, DeliveryStatus.Failed), (row.LeaseOwner, row.Attempts, row.Status)); // failed by the crash, now held again
         await DeliverAsync(successor, current);
         Assert.Equal(DeliveryStatus.Sent, (await ReadDeliveryAsync(delivery.Id)).Status);
     }
@@ -232,6 +285,8 @@ public sealed class DeliveryClaimTests(PostgresFixture postgres) : DeliveryTest(
 
         Assert.Equal(0, await DispatchAsync(NewDispatcherNode()));
         Time.Offset += Lease + TimeSpan.FromSeconds(1);
+        Assert.Equal(0, await DispatchAsync(NewDispatcherNode()));
+        Time.Offset += TimeSpan.FromSeconds(31);
         Assert.Equal(1, await DispatchAsync(NewDispatcherNode()));
 
         var sent = Sender.Sent.ToList();

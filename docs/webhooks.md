@@ -137,7 +137,8 @@ channel is disabled or deleted, messages that are waiting are dropped.
 - **Dead at once:** 3xx, every other 4xx (for example 404, 410), a target that is not allowed or not a URL, and settings of the
   channel that Pingra cannot decrypt.
 - **`Retry-After`** (seconds or a date) with an answer that is tried again is kept when it is longer than the pause above, up to one hour.
-- An attempt during which a worker of Pingra died counts as one. You may have received its message.
+- An attempt during which a worker of Pingra died counts as one, and the next one follows the same pauses. You may have received its
+  message.
 
 Reasons that Pingra stores for a failed attempt:
 

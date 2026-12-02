@@ -20,6 +20,9 @@ public sealed class RetrySchedule
 
     public int MaxAttempts => _delays.Length + 1;
 
+    /// <summary>The pause after the first, the second, … failed attempt.</summary>
+    public IReadOnlyList<TimeSpan> Delays => _delays;
+
     /// <summary>Null when there is no next attempt.</summary>
     public TimeSpan? DelayAfter(int failedAttempts) =>
         failedAttempts >= 1 && failedAttempts <= _delays.Length ? _delays[failedAttempts - 1] : null;
