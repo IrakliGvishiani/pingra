@@ -34,8 +34,8 @@ failed attempt, so it ends, too.
 `attempts` (`interrupted`). When none is left, the delivery becomes `Dead` without being sent, so one that kills its worker cannot go on
 forever. A lease that was released at a shutdown does not count.
 
-**What can change is tried again**: 5xx, 401 and 403 (a configuration of the receiver, for example during a rotation), 408, 425, 429, a 3xx, timeouts and connection errors, also DNS and TLS. Every other 4xx, a
-blocked target and a malformed URL are `Dead` after this attempt. `Retry-After` replaces the pause of the schedule when it is longer, up to
+**What can change is tried again**: 5xx, 401 and 403 (a configuration of the receiver, for example during a rotation), 408, 425, 429, timeouts and connection errors, also DNS and TLS. A 3xx, every other 4xx, a
+blocked target, a malformed URL and settings that cannot be decrypted are `Dead` after this attempt. `Retry-After` replaces the pause of the schedule when it is longer, up to
 one hour.
 
 **Final without an attempt** (`Dead`): the channel was disabled (`channel_disabled`) or deleted (`channel_deleted`), or the address does not belong to a
@@ -46,7 +46,7 @@ Test messages belong to nothing but their channel and are deleted with it: a che
 organization and a channel, a person or an incident, and not both a channel and a person. Deleting the organization deletes all of them.
 
 **Webhooks.** `POST` with the guarded client of the checks (`GuardedHttp`): the same address and port policy, TLS validation, no proxy.
-Redirects are not followed: a 3xx is a failed attempt. Following them would let the receiver, or an open redirect on its host, choose
+Redirects are not followed: a 3xx is final (`redirect_not_followed`). Following them would let the receiver, or an open redirect on its host, choose
 another target for a signed message. The answer counts when its headers are there, and its body is never read. Only 2xx is success.
 
 **Signature.** `X-Pingra-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, t + "." + raw body)>`. The time is signed, so a receiver can
@@ -64,7 +64,7 @@ again, because what is open for the demo can change. Nobody can read a URL back,
 - **One slow tenant can use the slots of others** (10 per Worker, 10 s each). There is no fairness between organizations yet.
 - Rotating the secret is immediate. There is no period with two valid secrets. A receiver that answers 401 or 403 until it has the new
   one gets the message again later, because these answers are tried again.
-- Losing an encryption key leaves webhooks with `secret_unreadable`. They are repeated like any other failure and end as `Dead`.
+- Losing an encryption key makes the messages of webhooks `Dead` at once (`secret_unreadable`), until the URL is entered again.
 - Existing rows: the migration cannot encrypt, because keys are in the configuration of the hosts. No release could create channels before
   it, so there is nothing to encrypt. A check constraint (a webhook has a ciphertext) stops the migration if there is something
   anyway, instead of leaving a readable URL behind.

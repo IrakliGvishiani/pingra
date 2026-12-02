@@ -233,7 +233,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     {
         var target = await _lab.AnswerAsync(200);
         var server = await _lab.ServeAsync(CheckLab.Redirect(status, $"http://localhost:{target.Port}/other"));
-        Assert.Equal("redirect_not_followed", Failed(await _lab.SendAsync($"http://localhost:{server.Port}/")));
+        Assert.Equal("redirect_not_followed", Rejected(await _lab.SendAsync($"http://localhost:{server.Port}/")));
         Assert.Single(server.Requests);
         Assert.Empty(target.Requests);
         Assert.Single(_lab.Connector.Attempts);
@@ -247,7 +247,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     public async Task A_redirect_to_another_host_is_not_even_resolved(string location)
     {
         var server = await _lab.ServeAsync(CheckLab.Redirect(307, location));
-        Assert.Equal("redirect_not_followed", Failed(await _lab.SendAsync($"http://localhost:{server.Port}/")));
+        Assert.Equal("redirect_not_followed", Rejected(await _lab.SendAsync($"http://localhost:{server.Port}/")));
         Assert.Equal(["localhost"], _lab.Dns.Questions);
         Assert.Single(_lab.Connector.Attempts);
     }
@@ -388,7 +388,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task What_cannot_be_decrypted_is_tried_again_later()
+    public async Task What_cannot_be_decrypted_is_final()
     {
         var alert = _lab.Alert("https://public.test/");
         foreach (var recipient in new[]
@@ -397,7 +397,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
             alert.Recipient with { SigningSecret = new ProtectedValue("v1:lost-key:x") },
         })
         {
-            Assert.Equal("secret_unreadable", Failed(await _lab.SendAsync(alert with { Recipient = recipient })));
+            Assert.Equal("secret_unreadable", Rejected(await _lab.SendAsync(alert with { Recipient = recipient })));
         }
 
         Assert.Empty(_lab.Connector.Attempts);

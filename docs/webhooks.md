@@ -133,8 +133,9 @@ After a failed attempt the next one follows after **30 seconds, 2 minutes, 10 mi
 message is dead and is not sent again. Every attempt goes to the URL and is signed with the secret that the channel has then. When the
 channel is disabled or deleted, messages that are waiting are dropped.
 
-- **Tried again:** 5xx, 401, 403, 408, 425, 429, 3xx, timeouts and connections that fail.
-- **Dead at once:** every other 4xx (for example 404, 410), and a target that is not allowed or not a URL.
+- **Tried again:** 5xx, 401, 403, 408, 425, 429, timeouts, and connections that fail, also because of DNS or TLS.
+- **Dead at once:** 3xx, every other 4xx (for example 404, 410), a target that is not allowed or not a URL, and settings of the
+  channel that Pingra cannot decrypt.
 - **`Retry-After`** (seconds or a date) with an answer that is tried again is kept when it is longer than the pause above, up to one hour.
 - An attempt during which a worker of Pingra died counts as one. You may have received its message.
 
@@ -143,7 +144,7 @@ Reasons that Pingra stores for a failed attempt:
 | Reason | Meaning |
 |---|---|
 | `status_<code>` | An answer outside 2xx and 3xx. Final for 4xx other than 401, 403, 408, 425 and 429 |
-| `redirect_not_followed` | A 3xx answer |
+| `redirect_not_followed` | A 3xx answer. Final |
 | `timeout` | No answer in time |
 | `dns_failed` | The host name cannot be resolved |
 | `connect_failed` | No connection, or the answer is not valid HTTP |
@@ -151,7 +152,7 @@ Reasons that Pingra stores for a failed attempt:
 | `blocked` | The address, the port or the scheme is not allowed ([ssrf.md](ssrf.md)). Final |
 | `url_invalid` | The stored target is not a URL. Final |
 | `interrupted` | A worker of Pingra died during the attempt |
-| `secret_unreadable` | Pingra cannot decrypt the settings of the channel |
+| `secret_unreadable` | Pingra cannot decrypt the settings of the channel. Final: enter the URL of the channel again |
 | `channel_disabled` | The channel was disabled. Final |
 | `channel_deleted` | The channel was deleted. Final |
 | `recipient_not_a_member` | Email only: the recipient does not belong to the organization any more. Final |

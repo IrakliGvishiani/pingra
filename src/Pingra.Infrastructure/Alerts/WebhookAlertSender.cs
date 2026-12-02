@@ -42,7 +42,7 @@ internal sealed class WebhookAlertSender(
         }
         catch (SecretUnreadableException)
         {
-            return SendResult.Failed(SendReasons.SecretUnreadable); // the key may come back
+            return SendResult.Rejected(SendReasons.SecretUnreadable); // a lost key does not come back by itself
         }
 
         using var timeout = new CancellationTokenSource(options.Value.WebhookTimeout, time);
@@ -98,7 +98,7 @@ internal sealed class WebhookAlertSender(
     private SendResult Judge(int status, RetryConditionHeaderValue? retryAfter) => status switch
     {
         >= 200 and <= 299 => SendResult.Sent,
-        >= 300 and <= 399 => SendResult.Failed(SendReasons.RedirectNotFollowed),
+        >= 300 and <= 399 => SendResult.Rejected(SendReasons.RedirectNotFollowed),
         401 or 403 or 408 or 425 or 429 or >= 500 => SendResult.Failed(
             SendReasons.Status(status), retryAfter?.Delta ?? (retryAfter?.Date is { } date ? date - time.GetUtcNow() : null)),
         _ => SendResult.Rejected(SendReasons.Status(status)),

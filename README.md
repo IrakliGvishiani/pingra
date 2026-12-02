@@ -136,7 +136,7 @@ Works the same with `dotnet run` (DemoTarget is `http://localhost:5090`) and in 
    the signing secret: it is shown only once.
 4. **Give the secret to the receiver** and restart it:
    set the environment variable `Sink__Secret` and start DemoTarget again (PowerShell: `$env:Sink__Secret = "<secret>"`), or in Docker set
-   `SINK_SECRET` and run `docker compose --profile app up -d --no-deps demo-target`. With a wrong secret it answers 401, which is final.
+   `SINK_SECRET` and run `docker compose --profile app up -d --no-deps demo-target`. With a wrong secret it answers 401, and the message is tried again later.
    Press **Send test**: the channel shows "Delivered", and `curl http://localhost:5090/webhook-sink` shows the message with
    `"signatureValid": true`.
 5. **Monitor.** Create one for `http://localhost:5090/ok` (in Docker `http://demo-target:8080/ok`) with 2 failures until down and 2
