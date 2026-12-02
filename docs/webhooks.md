@@ -116,8 +116,8 @@ break at its end:
 ## The secret
 
 It is shown once, when the channel is created and when it is rotated. Rotating replaces it at once: messages that are still waiting are
-signed with the new one. There is no period in which both are valid. **A message that your receiver refuses with 401 or 403 in between
-is lost**, because these answers are final. Until it has the new secret, let it answer 503: then the message is repeated.
+signed with the new one. There is no period in which both are valid. Answer 401 or 403 while your receiver does not have the new secret yet:
+the message is repeated by the schedule below, signed with the secret of that moment.
 
 ## Repeats, order and duplicates
 
@@ -133,16 +133,16 @@ After a failed attempt the next one follows after **30 seconds, 2 minutes, 10 mi
 message is dead and is not sent again. Every attempt goes to the URL and is signed with the secret that the channel has then. When the
 channel is disabled or deleted, messages that are waiting are dropped.
 
-- **Tried again:** 5xx, 408, 425, 429, 3xx, timeouts and connections that fail.
-- **Dead at once:** every other 4xx (for example 401, 403, 404, 410), and a target that is not allowed or not a URL.
-- **`Retry-After`** (seconds or a date) with 5xx, 408, 425 or 429 is kept when it is longer than the pause above, up to one hour.
+- **Tried again:** 5xx, 401, 403, 408, 425, 429, 3xx, timeouts and connections that fail.
+- **Dead at once:** every other 4xx (for example 404, 410), and a target that is not allowed or not a URL.
+- **`Retry-After`** (seconds or a date) with an answer that is tried again is kept when it is longer than the pause above, up to one hour.
 - An attempt during which a worker of Pingra died counts as one. You may have received its message.
 
 Reasons that Pingra stores for a failed attempt:
 
 | Reason | Meaning |
 |---|---|
-| `status_<code>` | An answer outside 2xx and 3xx. Final for 4xx other than 408, 425 and 429 |
+| `status_<code>` | An answer outside 2xx and 3xx. Final for 4xx other than 401, 403, 408, 425 and 429 |
 | `redirect_not_followed` | A 3xx answer |
 | `timeout` | No answer in time |
 | `dns_failed` | The host name cannot be resolved |

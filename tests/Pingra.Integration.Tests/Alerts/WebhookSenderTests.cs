@@ -174,7 +174,7 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     {
         var server = await _lab.AnswerAsync(status);
         var result = await _lab.SendAsync($"http://localhost:{server.Port}/");
-        var retry = status is 408 or 425 or 429 or >= 500;
+        var retry = status is 401 or 403 or 408 or 425 or 429 or >= 500;
         Assert.Equal((retry ? SendStatus.Failed : SendStatus.Rejected, $"status_{status}"), (result.Status, result.Reason));
     }
 
@@ -190,6 +190,8 @@ public sealed class WebhookSenderTests : IAsyncLifetime
     [InlineData(429, "", null)]
     [InlineData(429, "1.5", null)]
     [InlineData(429, "Fri, 01 Jan 2010 00:00:00 GMT", null)]
+    [InlineData(401, "120", 120)]
+    [InlineData(403, "120", 120)]
     [InlineData(404, "120", null)] // not tried again
     [InlineData(307, "120", null)]
     public async Task A_valid_retry_after_is_kept_up_to_an_hour(int status, string header, int? seconds)

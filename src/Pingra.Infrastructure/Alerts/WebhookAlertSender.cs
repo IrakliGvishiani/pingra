@@ -91,12 +91,15 @@ internal sealed class WebhookAlertSender(
         return null;
     }
 
-    /// <summary>Only what can change by itself is tried again.</summary>
+    /// <summary>
+    /// Only what can change is tried again. 401 and 403 are a configuration of the receiver, which can be fixed, for example
+    /// while the secret is rotated.
+    /// </summary>
     private SendResult Judge(int status, RetryConditionHeaderValue? retryAfter) => status switch
     {
         >= 200 and <= 299 => SendResult.Sent,
         >= 300 and <= 399 => SendResult.Failed(SendReasons.RedirectNotFollowed),
-        408 or 425 or 429 or >= 500 => SendResult.Failed(
+        401 or 403 or 408 or 425 or 429 or >= 500 => SendResult.Failed(
             SendReasons.Status(status), retryAfter?.Delta ?? (retryAfter?.Date is { } date ? date - time.GetUtcNow() : null)),
         _ => SendResult.Rejected(SendReasons.Status(status)),
     };

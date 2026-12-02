@@ -34,7 +34,7 @@ failed attempt, so it ends, too.
 `attempts` (`interrupted`). When none is left, the delivery becomes `Dead` without being sent, so one that kills its worker cannot go on
 forever. A lease that was released at a shutdown does not count.
 
-**What can change by itself is tried again**: 5xx, 408, 425, 429, a 3xx, timeouts and connection errors, also DNS and TLS. Every other 4xx, a
+**What can change is tried again**: 5xx, 401 and 403 (a configuration of the receiver, for example during a rotation), 408, 425, 429, a 3xx, timeouts and connection errors, also DNS and TLS. Every other 4xx, a
 blocked target and a malformed URL are `Dead` after this attempt. `Retry-After` replaces the pause of the schedule when it is longer, up to
 one hour.
 
@@ -62,8 +62,8 @@ again, because what is open for the demo can change. Nobody can read a URL back,
 - Receivers must deduplicate by delivery id and tolerate messages out of order. [docs/webhooks.md](../webhooks.md) says how.
 - A message can arrive again when a Worker stops hard at the wrong moment, also by email. An email has no deduplication.
 - **One slow tenant can use the slots of others** (10 per Worker, 10 s each). There is no fairness between organizations yet.
-- Rotating the secret is immediate. There is no period with two valid secrets, and a receiver that answers 401 until it has the new one
-  loses these messages, because 401 is final.
+- Rotating the secret is immediate. There is no period with two valid secrets. A receiver that answers 401 or 403 until it has the new
+  one gets the message again later, because these answers are tried again.
 - Losing an encryption key leaves webhooks with `secret_unreadable`. They are repeated like any other failure and end as `Dead`.
 - Existing rows: the migration cannot encrypt, because keys are in the configuration of the hosts. No release could create channels before
   it, so there is nothing to encrypt. A check constraint (a webhook has a ciphertext) stops the migration if there is something
