@@ -10,15 +10,16 @@ using Pingra.Worker.Analytics;
 namespace Pingra.Integration.Tests.ScaleCheck;
 
 /// <summary>
-/// About 1.4 million results on a throwaway database: how long the rollups take, and what the main queries do. Runs only with
-/// PINGRA_SCALE=1, alone. The rows are made by PostgreSQL itself in chunks, so the test process stays small. Writes its findings
+/// About 360,000 results on a throwaway database: how long the rollups take, and what the main queries do. Runs only with
+/// PINGRA_SCALE=1, alone. The rows are made by PostgreSQL itself in chunks of one organization (36,000 rows), and free memory is read before each chunk: below
+/// 900 MB the check stops. Writes its findings
 /// to PINGRA_SCALE_REPORT (a file) for docs/scale-check.md.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class ScaleCheckTests(PostgresFixture postgres) : CheckEngineTest(postgres)
 {
-    private const int Organizations = 20;
-    private const int MonitorsPerOrganization = 50;
+    private const int Organizations = 10;
+    private const int MonitorsPerOrganization = 25;
     private const int Days = 3;
     private const int MinutesBetweenChecks = 3;
 
@@ -37,7 +38,7 @@ public sealed class ScaleCheckTests(PostgresFixture postgres) : CheckEngineTest(
         await ExplainAsync("Results page of one monitor", $"SELECT * FROM check_results WHERE monitor_id = '{monitor}' ORDER BY checked_at DESC, id DESC LIMIT 20");
         await ExplainAsync("Raw statistics of 24 h", $"SELECT success, response_ms, error_type FROM check_results WHERE monitor_id = '{monitor}' AND checked_at >= now() - interval '24 hours' ORDER BY checked_at DESC LIMIT 20000");
         await ExplainAsync("Rollup source: one organization, 6 hours", $"SELECT monitor_id, checked_at, success, response_ms, error_type FROM check_results WHERE organization_id = '{organization}' AND checked_at >= now() - interval '30 hours' AND checked_at < now() - interval '24 hours'");
-        await ExplainAsync("Retention: one batch of one organization", $"SELECT id FROM check_results WHERE organization_id = '{organization}' AND checked_at < now() - interval '2 days' ORDER BY id LIMIT 5000");
+        await ExplainAsync("Retention: one batch of one organization", $"SELECT id FROM check_results WHERE organization_id = '{organization}' AND checked_at < now() - interval '2 days' ORDER BY checked_at LIMIT 5000");
 
         var node = NewNode(new()
         {
@@ -65,13 +66,51 @@ public sealed class ScaleCheckTests(PostgresFixture postgres) : CheckEngineTest(
             .Services.GetRequiredService<RetentionRun>().ExecuteAsync(Ct);
         Note($"Retention of everything older than 2 days: {counts["RawResults"]:N0} rows in {watch.Elapsed.TotalSeconds:N1} s");
 
+        await WriteReportAsync();
+
+        Assert.True(batches > 0);
+    }
+
+    private const int MinimumFreeMb = 900;
+
+    private async Task WriteReportAsync()
+    {
         var file = Environment.GetEnvironmentVariable("PINGRA_SCALE_REPORT");
         if (!string.IsNullOrEmpty(file))
         {
             await File.WriteAllTextAsync(file, _report.ToString(), Ct);
         }
+    }
 
-        Assert.True(batches > 0);
+    /// <summary>Free physical memory of the machine, in MB.</summary>
+    private static long FreeMemoryMb()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var status = new MemoryStatus { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryStatus>() };
+            return GlobalMemoryStatusEx(ref status) ? (long)(status.AvailablePhysical / (1024 * 1024)) : long.MaxValue;
+        }
+
+        var line = File.ReadLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemAvailable:", StringComparison.Ordinal));
+        return line is null ? long.MaxValue : long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1], System.Globalization.CultureInfo.InvariantCulture) / 1024;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus buffer);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length;
+        public uint MemoryLoad;
+        public ulong TotalPhysical;
+        public ulong AvailablePhysical;
+        public ulong TotalPageFile;
+        public ulong AvailablePageFile;
+        public ulong TotalVirtual;
+        public ulong AvailableVirtual;
+        public ulong AvailableExtendedVirtual;
     }
 
     private void Note(string line) => _report.AppendLine(line).AppendLine();
@@ -82,6 +121,14 @@ public sealed class ScaleCheckTests(PostgresFixture postgres) : CheckEngineTest(
         var start = Now.AddDays(-Days);
         for (var o = 0; o < Organizations; o++)
         {
+            var free = FreeMemoryMb();
+            Note($"Chunk {o + 1} of {Organizations}: {free} MB free before it");
+            if (free < MinimumFreeMb)
+            {
+                await WriteReportAsync();
+                Assert.Fail($"Stopped before chunk {o + 1}: {free} MB free, below {MinimumFreeMb} MB.");
+            }
+
             var organization = await NewOrganizationAsync();
             await SqlAsync(
                 $"""

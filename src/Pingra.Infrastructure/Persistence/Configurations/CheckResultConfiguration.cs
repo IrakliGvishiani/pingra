@@ -13,6 +13,9 @@ internal sealed class CheckResultConfiguration : IEntityTypeConfiguration<CheckR
         builder.Property(r => r.ErrorMessage).HasMaxLength(CheckFailure.MaxMessageLength);
         builder.Property(r => r.WorkerId).HasMaxLength(CheckResult.MaxWorkerIdLength);
         builder.HasIndex(r => new { r.MonitorId, r.CheckedAt }).IsDescending(false, true);
+
+        // Rollups and retention work one organization at a time (docs/scale-check.md).
+        builder.HasIndex(r => new { r.OrganizationId, r.CheckedAt });
         builder.HasOne<Monitor>().WithMany().HasForeignKey(r => r.MonitorId).OnDelete(DeleteBehavior.Cascade);
     }
 }

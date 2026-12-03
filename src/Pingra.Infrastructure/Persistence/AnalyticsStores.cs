@@ -49,7 +49,7 @@ internal sealed class RetentionStore(PingraDbContext db) : IRetentionStore
 {
     public async Task<int> DeleteBatchAsync(RetentionTarget target, DateTimeOffset before, int limit, CancellationToken ct) => target switch
     {
-        RetentionTarget.RawResults => await Batch(db.CheckResults.Where(r => r.CheckedAt < before).OrderBy(r => r.Id).Select(r => r.Id), limit, ids => db.CheckResults.Where(r => ids.Contains(r.Id)), ct),
+        RetentionTarget.RawResults => await Batch(db.CheckResults.Where(r => r.CheckedAt < before).OrderBy(r => r.CheckedAt).Select(r => r.Id), limit, ids => db.CheckResults.Where(r => ids.Contains(r.Id)), ct),
         RetentionTarget.HourlyRollups => await Rollups(RollupGranularity.Hour, before, limit, ct),
         RetentionTarget.DailyRollups => await Rollups(RollupGranularity.Day, before, limit, ct),
         RetentionTarget.TerminalDeliveries => await Batch(Terminal(before, test: false), limit, ids => db.AlertDeliveries.Where(d => ids.Contains(d.Id)), ct),

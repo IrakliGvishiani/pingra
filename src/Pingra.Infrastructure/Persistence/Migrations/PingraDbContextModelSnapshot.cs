@@ -597,6 +597,9 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_check_results_monitor_id_checked_at");
 
+                    b.HasIndex("OrganizationId", "CheckedAt")
+                        .HasDatabaseName("ix_check_results_organization_id_checked_at");
+
                     b.ToTable("check_results", (string)null);
                 });
 
