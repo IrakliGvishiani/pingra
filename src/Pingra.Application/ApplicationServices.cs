@@ -57,6 +57,8 @@ public static class ApplicationServices
         services.AddScoped<RequestCheck>();
         services.AddScoped<ListCheckResults>();
         services.AddScoped<GetMonitorStats>();
+        services.AddScoped<Analytics.GetMonitorChart>();
+        services.AddScoped<Analytics.GetOrganizationChart>();
         services.AddScoped<CreateChannel>();
         services.AddScoped<UpdateChannel>();
         services.AddScoped<DeleteChannel>();

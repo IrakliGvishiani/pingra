@@ -70,6 +70,7 @@ public static class AccountServices
         services.AddScoped<IMonitorQueries, MonitorStore>();
         services.AddScoped<IPlans, MonitorStore>();
         services.AddScoped<ICheckResultQueries, CheckResultStore>();
+        services.AddScoped<Application.Analytics.IChartSource, ChartStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddSingleton<ITokenGenerator, TokenGenerator>();
         services.AddSingleton<IAccessTokenIssuer, AccessTokenIssuer>();

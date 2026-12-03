@@ -45,6 +45,7 @@ public sealed class ChartPlanTests
     [InlineData(60 * 49, 0, ChartResolution.Hour)] // longer than 2 days
     [InlineData(60, 7 * 1440, ChartResolution.Hour)] // short, but raw results may be gone
     [InlineData(60 * 24 * 11, 0, ChartResolution.Hour)]
+    [InlineData(60 * 24 * 12, 0, ChartResolution.Hour)] // exactly the limit
     [InlineData(60 * 24 * 13, 0, ChartResolution.Day)]
     [InlineData(60, 100 * 1440, ChartResolution.Day)] // short, but hourly rollups are gone
     public void The_resolution_depends_on_length_and_age(int minutes, int ageMinutes, ChartResolution expected)
