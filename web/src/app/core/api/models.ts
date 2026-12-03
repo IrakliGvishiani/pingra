@@ -275,3 +275,48 @@ export interface ChannelInput {
 export interface MonitorChannelsDto {
   readonly channelIds: readonly string[];
 }
+
+export type ChartRange = '24h' | '7d' | '30d' | '90d';
+export type ChartResolution = 'Raw' | 'Hour' | 'Day';
+
+/** Without counted checks every figure is null: a gap, not a zero. */
+export interface ChartPointDto {
+  readonly start: string;
+  readonly checks: number;
+  readonly failures: number;
+  readonly uptimePercent: number | null;
+  readonly averageMs: number | null;
+  readonly p50Ms: number | null;
+  readonly p95Ms: number | null;
+  readonly p99Ms: number | null;
+}
+
+export type ChartSummaryDto = Omit<ChartPointDto, 'start'>;
+
+export interface IncidentMarkerDto {
+  readonly id: string;
+  readonly monitorId: string;
+  readonly startedAt: string;
+  readonly resolvedAt: string | null;
+  readonly cause: string;
+}
+
+export interface MonitorChartDto {
+  readonly from: string;
+  readonly to: string;
+  readonly resolution: ChartResolution;
+  readonly stepSeconds: number;
+  readonly summary: ChartSummaryDto;
+  readonly points: readonly ChartPointDto[];
+  readonly incidents: readonly IncidentMarkerDto[];
+  readonly incidentsTruncated: boolean;
+}
+
+export interface OrganizationChartDto {
+  readonly from: string;
+  readonly to: string;
+  readonly resolution: ChartResolution;
+  readonly summary: ChartSummaryDto;
+  readonly monitors: readonly { readonly id: string; readonly name: string; readonly checks: number; readonly uptimePercent: number | null }[];
+  readonly incidents: number;
+}

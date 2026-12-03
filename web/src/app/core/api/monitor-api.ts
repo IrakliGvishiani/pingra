@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_CLIENT } from './api-client';
-import { CheckResultDto, MonitorDto, MonitorInput, MonitorListDto, MonitorState, MonitorStatsDto, Page, StatsRange } from './models';
+import { CheckResultDto, MonitorDto, MonitorInput, MonitorListDto, MonitorState, ChartRange, MonitorChartDto, MonitorStatsDto, OrganizationChartDto, Page, StatsRange } from './models';
 
 export interface MonitorQuery {
   readonly page: number;
@@ -59,6 +59,15 @@ export class MonitorApi {
   /** The newest first. */
   results(organizationId: string, id: string, page: number, pageSize: number): Observable<Page<CheckResultDto>> {
     return this.api.get(`${this.path(organizationId, id)}/results`, { query: { page, pageSize } });
+  }
+
+  chart(organizationId: string, id: string, range: ChartRange): Observable<MonitorChartDto> {
+    return this.api.get(`${this.path(organizationId, id)}/chart`, { query: { range } });
+  }
+
+  /** Uptime of all monitors of the organization, together and each. */
+  chartSummary(organizationId: string, range: ChartRange): Observable<OrganizationChartDto> {
+    return this.api.get(`/organizations/${encodeURIComponent(organizationId)}/chart-summary`, { query: { range } });
   }
 
   stats(organizationId: string, id: string, range: StatsRange): Observable<MonitorStatsDto> {

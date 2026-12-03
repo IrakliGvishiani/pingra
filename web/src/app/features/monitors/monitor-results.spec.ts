@@ -291,7 +291,7 @@ describe('Monitor detail with results', () => {
       await answer(RESULTS);
       env.clock.advance(15_000);
       await settle();
-      expect(element().querySelector('mat-spinner')).toBeNull();
+      expect(element().querySelector('app-monitor-results mat-spinner')).toBeNull();
       expect(element().querySelectorAll('tbody tr').length).toBe(3);
       await answer([checkResult({ id: 4 }), ...RESULTS], { monitor: { state: 'Down' } });
       expect(element().querySelectorAll('tbody tr').length).toBe(4);

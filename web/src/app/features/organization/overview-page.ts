@@ -3,7 +3,7 @@ import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
 import { IncidentApi } from '../../core/api/incident-api';
 import { MonitorApi } from '../../core/api/monitor-api';
-import { IncidentListItemDto, MonitorListDto, Page } from '../../core/api/models';
+import { IncidentListItemDto, MonitorListDto, OrganizationChartDto, Page } from '../../core/api/models';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
 import { OrganizationErrors } from '../../core/organizations/organization-errors';
 import { Loadable } from '../../core/ui/loadable';
@@ -33,6 +33,17 @@ import { RecentIncidents } from '../incidents/recent-incidents';
         {{ usage() }} <a [routerLink]="['/o', organization()?.slug, 'monitors']">Show monitors</a>
       </p>
     </app-state-panel>
+    <section aria-labelledby="uptime">
+      <h2 id="uptime">Uptime of all monitors</h2>
+      <dl class="limits">
+        @for (tile of uptime(); track tile.label) {
+          <div>
+            <dt>{{ tile.label }}</dt>
+            <dd>{{ tile.value }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
     @if (organization(); as org) {
       <app-recent-incidents [organizationId]="org.id" [slug]="org.slug" />
     }
@@ -88,6 +99,18 @@ export class OverviewPage {
         ]
       : [];
   });
+  protected readonly ranges = [
+    { range: '24h', label: 'Last 24 hours', data: new Loadable<OrganizationChartDto>() },
+    { range: '7d', label: 'Last 7 days', data: new Loadable<OrganizationChartDto>() },
+    { range: '30d', label: 'Last 30 days', data: new Loadable<OrganizationChartDto>() },
+  ] as const;
+  protected readonly uptime = computed(() =>
+    this.ranges.map(({ label, data }) => {
+      const summary = data.value()?.summary;
+      const value = data.error() ? 'not available' : summary === undefined ? '…' : summary.uptimePercent === null ? 'no data' : `${summary.uptimePercent} %`;
+      return { label, value };
+    }),
+  );
   protected readonly needsSecrets = computed(() => this.summary()?.needsSecretReentry ?? 0);
   protected readonly usage = computed(() => {
     const summary = this.summary();
@@ -122,6 +145,7 @@ export class OverviewPage {
       const [error] = await Promise.all([
         this.monitors.load(this.api.list(id, { page: 1, pageSize: 1 })),
         this.openIncidents.load(this.incidents.list(id, { page: 1, pageSize: 1, status: 'Open' })),
+        ...this.ranges.map(({ range, data }) => data.load(this.api.chartSummary(id, range))),
       ]);
       if (error?.status === 404) {
         await this.errors.handle(error);

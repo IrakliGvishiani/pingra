@@ -15,6 +15,7 @@ import { StatePanel } from '../../core/ui/state-panel';
 import { RecentIncidents } from '../incidents/recent-incidents';
 import { MonitorActions } from './monitor-actions';
 import { MonitorBadges } from './monitor-badges';
+import { MonitorHistory } from './monitor-history';
 import { MonitorResults } from './monitor-results';
 import { MonitorSettings } from './monitor-settings';
 
@@ -22,7 +23,7 @@ const POLL_INTERVAL_MS = 15_000;
 const AFTER_CHECK_NOW_MS = 2_000;
 
 @Component({
-  imports: [DatePipe, MatButton, RouterLink, StatePanel, MonitorBadges, MonitorResults, MonitorSettings, RecentIncidents],
+  imports: [DatePipe, MatButton, RouterLink, StatePanel, MonitorBadges, MonitorHistory, MonitorResults, MonitorSettings, RecentIncidents],
   providers: [MonitorActions],
   template: `
     <app-state-panel [loading]="monitor.loading()" [error]="monitor.error()" (retry)="load()">
@@ -60,6 +61,7 @@ const AFTER_CHECK_NOW_MS = 2_000;
           <p class="notice" role="alert">{{ message }}</p>
         }
         @if (organizationId(); as organization) {
+          <app-monitor-history [organizationId]="organization" [monitorId]="m.id" [version]="version()" />
           <app-monitor-results [organizationId]="organization" [monitorId]="m.id" [version]="version()" />
           <app-recent-incidents [organizationId]="organization" [slug]="slug()" [monitorId]="m.id" [version]="version()" />
         }

@@ -3,7 +3,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Boundaries, accessToken, channel, monitor, monitorList, organization, page, problem, session, settle } from '../../../testing/fakes';
+import { Boundaries, accessToken, channel, monitor, monitorList, organization, page, problem, session, settle, words } from '../../../testing/fakes';
 import { Role } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
@@ -549,6 +549,19 @@ describe('Monitor pages', () => {
       await click('Try again');
       await answerList([monitor()]);
       expect(text()).toContain('1 of 5 monitors used.');
+    });
+
+    it('shows the uptime of all monitors for three ranges, honestly when there is none', async () => {
+      await open('/o/acme/overview');
+      const summaries = http.match((r) => r.url === `${ORG}/chart-summary`);
+      expect(summaries.map((r) => r.request.params.get('range'))).toEqual(['24h', '7d', '30d']);
+      const summary = (uptimePercent: number | null) => ({ checks: uptimePercent === null ? 0 : 10, failures: 0, uptimePercent, averageMs: null, p50Ms: null, p95Ms: null, p99Ms: null });
+      summaries[0].flush({ from: 'x', to: 'x', resolution: 'Hour', summary: summary(99.95), monitors: [], incidents: 0 });
+      summaries[1].flush({ from: 'x', to: 'x', resolution: 'Hour', summary: summary(null), monitors: [], incidents: 0 });
+      summaries[2].flush(problem('internal_error'), { status: 500, statusText: 'x' });
+      await stable();
+      const uptime = words(element().querySelector('[aria-labelledby=uptime]'));
+      expect(uptime).toBe('Uptime of all monitors Last 24 hours 99.95 % Last 7 days no data Last 30 days not available');
     });
   });
 });
