@@ -7,8 +7,8 @@ at a time holds the job (`worker_jobs`, lease `Retention:Lease`). Deletes run in
 | What | Kept | Setting |
 |---|---|---|
 | Raw check results | The days of the plan (Free 7, Pro 30), **and never before they are rolled up** (see below) | `plans.raw_retention_days` |
-| Hourly rollups | 90 days | `Retention:HourlyRollupDays` (at least 2) |
-| Daily rollups | 400 days | `Retention:DailyRollupDays` (at least 90) |
+| Hourly rows of `check_rollups` (one table with hourly and daily rows) | 90 days | `Retention:HourlyRollupDays` (at least 2) |
+| Daily rows of `check_rollups` | 400 days | `Retention:DailyRollupDays` (at least 90) |
 | Messages that were sent or are dead | 30 days after they were written | `Retention:DeliveryDays` |
 | Test messages that were sent or are dead | 7 days | `Retention:TestDeliveryDays` |
 | Resolved incidents, with their messages | 400 days after they were resolved | `Retention:ResolvedIncidentDays` (at least 90) |

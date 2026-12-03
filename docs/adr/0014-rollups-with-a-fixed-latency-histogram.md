@@ -14,7 +14,7 @@ Whatever a rollup keeps about latency has to be mergeable.
 
 ## Decision
 
-Every rollup keeps a **histogram with fixed buckets**: the number of response times in each bucket, as an `integer[]` column.
+Rollups are one table with hourly and daily rows (`check_rollups`, `granularity` Hour or Day). Every rollup keeps a **histogram with fixed buckets**: the number of response times in each bucket, as an `integer[]` column.
 
 - Bucket 0 is below 1 ms. After that each bound is the previous one times 1.15, rounded up to a whole millisecond and at least one more:
   1, 2, 3, …, 7, 9, 11, 13, 15, 18, … up to the first bound above 60,000 ms. The last bucket has no upper end. That gives

@@ -107,7 +107,7 @@ erDiagram
 | `plans` | id, name, max_monitors, min_interval_seconds, raw_retention_days, max_channels, max_api_keys, max_status_pages |
 | `monitors` | id, organization_id, name, url, method, headers (jsonb, secret values encrypted), body, expected_status (codes and ranges, see 6.10), max_response_ms, body_contains, interval_seconds, timeout_seconds, failure_threshold (default 3), recovery_threshold (default 2), is_paused, state (Unknown/Up/Down), consecutive_failures, consecutive_successes, last_checked_at, **next_run_at, lease_owner, lease_until** |
 | `check_results` | id (bigint), monitor_id, organization_id, checked_at, success, status_code, response_ms, error_type, error_message, worker_id |
-| `check_rollups` | monitor_id, organization_id, granularity (Hour/Day), bucket_start, total, counted, successes, failures, errors (jsonb by error type), latency_count, latency_sum_ms, latency_min_ms, latency_max_ms, histogram (integer[], ADR 0014), updated_at; PK (monitor_id, granularity, bucket_start) |
+| `check_rollups` (one table with hourly and daily rows) | monitor_id, organization_id, granularity (Hour/Day), bucket_start, total, counted, successes, failures, errors (jsonb by error type), latency_count, latency_sum_ms, latency_min_ms, latency_max_ms, histogram (integer[], ADR 0014), updated_at; PK (monitor_id, granularity, bucket_start) |
 | `worker_jobs` | name, lease_owner, lease_until, watermark: jobs that one worker runs at a time (rollups, retention) |
 | `incidents` | id, monitor_id, organization_id, started_at, resolved_at, status (Open/Resolved), cause, failed_checks |
 | `alert_channels` | id, organization_id, type (Email/Webhook), name, target (email address, or scheme and host of a webhook), target_ciphertext (webhook URL, encrypted), signing_secret (encrypted), is_enabled, scope (AllMonitors/Selected), test_requested_at |
@@ -176,8 +176,8 @@ Webhooks are signed: `X-Pingra-Signature: t=<unix>,v1=<HMAC-SHA256(secret, t + "
 Email goes through SMTP (in development a catch-all such as Mailpit in Docker Compose).
 
 ### 6.5 Analytics and retention
-Raw results are kept per plan (7 or 30 days). The Worker rolls them up into one row per monitor and hour and per monitor and day
-(`check_rollups`, ADR 0014), and deletes expired rows in batches (docs/retention.md, ADR 0015). Expected volume: 1,000 monitors at 1 check per
+Raw results are kept per plan (7 or 30 days). The Worker rolls them up into one table with hourly and daily rows, `check_rollups`: one row per monitor and hour and
+one per monitor and day, told apart by `granularity` (ADR 0014), and deletes expired rows in batches (docs/retention.md, ADR 0015). Expected volume: 1,000 monitors at 1 check per
 minute is about 1.4 million rows per day, so queries must use the indexes and rollups (docs/scale-check.md).
 
 **Uptime**, everywhere in Pingra (raw statistics, rollups, charts, status page):
