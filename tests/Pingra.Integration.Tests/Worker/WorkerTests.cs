@@ -21,7 +21,7 @@ public sealed class WorkerTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings ?? new Dictionary<string, string?>
             {
-                ["Worker:Maintenance:HeartbeatInterval"] = "00:00:10",
+                ["Worker:Retention:Interval"] = "00:00:10",
             })
             .Build();
 
@@ -39,52 +39,52 @@ public sealed class WorkerTests
 
         var loops = services.GetServices<IHostedService>().Select(s => s.GetType()).ToList();
 
-        Assert.Equal([typeof(SchemaGateService), typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(RollupService), typeof(MaintenanceService)], loops);
+        Assert.Equal([typeof(SchemaGateService), typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(RollupService), typeof(RetentionService)], loops);
     }
 
     [Fact]
-    public async Task A_loop_logs_one_heartbeat_per_configured_interval_and_stops_gracefully()
+    public async Task A_loop_runs_once_per_configured_interval_and_stops_gracefully()
     {
         var time = new FakeTimeProvider();
         await using var services = BuildServices(time);
         var collector = services.GetFakeLogCollector();
-        var loop = services.GetServices<IHostedService>().OfType<MaintenanceService>().Single();
-        int Heartbeats() => collector.GetSnapshot().Count(r => r.Message.StartsWith("Maintenance heartbeat", StringComparison.Ordinal));
+        var loop = services.GetServices<IHostedService>().OfType<RetentionService>().Single();
+        int Runs() => collector.GetSnapshot().Count(r => r.Message.StartsWith("Retention run", StringComparison.Ordinal));
 
-        await StartAndWaitAsync(services, loop, collector, "Maintenance");
-        Assert.Equal(0, Heartbeats());
+        await StartAndWaitAsync(services, loop, collector, "Retention");
+        Assert.Equal(0, Runs());
 
         for (var expected = 1; expected <= 3; expected++)
         {
             time.Advance(TimeSpan.FromSeconds(10));
-            await WaitUntilAsync(() => Heartbeats() == expected);
+            await WaitUntilAsync(() => Runs() == expected);
         }
 
         time.Advance(TimeSpan.FromSeconds(9));
         await Task.Delay(50, Ct);
-        Assert.Equal(3, Heartbeats());
+        Assert.Equal(3, Runs());
 
         await loop.StopAsync(Ct);
         Assert.NotNull(loop.ExecuteTask);
         Assert.True(loop.ExecuteTask.IsCompletedSuccessfully);
-        Assert.Contains(collector.GetSnapshot(), r => r.Message.StartsWith("Maintenance stopped", StringComparison.Ordinal));
+        Assert.Contains(collector.GetSnapshot(), r => r.Message.StartsWith("Retention stopped", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task Heartbeats_include_the_worker_id()
+    public async Task Runs_are_logged_with_the_worker_id()
     {
         var time = new FakeTimeProvider();
         await using var services = BuildServices(time);
         var identity = services.GetRequiredService<WorkerIdentity>();
         var collector = services.GetFakeLogCollector();
-        var loop = services.GetServices<IHostedService>().OfType<MaintenanceService>().Single();
+        var loop = services.GetServices<IHostedService>().OfType<RetentionService>().Single();
 
-        await StartAndWaitAsync(services, loop, collector, "Maintenance");
+        await StartAndWaitAsync(services, loop, collector, "Retention");
         time.Advance(TimeSpan.FromMinutes(1));
-        await WaitUntilAsync(() => collector.GetSnapshot().Any(r => r.Message.Contains("heartbeat", StringComparison.Ordinal)));
+        await WaitUntilAsync(() => collector.GetSnapshot().Any(r => r.Message.Contains("run on worker", StringComparison.Ordinal)));
         await loop.StopAsync(Ct);
 
-        Assert.Contains(collector.GetSnapshot(), r => r.Message == $"Maintenance heartbeat from worker {identity.Id}");
+        Assert.Contains(collector.GetSnapshot(), r => r.Message == $"Retention run on worker {identity.Id}");
     }
 
     [Theory]
@@ -95,11 +95,11 @@ public sealed class WorkerTests
     {
         using var services = BuildServices(new FakeTimeProvider(), new Dictionary<string, string?>
         {
-            ["Worker:Maintenance:HeartbeatInterval"] = interval,
+            ["Worker:Retention:Interval"] = interval,
         });
 
         var monitor = services.GetRequiredService<IOptionsMonitor<LoopOptions>>();
-        Assert.Throws<OptionsValidationException>(() => monitor.Get(MaintenanceService.Name));
+        Assert.Throws<OptionsValidationException>(() => monitor.Get(RetentionService.Name));
     }
 
     [Fact]

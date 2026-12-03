@@ -13,10 +13,10 @@ public sealed class WorkerOptions
 }
 
 /// <summary>
-/// Settings for one hosted loop, bound from "Worker:{LoopName}" as named options (Maintenance, Rollups).
+/// Settings for one hosted loop, bound from "Worker:{LoopName}" as named options (Retention, Rollups).
 /// </summary>
 public sealed class LoopOptions
 {
     [Range(typeof(TimeSpan), "00:00:01", "01:00:00")]
-    public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(30);
+    public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(30);
 }

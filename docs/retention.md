@@ -1,6 +1,6 @@
 # Retention
 
-The maintenance loop of the Worker (`Worker:Maintenance:HeartbeatInterval`, one hour by default) deletes what is old enough. One worker
+The retention loop of the Worker (`Worker:Retention:Interval`, one hour by default) deletes what is old enough. One worker
 at a time holds the job (`worker_jobs`, lease `Retention:Lease`). Deletes run inside the tenant of each organization, in batches
 (ADR 0015). Every run logs the number of rows for each kind, also in a dry run.
 
@@ -49,4 +49,4 @@ rule.)
 | `Rollups:HoursPerBatch` | 6 | New hours in one batch |
 | `Rollups:MaxBatchesPerRun` | 100 | |
 | `Rollups:Lease` | 5 min | Renewed after every batch |
-| `Worker:Rollups:HeartbeatInterval` | 1 min | |
+| `Worker:Rollups:Interval` | 1 min | |

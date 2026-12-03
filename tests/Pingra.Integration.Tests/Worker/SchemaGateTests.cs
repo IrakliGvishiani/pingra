@@ -54,7 +54,7 @@ public sealed class SchemaGateTests(PostgresFixture postgres)
         }
 
         await WaitAsync(() => Messages(node).Contains($"CheckRunner started on worker {node.Id}"));
-        await WaitAsync(() => Messages(node).Any(m => m.StartsWith("Maintenance started", StringComparison.Ordinal)));
+        await WaitAsync(() => Messages(node).Any(m => m.StartsWith("Retention started", StringComparison.Ordinal)));
         foreach (var service in node.Services.GetServices<IHostedService>())
         {
             await service.StopAsync(Ct);

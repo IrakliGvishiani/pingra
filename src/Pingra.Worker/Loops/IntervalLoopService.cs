@@ -3,11 +3,11 @@ using Microsoft.Extensions.Options;
 namespace Pingra.Worker.Loops;
 
 /// <summary>
-/// Base for a loop that works at a fixed interval: it logs a heartbeat, then does <see cref="RunIterationAsync"/>. A
+/// Base for a loop that works at a fixed interval: it logs each run, then does <see cref="RunIterationAsync"/>. A
 /// failed iteration is logged and the next one follows at the next tick. Loops that claim work use <see cref="ClaimLoop{T}"/>.
 /// Shutdown is graceful: the stopping token ends the wait and the loop exits after the current iteration.
 /// </summary>
-public abstract partial class HeartbeatLoopService(
+public abstract partial class IntervalLoopService(
     IOptionsMonitor<LoopOptions> options,
     SchemaGate gate,
     WorkerIdentity identity,
@@ -19,7 +19,7 @@ public abstract partial class HeartbeatLoopService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var interval = options.Get(LoopName).HeartbeatInterval;
+        var interval = options.Get(LoopName).Interval;
         try
         {
             await gate.WaitAsync(stoppingToken);
@@ -27,7 +27,7 @@ public abstract partial class HeartbeatLoopService(
             LogStarted(logger, LoopName, identity.Id, interval);
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                LogHeartbeat(logger, LoopName, identity.Id);
+                LogRun(logger, LoopName, identity.Id);
                 try
                 {
                     await RunIterationAsync(stoppingToken);
@@ -50,11 +50,11 @@ public abstract partial class HeartbeatLoopService(
     /// <summary>One iteration of the loop.</summary>
     protected abstract Task RunIterationAsync(CancellationToken cancellationToken);
 
-    [LoggerMessage(EventId = 1000, Level = LogLevel.Information, Message = "{Loop} started on worker {WorkerId}, heartbeat every {Interval}")]
+    [LoggerMessage(EventId = 1000, Level = LogLevel.Information, Message = "{Loop} started on worker {WorkerId}, every {Interval}")]
     private static partial void LogStarted(ILogger logger, string loop, string workerId, TimeSpan interval);
 
-    [LoggerMessage(EventId = 1001, Level = LogLevel.Information, Message = "{Loop} heartbeat from worker {WorkerId}")]
-    private static partial void LogHeartbeat(ILogger logger, string loop, string workerId);
+    [LoggerMessage(EventId = 1001, Level = LogLevel.Information, Message = "{Loop} run on worker {WorkerId}")]
+    private static partial void LogRun(ILogger logger, string loop, string workerId);
 
     [LoggerMessage(EventId = 1003, Level = LogLevel.Error, Message = "{Loop} failed on worker {WorkerId} ({ExceptionType})")]
     private static partial void LogFailed(ILogger logger, string loop, string workerId, string exceptionType);

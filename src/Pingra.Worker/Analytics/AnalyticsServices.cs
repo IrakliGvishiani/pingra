@@ -6,7 +6,7 @@ namespace Pingra.Worker.Analytics;
 /// <summary>Rolls up raw results at its interval ("Worker:Rollups").</summary>
 public sealed class RollupService(
     RollupRun run, IOptionsMonitor<LoopOptions> options, SchemaGate gate, WorkerIdentity identity, TimeProvider timeProvider, ILogger<RollupService> logger)
-    : HeartbeatLoopService(options, gate, identity, timeProvider, logger)
+    : IntervalLoopService(options, gate, identity, timeProvider, logger)
 {
     public const string Name = "Rollups";
 

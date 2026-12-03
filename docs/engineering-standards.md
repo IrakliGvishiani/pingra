@@ -81,7 +81,7 @@ Application logic, and no service locator.
 
 Composition comes before inheritance. Classes are sealed by default. Immutable DTOs and value objects are records.
 
-- `HeartbeatLoopService` is the one abstract base class: the three worker loops are real variants of it.
+- `IntervalLoopService` is the one abstract base class: the two interval loops (rollups, retention) are real variants of it.
 - `OrganizationDto`, `PagedResult<T>` and `EmailMessage` are records.
 
 ## Tests

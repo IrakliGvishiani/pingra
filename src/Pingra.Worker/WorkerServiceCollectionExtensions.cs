@@ -20,7 +20,7 @@ public static class WorkerServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        foreach (var loop in new[] { MaintenanceService.Name, RollupService.Name })
+        foreach (var loop in new[] { RetentionService.Name, RollupService.Name })
         {
             services.AddOptions<LoopOptions>(loop)
                 .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{loop}"))
@@ -75,7 +75,7 @@ public static class WorkerServiceCollectionExtensions
         services.AddHostedService<CheckRunnerService>();
         services.AddHostedService<AlertDispatcherService>();
         services.AddHostedService<RollupService>();
-        services.AddHostedService<MaintenanceService>();
+        services.AddHostedService<RetentionService>();
 
         return services;
     }

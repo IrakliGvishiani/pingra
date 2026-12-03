@@ -213,8 +213,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
   `Alerts:MaxConcurrency` (10 per process), `Alerts:SendTimeout` (20 s), `Alerts:LeaseMargin` (30 s), `Alerts:WebhookTimeout` (10 s),
   `Alerts:ShutdownGracePeriod` (20 s), `Alerts:RetryDelays` (30 s, 2 min, 10 min, 1 h, 6 h; there is one attempt more than delays).
   Delivery is at least once ([ADR 0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md)).
-- **Rollups and retention**: the Worker rolls up results every minute (`Worker:Rollups:HeartbeatInterval`) and deletes old rows every hour
-  (`Worker:Maintenance:HeartbeatInterval`). Ages, batch sizes and a dry run: [docs/retention.md](docs/retention.md).
+- **Rollups and retention**: the Worker rolls up results every minute (`Worker:Rollups:Interval`) and deletes old rows every hour
+  (`Worker:Retention:Interval`). Ages, batch sizes and a dry run: [docs/retention.md](docs/retention.md).
 - **Check runner**: `Checks:PollInterval` (1 s), `Checks:MaxConcurrency` (10 per process), `Checks:ShutdownGracePeriod` (20 s),
   `Checks:AddressConnectTimeout` (5 s). Any number of workers can run; their clocks must differ by less than 10 s
   ([ADR 0003](docs/adr/0003-scheduling-with-database-leases.md)).
@@ -259,7 +259,7 @@ src/
   Pingra.Application/      one class per use case, and the interfaces they need (depends on Domain)
   Pingra.Infrastructure/   EF Core/Npgsql, Redis, health checks (depends on Application)
   Pingra.Api/              REST API host
-  Pingra.Worker/           background host: CheckRunner, AlertDispatcher, Maintenance
+  Pingra.Worker/           background host: CheckRunner, AlertDispatcher, Rollups, Retention
   Pingra.DemoTarget/       standalone demo API with controllable failures
 tests/
   Pingra.Domain.Tests/  Pingra.Application.Tests/  Pingra.Integration.Tests/
