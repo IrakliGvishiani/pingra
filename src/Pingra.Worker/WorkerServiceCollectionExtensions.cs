@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Options;
+using Pingra.Domain.Analytics;
 using Pingra.Infrastructure.Alerts;
 using Pingra.Worker.Alerts;
+using Pingra.Worker.Analytics;
 using Pingra.Worker.Checks;
 using Pingra.Worker.Loops;
 
@@ -18,10 +20,30 @@ public static class WorkerServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        services.AddOptions<LoopOptions>(MaintenanceService.Name)
-            .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{MaintenanceService.Name}"))
+        foreach (var loop in new[] { MaintenanceService.Name, RollupService.Name })
+        {
+            services.AddOptions<LoopOptions>(loop)
+                .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{loop}"))
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+        }
+
+        services.AddOptions<RollupOptions>()
+            .Bind(configuration.GetSection(RollupOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(r => r.Trailing >= r.Settle, "Rollups:Trailing must not be shorter than Rollups:Settle.")
+            .ValidateOnStart();
+        services.AddOptions<RetentionOptions>()
+            .Bind(configuration.GetSection(RetentionOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddSingleton(sp =>
+        {
+            var rollups = sp.GetRequiredService<IOptions<RollupOptions>>().Value;
+            return new RollupSchedule(rollups.Settle, rollups.Trailing, rollups.HoursPerBatch);
+        });
+        services.AddSingleton<RollupRun>();
+        services.AddSingleton<RetentionRun>();
 
         services.AddOptions<CheckRunnerOptions>()
             .Bind(configuration.GetSection(CheckRunnerOptions.SectionName))
@@ -52,6 +74,7 @@ public static class WorkerServiceCollectionExtensions
         services.AddHostedService<SchemaGateService>();
         services.AddHostedService<CheckRunnerService>();
         services.AddHostedService<AlertDispatcherService>();
+        services.AddHostedService<RollupService>();
         services.AddHostedService<MaintenanceService>();
 
         return services;

@@ -3,8 +3,8 @@ using Microsoft.Extensions.Options;
 namespace Pingra.Worker.Loops;
 
 /// <summary>
-/// Base for a loop that works at a fixed interval. So far it only logs a heartbeat; the work comes with phase 5
-/// (<see cref="RunIterationAsync"/>). Loops that claim work use <see cref="ClaimLoop{T}"/>.
+/// Base for a loop that works at a fixed interval: it logs a heartbeat, then does <see cref="RunIterationAsync"/>. A
+/// failed iteration is logged and the next one follows at the next tick. Loops that claim work use <see cref="ClaimLoop{T}"/>.
 /// Shutdown is graceful: the stopping token ends the wait and the loop exits after the current iteration.
 /// </summary>
 public abstract partial class HeartbeatLoopService(
@@ -27,7 +27,16 @@ public abstract partial class HeartbeatLoopService(
             LogStarted(logger, LoopName, identity.Id, interval);
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await RunIterationAsync(stoppingToken);
+                LogHeartbeat(logger, LoopName, identity.Id);
+                try
+                {
+                    await RunIterationAsync(stoppingToken);
+                }
+                catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+                {
+                    // The type only: messages can contain SQL and values.
+                    LogFailed(logger, LoopName, identity.Id, e.GetType().Name);
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -38,18 +47,17 @@ public abstract partial class HeartbeatLoopService(
         LogStopped(logger, LoopName, identity.Id);
     }
 
-    /// <summary>One iteration of the loop. Phase 0: heartbeat only.</summary>
-    protected virtual Task RunIterationAsync(CancellationToken cancellationToken)
-    {
-        LogHeartbeat(logger, LoopName, identity.Id);
-        return Task.CompletedTask;
-    }
+    /// <summary>One iteration of the loop.</summary>
+    protected abstract Task RunIterationAsync(CancellationToken cancellationToken);
 
     [LoggerMessage(EventId = 1000, Level = LogLevel.Information, Message = "{Loop} started on worker {WorkerId}, heartbeat every {Interval}")]
     private static partial void LogStarted(ILogger logger, string loop, string workerId, TimeSpan interval);
 
     [LoggerMessage(EventId = 1001, Level = LogLevel.Information, Message = "{Loop} heartbeat from worker {WorkerId}")]
     private static partial void LogHeartbeat(ILogger logger, string loop, string workerId);
+
+    [LoggerMessage(EventId = 1003, Level = LogLevel.Error, Message = "{Loop} failed on worker {WorkerId} ({ExceptionType})")]
+    private static partial void LogFailed(ILogger logger, string loop, string workerId, string exceptionType);
 
     [LoggerMessage(EventId = 1002, Level = LogLevel.Information, Message = "{Loop} stopped on worker {WorkerId}")]
     private static partial void LogStopped(ILogger logger, string loop, string workerId);

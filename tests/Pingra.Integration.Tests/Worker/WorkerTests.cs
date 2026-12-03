@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Pingra.Worker;
 using Pingra.Worker.Alerts;
+using Pingra.Worker.Analytics;
 using Pingra.Worker.Checks;
 using Pingra.Worker.Loops;
 
@@ -38,7 +39,7 @@ public sealed class WorkerTests
 
         var loops = services.GetServices<IHostedService>().Select(s => s.GetType()).ToList();
 
-        Assert.Equal([typeof(SchemaGateService), typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(MaintenanceService)], loops);
+        Assert.Equal([typeof(SchemaGateService), typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(RollupService), typeof(MaintenanceService)], loops);
     }
 
     [Fact]

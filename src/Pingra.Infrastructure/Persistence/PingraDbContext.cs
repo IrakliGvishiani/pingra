@@ -6,6 +6,7 @@ using Pingra.Application.Organizations;
 using Pingra.Domain.Auditing;
 using Pingra.Domain.Auth;
 using Pingra.Domain.Alerts;
+using Pingra.Domain.Analytics;
 using Pingra.Domain.Checks;
 using Pingra.Domain.Common;
 using Pingra.Domain.Incidents;
@@ -49,6 +50,10 @@ public sealed class PingraDbContext(
     public DbSet<MonitorAlertChannel> MonitorAlertChannels => Set<MonitorAlertChannel>();
 
     public DbSet<AlertDelivery> AlertDeliveries => Set<AlertDelivery>();
+
+    public DbSet<CheckRollup> CheckRollups => Set<CheckRollup>();
+
+    public DbSet<WorkerJob> WorkerJobs => Set<WorkerJob>();
 
     // Evaluated by the query filters on every query, so they follow ICurrentTenant.Enter.
     private Guid? TenantId => tenant.OrganizationId;
@@ -97,6 +102,7 @@ public sealed class PingraDbContext(
         configurationBuilder.Properties<ChannelScope>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<AlertEvent>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<DeliveryStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<RollupGranularity>().HaveConversion<string>().HaveMaxLength(10);
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -138,6 +144,7 @@ public sealed class PingraDbContext(
         SetFilter<AlertChannel>(builder, c => c.OrganizationId == TenantId);
         SetFilter<MonitorAlertChannel>(builder, s => s.OrganizationId == TenantId);
         SetFilter<AlertDelivery>(builder, d => d.OrganizationId == TenantId);
+        SetFilter<CheckRollup>(builder, r => r.OrganizationId == TenantId);
 
         // A new tenant entity without a filter must not go unnoticed.
         foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType)))

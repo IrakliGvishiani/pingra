@@ -16,10 +16,11 @@ namespace Pingra.Integration.Tests.Architecture;
 public sealed partial class TenantModelTests
 {
     // Production code that may bypass the filters. Worker code paths are added here by name when they exist.
-    private static readonly string[] _filterBypassAllowed = [];
+    // TenantDirectory: ids and times across tenants for the jobs of the Worker, and whether an unconfirmed user belongs anywhere.
+    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs"];
 
     // Who may act in a tenant without a user. Abstractions.cs defines it, the jobs of the Worker use it.
-    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs"];
+    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs"];
 
     // Raw SQL is not covered by query filters. RowLocks returns no data; the health check runs SELECT 1.
     // LeaseStore and DeliveryLeaseStore return ids and times across tenants (SKIP LOCKED), never content.
@@ -41,7 +42,7 @@ public sealed partial class TenantModelTests
             .ToList();
 
         Assert.Equal(
-            ["AlertChannel", "AlertDelivery", "AuditLogEntry", "CheckResult", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember"],
+            ["AlertChannel", "AlertDelivery", "AuditLogEntry", "CheckResult", "CheckRollup", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember"],
             candidates.Select(t => t.ClrType.Name).Order(StringComparer.Ordinal));
         Assert.All(candidates, type =>
         {

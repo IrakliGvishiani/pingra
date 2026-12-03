@@ -354,16 +354,20 @@ public sealed record RollupSchedule
     /// <summary>The next period, or null when the watermark is current or there is nothing yet.</summary>
     public RollupBatch? NextBatch(DateTimeOffset? watermark, DateTimeOffset? earliest, DateTimeOffset now)
     {
-        var end = now - Settle;
+        // Whole seconds: the watermark is stored with less precision than a DateTimeOffset has.
+        var end = WholeSeconds(now - Settle);
         var from = watermark is { } mark ? HourOf(mark - Trailing) : earliest is { } first ? HourOf(first) : (DateTimeOffset?)null;
         if (from is null || (watermark is { } current && current >= end))
         {
             return null;
         }
 
-        var to = from.Value.AddHours(HoursPerBatch);
+        // New hours after the watermark, on top of the trailing ones before it, so that every batch moves forward.
+        var to = (watermark is { } start ? HourOf(start) : from.Value).AddHours(HoursPerBatch);
         return new RollupBatch(from.Value, to < end ? to : end);
     }
+
+    private static DateTimeOffset WholeSeconds(DateTimeOffset time) => new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
 
     /// <summary>Raw results before this time will never be computed again. Null as long as nothing was rolled up.</summary>
     public DateTimeOffset? RawDeletableBefore(DateTimeOffset? watermark) => watermark is { } mark ? HourOf(mark - Trailing) : null;

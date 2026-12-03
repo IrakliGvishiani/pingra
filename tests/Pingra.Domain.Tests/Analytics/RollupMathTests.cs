@@ -231,7 +231,37 @@ public sealed class RollupWindowTests
         Assert.Equal(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero), batch.From);
         Assert.Equal(batch.From.AddHours(6), batch.To);
         var next = _schedule.NextBatch(batch.To, earliest, _now)!;
-        Assert.Equal((batch.To.AddHours(-1), batch.To.AddHours(5)), (next.From, next.To));
+        Assert.Equal((batch.To.AddHours(-1), batch.To.AddHours(6)), (next.From, next.To));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 60)]
+    [InlineData(1, 300)]
+    [InlineData(6, 60)]
+    [InlineData(2, 1440)]
+    public void Every_batch_moves_the_watermark_forward(int hoursPerBatch, int trailingMinutes)
+    {
+        var schedule = new RollupSchedule(TimeSpan.Zero, TimeSpan.FromMinutes(trailingMinutes), hoursPerBatch);
+        DateTimeOffset? watermark = null;
+        for (var i = 0; i < 100 && schedule.NextBatch(watermark, _now.AddDays(-3), _now) is { } batch; i++)
+        {
+            Assert.True(watermark is null || batch.To > watermark, $"stuck at {watermark:O}");
+            watermark = batch.To;
+        }
+
+        Assert.Equal(_now, watermark);
+    }
+
+    /// <summary>PostgreSQL keeps microseconds. A watermark read back must still count as caught up.</summary>
+    [Fact]
+    public void A_watermark_that_was_stored_and_read_back_is_caught_up()
+    {
+        var now = _now.AddTicks(1234567);
+        var last = _schedule.NextBatch(_now.AddMinutes(-30), null, now)!;
+        var stored = new DateTimeOffset(last.To.Ticks - (last.To.Ticks % 10), TimeSpan.Zero);
+        Assert.Null(_schedule.NextBatch(stored, null, now));
+        Assert.Equal(0, last.To.Ticks % TimeSpan.TicksPerSecond);
     }
 
     [Fact]

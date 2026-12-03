@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Pingra.Application.Alerts;
+using Pingra.Application.Analytics;
 using Pingra.Application.Checks;
 using Pingra.Application.Common;
 using Pingra.Application.Incidents;
@@ -48,6 +49,21 @@ public static class ChecksServices
         services.AddScoped<IMemberDirectory, AlertChannelStore>();
         services.AddScoped<AlertEnqueuer>();
         services.AddScoped<IncidentTracker>();
+        return services;
+    }
+
+    /// <summary>Rollups and retention (Worker only). Needs AddPingraPersistence.</summary>
+    public static IServiceCollection AddPingraAnalytics(this IServiceCollection services)
+    {
+        services.AddScoped<ITenantDirectory, TenantDirectory>();
+        services.AddScoped<IJobLeases, JobLeaseStore>();
+        services.AddScoped<IRollupSource, RollupStore>();
+        services.AddScoped<IRollups, RollupStore>();
+        services.AddScoped<IRetentionStore, RetentionStore>();
+        services.AddScoped<IAccountPurge, AccountPurgeStore>();
+        services.TryAddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<RollUpPeriod>();
+        services.AddScoped<BatchedPurge>();
         return services;
     }
 

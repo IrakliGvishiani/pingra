@@ -294,6 +294,80 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                     b.ToTable("monitor_alert_channels", (string)null);
                 });
 
+            modelBuilder.Entity("Pingra.Domain.Analytics.CheckRollup", b =>
+                {
+                    b.Property<Guid>("MonitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("monitor_id");
+
+                    b.Property<string>("Granularity")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("granularity");
+
+                    b.Property<DateTimeOffset>("BucketStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bucket_start");
+
+                    b.Property<int>("Counted")
+                        .HasColumnType("integer")
+                        .HasColumnName("counted");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("integer")
+                        .HasColumnName("failures");
+
+                    b.Property<int>("LatencyCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_count");
+
+                    b.Property<int?>("LatencyMaxMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_max_ms");
+
+                    b.Property<int?>("LatencyMinMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_min_ms");
+
+                    b.Property<long>("LatencySumMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("latency_sum_ms");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("Successes")
+                        .HasColumnType("integer")
+                        .HasColumnName("successes");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("integer")
+                        .HasColumnName("total");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("_errors")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("errors");
+
+                    b.PrimitiveCollection<int[]>("_histogram")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("histogram");
+
+                    b.HasKey("MonitorId", "Granularity", "BucketStart")
+                        .HasName("pk_check_rollups");
+
+                    b.HasIndex("OrganizationId", "Granularity", "BucketStart")
+                        .HasDatabaseName("ix_check_rollups_organization_id_granularity_bucket_start");
+
+                    b.ToTable("check_rollups", (string)null);
+                });
+
             modelBuilder.Entity("Pingra.Domain.Auditing.AuditLogEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1093,6 +1167,42 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Pingra.Infrastructure.Persistence.WorkerJob", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("LeaseOwner")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("lease_owner");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<DateTimeOffset?>("Watermark")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("watermark");
+
+                    b.HasKey("Name")
+                        .HasName("pk_worker_jobs");
+
+                    b.ToTable("worker_jobs", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Name = "rollups"
+                        },
+                        new
+                        {
+                            Name = "retention"
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
                     b.HasOne("Pingra.Infrastructure.Identity.ApplicationUser", null)
@@ -1169,6 +1279,16 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_monitor_alert_channels_monitors_monitor_id");
+                });
+
+            modelBuilder.Entity("Pingra.Domain.Analytics.CheckRollup", b =>
+                {
+                    b.HasOne("Pingra.Domain.Monitors.Monitor", null)
+                        .WithMany()
+                        .HasForeignKey("MonitorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_check_rollups_monitors_monitor_id");
                 });
 
             modelBuilder.Entity("Pingra.Domain.Auth.OneTimeToken", b =>
