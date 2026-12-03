@@ -18,7 +18,7 @@ Rollups are one table with hourly and daily rows (`check_rollups`, `granularity`
 
 - Bucket 0 is below 1 ms. After that each bound is the previous one times 1.15, rounded up to a whole millisecond and at least one more:
   1, 2, 3, …, 7, 9, 11, 13, 15, 18, … up to the first bound above 60,000 ms. The last bucket has no upper end. That gives
-  81 buckets, about 330 bytes per row.
+  70 buckets (the last bound is 61,068 ms), 280 bytes of counts per row.
 - The bounds are code (`LatencyHistogram.Bounds`), not data. Changing them makes old rows unreadable: it would be a new column and
   a recomputation from raw results, as far as they are still there.
 - Merging is adding the counts bucket by bucket: a day is exactly the sum of its hours.
