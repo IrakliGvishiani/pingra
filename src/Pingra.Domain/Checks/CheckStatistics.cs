@@ -12,24 +12,17 @@ public sealed record CheckStatistics(
 {
     public static CheckStatistics Of(IEnumerable<CheckSample> samples)
     {
-        var counted = samples.Where(s => s.ErrorType?.ConcernsTarget() ?? true).ToList();
+        var counted = samples.Where(s => Analytics.Uptime.Counts(s.ErrorType)).ToList();
         var failures = counted.Count(s => !s.Success);
         var times = counted.Where(s => s.ResponseMs is not null).Select(s => s.ResponseMs!.Value).Order().ToList();
         return new CheckStatistics(
             counted.Count,
             failures,
-            counted.Count == 0 ? null : Uptime(counted.Count, failures),
+            Analytics.Uptime.Percent(counted.Count - failures, counted.Count),
             times.Count == 0 ? null : Math.Round(times.Average(), 1),
             times.Count == 0 ? null : times[0],
             times.Count == 0 ? null : times[^1],
             times.Count == 0 ? null : NearestRank(times, 95));
-    }
-
-    /// <summary>Two decimals, and never rounded up to 100 when something failed.</summary>
-    private static double Uptime(int total, int failures)
-    {
-        var percent = Math.Round(100.0 * (total - failures) / total, 2);
-        return failures > 0 ? Math.Min(percent, 99.99) : percent;
     }
 
     /// <summary>The smallest value that is not exceeded by the given percentage of the values.</summary>
