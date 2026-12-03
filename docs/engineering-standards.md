@@ -129,6 +129,7 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `MonitorSettings.cs` (Domain) | Several small value objects in one file, unlike the rest. | Split with the next change. |
 | `MonitorStore` | Commands, queries and plans behind three role interfaces. | Same as `UserAccounts`. |
 | `Monitor` | Settings, state machine and lease rules in one aggregate (over 300 lines). | They share invariants (a completion needs all three). Incidents became an aggregate of their own and added one field (the episode of unreadable secrets). Split when maintenance windows or similar add a rule. |
+| `RetentionRun` (Worker) | Decides the cutoffs, walks the organizations and purges accounts. | Move the cutoffs into a policy class when a third kind of rule appears. |
 | `ChannelsPage` (web) | Loads, opens dialogs, runs five actions and follows a test. | Move the actions to a class like `MonitorActions` when a second page needs them. |
 | `RetireChannelAsync` | Writes the state `Dead` in SQL, past the aggregate. | Keep: it has to be one statement, or a dispatcher could claim a row in between. The claim that records crashed attempts by the schedule is the same case: the rule of `AlertDelivery.Complete`, written again in SQL. |
 | `AlertChannelStore`, `AlertOutboxStore`, `ChannelSelectionStore` | Implement two role interfaces each. | Same as `UserAccounts`. |

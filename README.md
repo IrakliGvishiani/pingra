@@ -213,6 +213,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
   `Alerts:MaxConcurrency` (10 per process), `Alerts:SendTimeout` (20 s), `Alerts:LeaseMargin` (30 s), `Alerts:WebhookTimeout` (10 s),
   `Alerts:ShutdownGracePeriod` (20 s), `Alerts:RetryDelays` (30 s, 2 min, 10 min, 1 h, 6 h; there is one attempt more than delays).
   Delivery is at least once ([ADR 0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md)).
+- **Rollups and retention**: the Worker rolls up results every minute (`Worker:Rollups:HeartbeatInterval`) and deletes old rows every hour
+  (`Worker:Maintenance:HeartbeatInterval`). Ages, batch sizes and a dry run: [docs/retention.md](docs/retention.md).
 - **Check runner**: `Checks:PollInterval` (1 s), `Checks:MaxConcurrency` (10 per process), `Checks:ShutdownGracePeriod` (20 s),
   `Checks:AddressConnectTimeout` (5 s). Any number of workers can run; their clocks must differ by less than 10 s
   ([ADR 0003](docs/adr/0003-scheduling-with-database-leases.md)).
@@ -233,7 +235,7 @@ as an explicit deployment step. A test fails if the model has changes without a 
   locked for 15 minutes at a time.
 - A monitor that was already down before phase 4 recovers without an incident and without a message.
 - Alerts are sent at least once and in no guaranteed order. One organization with slow webhooks can delay those of others.
-- Raw results are kept forever until phase 5, and statistics cover at most 24 hours.
+- Statistics cover at most 24 hours until the charts of phase 5 (part B) read the rollups.
 - Faults of Pingra (`InternalError`, and `ConfigurationError` when a stored secret cannot be read) are listed as failed results, but they
   change no state and are not part of the uptime. A monitor that cannot be checked therefore keeps its last state.
 - A check on request that arrives while the monitor is being checked does not lead to a second check.
@@ -285,6 +287,8 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0011](docs/adr/0011-one-class-per-use-case.md) | One class per use case, no mediator |
 | [0012](docs/adr/0012-check-execution.md) | Check execution and the SSRF defense |
 | [0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md) | Outbox delivery semantics and webhook signing |
+| [0014](docs/adr/0014-rollups-with-a-fixed-latency-histogram.md) | Rollups with a fixed latency histogram |
+| [0015](docs/adr/0015-retention-with-batched-deletes.md) | Retention with batched deletes, not time partitions |
 
 Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).
 Engineering standards: [docs/engineering-standards.md](docs/engineering-standards.md).

@@ -107,7 +107,8 @@ erDiagram
 | `plans` | id, name, max_monitors, min_interval_seconds, raw_retention_days, max_channels, max_api_keys, max_status_pages |
 | `monitors` | id, organization_id, name, url, method, headers (jsonb, secret values encrypted), body, expected_status (codes and ranges, see 6.10), max_response_ms, body_contains, interval_seconds, timeout_seconds, failure_threshold (default 3), recovery_threshold (default 2), is_paused, state (Unknown/Up/Down), consecutive_failures, consecutive_successes, last_checked_at, **next_run_at, lease_owner, lease_until** |
 | `check_results` | id (bigint), monitor_id, organization_id, checked_at, success, status_code, response_ms, error_type, error_message, worker_id |
-| `check_rollups` | monitor_id, granularity (hour/day), bucket_start, total, failures, avg_ms, min_ms, max_ms, p95_ms; PK (monitor_id, granularity, bucket_start) |
+| `check_rollups` | monitor_id, organization_id, granularity (Hour/Day), bucket_start, total, counted, successes, failures, errors (jsonb by error type), latency_count, latency_sum_ms, latency_min_ms, latency_max_ms, histogram (integer[], ADR 0014), updated_at; PK (monitor_id, granularity, bucket_start) |
+| `worker_jobs` | name, lease_owner, lease_until, watermark: jobs that one worker runs at a time (rollups, retention) |
 | `incidents` | id, monitor_id, organization_id, started_at, resolved_at, status (Open/Resolved), cause, failed_checks |
 | `alert_channels` | id, organization_id, type (Email/Webhook), name, target (email address, or scheme and host of a webhook), target_ciphertext (webhook URL, encrypted), signing_secret (encrypted), is_enabled, scope (AllMonitors/Selected), test_requested_at |
 | `monitor_alert_channels` | monitor_id, channel_id |
@@ -175,10 +176,26 @@ Webhooks are signed: `X-Pingra-Signature: t=<unix>,v1=<HMAC-SHA256(secret, t + "
 Email goes through SMTP (in development a catch-all such as Mailpit in Docker Compose).
 
 ### 6.5 Analytics and retention
-Raw results are kept per plan (for example 7 or 30 days). The maintenance loop builds hourly and daily rollups (`percentile_cont(0.95)` for p95)
-and deletes expired raw rows in batches. Uptime % comes from rollups for long ranges and from raw rows for the last day.
-Expected volume: 1,000 monitors at 1 check per minute is about 1.4 million rows per day, so queries must use the indexes and rollups.
-Monthly partitioning is a stretch goal.
+Raw results are kept per plan (7 or 30 days). The Worker rolls them up into one row per monitor and hour and per monitor and day
+(`check_rollups`, ADR 0014), and deletes expired rows in batches (docs/retention.md, ADR 0015). Expected volume: 1,000 monitors at 1 check per
+minute is about 1.4 million rows per day, so queries must use the indexes and rollups (docs/scale-check.md).
+
+**Uptime**, everywhere in Pingra (raw statistics, rollups, charts, status page):
+
+- Uptime = successful checks ÷ counted checks, in percent with two decimals. It is never rounded up to 100 while a check failed.
+- **Counted** are all results of the target: successes and every failure of the target (`Timeout`, `Dns`, `Connect`, `Tls`,
+  `UnexpectedStatus`, `TooSlow`, `BodyMismatch`, `Blocked`, `TooManyRedirects`).
+- **Not counted** are faults of Pingra (`InternalError`, and `ConfigurationError` when a stored secret cannot be read). They are stored and
+  shown, and the rollups count them under errors, but they say nothing about the target.
+- **Paused** periods have no results, so they neither raise nor lower the uptime. A result that arrives while a monitor is paused is not
+  recorded (phase 3).
+- A period without counted checks has **no** uptime (null, shown as "no data"), not 100 %.
+- **Maintenance windows** do not exist yet. When they come, results inside them will be stored and not counted, like faults of Pingra.
+- Uptime is a share of checks, not of time: a monitor checked every minute and one checked every hour weigh each check the same.
+- Days and hours are cut in UTC.
+
+Latency figures (average, minimum, maximum, p50, p95, p99) use counted results with a response time. From rollups the percentiles are
+estimated from a histogram with at most 7.5 % error (ADR 0014); from raw results they are exact (nearest rank).
 
 ### 6.6 Multi-tenancy and isolation
 - The tenant is resolved from the route (`/api/v1/organizations/{orgId}/...`) and checked against membership (or the API key's organization).
