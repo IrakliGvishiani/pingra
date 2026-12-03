@@ -235,7 +235,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
   locked for 15 minutes at a time.
 - A monitor that was already down before phase 4 recovers without an incident and without a message.
 - Alerts are sent at least once and in no guaranteed order. One organization with slow webhooks can delay those of others.
-- Statistics cover at most 24 hours until the charts of phase 5 (part B) read the rollups.
+- Charts of a monitor read raw results only for short and recent periods; longer ones and the Overview read rollups, which are
+  up to one rollup run behind (docs/spec.md, 6.5). Percentiles from rollups are estimates (ADR 0014).
 - Faults of Pingra (`InternalError`, and `ConfigurationError` when a stored secret cannot be read) are listed as failed results, but they
   change no state and are not part of the uptime. A monitor that cannot be checked therefore keeps its last state.
 - A check on request that arrives while the monitor is being checked does not lead to a second check.

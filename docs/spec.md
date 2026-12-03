@@ -197,6 +197,20 @@ minute is about 1.4 million rows per day, so queries must use the indexes and ro
 Latency figures (average, minimum, maximum, p50, p95, p99) use counted results with a response time. From rollups the percentiles are
 estimated from a histogram with at most 7.5 % error (ADR 0014); from raw results they are exact (nearest rank).
 
+**Charts** (`GET /organizations/{id}/monitors/{id}/chart`, `GET /organizations/{id}/chart-summary`):
+
+- A named range ending now (`24h` default, `7d`, `30d`, `90d`) or `from` and `to` (at most 299 days; `to` is clamped to now). Wrong
+  input is 400 with `invalid_value`, `required` or `out_of_range` on `range`, `from` or `to`.
+- The resolution follows from length and age: **Raw** for at most 2 days that start no more than 6 days ago (buckets of 1, 5, 15, 30
+  or 60 minutes, the smallest that fits), **Hour** for at most 12 days that start no more than 89 days ago, **Day** otherwise. The
+  margins of one day keep a chart away from data that retention may just have deleted.
+- **Never more than 300 points.** Every bucket of the period is returned, also without data: such a bucket has zero checks and null
+  figures, and the web client draws a gap, never a zero. The first bucket is whole and can start before `from`.
+- The response says which resolution and bucket length it used, has a summary (uptime, average, p50, p95, p99) and the incidents that
+  overlap the period (at most 100, `incidentsTruncated` when there are more).
+- The summary of the organization (Overview) always reads hourly or daily rollups, never raw results, and lists the uptime of each
+  monitor. Data of the last hour appears there after the next rollup run.
+
 ### 6.6 Multi-tenancy and isolation
 - The tenant is resolved from the route (`/api/v1/organizations/{orgId}/...`) and checked against membership (or the API key's organization).
 - EF Core global query filters on every tenant entity.

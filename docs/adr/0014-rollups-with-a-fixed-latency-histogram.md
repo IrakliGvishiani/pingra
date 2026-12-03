@@ -47,7 +47,7 @@ count, sum, minimum and maximum of the response times, and the histogram.
 
 ## Consequences
 
-- Percentiles of rollups can differ by up to 7.5 % from the raw statistics of the last 24 hours. The API says which resolution it used
-  (phase 5, part B).
+- Percentiles of rollups can differ by up to 7.5 % from the raw statistics of the last 24 hours. The chart API says which resolution it used,
+  and the web client says so under the chart (docs/spec.md, 6.5).
 - A rollup row is about 400 bytes. 1,000 monitors make 24,000 hourly rows a day, about 10 MB a day before indexes.
 - Days are cut in UTC. Organizations in other time zones see days that start at another local hour.
