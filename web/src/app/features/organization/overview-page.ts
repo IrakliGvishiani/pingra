@@ -9,9 +9,10 @@ import { OrganizationErrors } from '../../core/organizations/organization-errors
 import { Loadable } from '../../core/ui/loadable';
 import { StatePanel } from '../../core/ui/state-panel';
 import { RecentIncidents } from '../incidents/recent-incidents';
+import { FigureList } from '../../core/ui/figure-list';
 
 @Component({
-  imports: [MatCardModule, RouterLink, StatePanel, RecentIncidents],
+  imports: [FigureList, MatCardModule, RouterLink, StatePanel, RecentIncidents],
   template: `
     <h1>{{ organization()?.name }}</h1>
     <app-state-panel [loading]="monitors.loading()" [error]="monitors.error()" (retry)="load()">
@@ -35,28 +36,14 @@ import { RecentIncidents } from '../incidents/recent-incidents';
     </app-state-panel>
     <section aria-labelledby="uptime">
       <h2 id="uptime">Uptime of all monitors</h2>
-      <dl class="limits">
-        @for (tile of uptime(); track tile.label) {
-          <div>
-            <dt>{{ tile.label }}</dt>
-            <dd>{{ tile.value }}</dd>
-          </div>
-        }
-      </dl>
+      <app-figure-list [items]="uptime()" />
     </section>
     @if (organization(); as org) {
       <app-recent-incidents [organizationId]="org.id" [slug]="org.slug" />
     }
     <section aria-labelledby="plan">
       <h2 id="plan">Plan: {{ organization()?.plan?.name }}</h2>
-      <dl class="limits">
-        @for (limit of limits(); track limit.label) {
-          <div>
-            <dt>{{ limit.label }}</dt>
-            <dd>{{ limit.value }}</dd>
-          </div>
-        }
-      </dl>
+      <app-figure-list [items]="limits()" />
     </section>
   `,
   styles: `

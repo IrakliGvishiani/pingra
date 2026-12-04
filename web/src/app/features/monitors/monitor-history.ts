@@ -5,6 +5,7 @@ import { ChartRange, MonitorChartDto } from '../../core/api/models';
 import { Loadable } from '../../core/ui/loadable';
 import { StatePanel } from '../../core/ui/state-panel';
 import { HistoryChart } from './history-chart';
+import { FigureList } from '../../core/ui/figure-list';
 
 export const CHART_RANGES: readonly { value: ChartRange; label: string }[] = [
   { value: '24h', label: '24 hours' },
@@ -18,7 +19,7 @@ const RESOLUTIONS = { Raw: 'raw results', Hour: 'hourly rollups', Day: 'daily ro
 /** The history of a monitor over a range that the user picks. A new version is read without hiding what is shown. */
 @Component({
   selector: 'app-monitor-history',
-  imports: [MatButton, StatePanel, HistoryChart],
+  imports: [FigureList, MatButton, StatePanel, HistoryChart],
   template: `
     <section aria-labelledby="history">
       <h2 id="history">History</h2>
@@ -37,14 +38,7 @@ const RESOLUTIONS = { Raw: 'raw results', Hour: 'hourly rollups', Day: 'daily ro
         (retry)="load()"
       >
         @if (chart.value(); as c) {
-          <dl class="limits">
-            @for (tile of tiles(); track tile.label) {
-              <div>
-                <dt [attr.title]="tile.hint ?? null">{{ tile.label }}</dt>
-                <dd>{{ tile.value }}</dd>
-              </div>
-            }
-          </dl>
+          <app-figure-list [items]="tiles()" />
           <app-history-chart [points]="c.points" [resolution]="c.resolution" />
           <p class="note">{{ note() }}</p>
         }

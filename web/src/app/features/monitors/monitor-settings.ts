@@ -1,21 +1,16 @@
 import { Component, computed, input } from '@angular/core';
 import { MonitorDto } from '../../core/api/models';
 import { formatInterval } from './interval';
+import { FigureList } from '../../core/ui/figure-list';
 
 /** Presentational: how a monitor is configured. */
 @Component({
   selector: 'app-monitor-settings',
+  imports: [FigureList],
   template: `
     <section aria-labelledby="settings">
       <h2 id="settings">Settings</h2>
-      <dl class="limits">
-        @for (item of settings(); track item.label) {
-          <div>
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
-          </div>
-        }
-      </dl>
+      <app-figure-list [items]="settings()" />
       @if (monitor().headers.length > 0) {
         <h3>Headers</h3>
         <ul class="rows">
@@ -39,9 +34,6 @@ import { formatInterval } from './interval';
     </section>
   `,
   styles: `
-    dd {
-      overflow-wrap: anywhere;
-    }
     pre {
       overflow: auto;
       max-height: 20rem;

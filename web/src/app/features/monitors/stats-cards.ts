@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MonitorStatsDto } from '../../core/api/models';
+import { FigureList } from '../../core/ui/figure-list';
 
 /** Below this, the 95th percentile is just the slowest check. */
 const MIN_FOR_P95 = 20;
@@ -8,19 +9,12 @@ const MIN_FOR_P95 = 20;
 /** Presentational: the figures of one range. */
 @Component({
   selector: 'app-stats-cards',
-  imports: [MatCardModule],
+  imports: [FigureList, MatCardModule],
   template: `
     <mat-card appearance="outlined">
       <mat-card-header><mat-card-title>{{ title() }}</mat-card-title></mat-card-header>
       <mat-card-content>
-        <dl class="limits">
-          @for (item of items(); track item.label) {
-            <div>
-              <dt [attr.title]="item.hint ?? null">{{ item.label }}</dt>
-              <dd>{{ item.value }}</dd>
-            </div>
-          }
-        </dl>
+        <app-figure-list [items]="items()" />
       </mat-card-content>
     </mat-card>
   `,
