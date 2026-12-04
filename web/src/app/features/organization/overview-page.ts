@@ -1,18 +1,22 @@
-import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
 import { IncidentApi } from '../../core/api/incident-api';
 import { MonitorApi } from '../../core/api/monitor-api';
-import { IncidentListItemDto, MonitorListDto, OrganizationChartDto, Page } from '../../core/api/models';
+import { ChartRange, IncidentListItemDto, MonitorListDto, OrganizationChartDto, Page } from '../../core/api/models';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
 import { OrganizationErrors } from '../../core/organizations/organization-errors';
 import { Loadable } from '../../core/ui/loadable';
 import { StatePanel } from '../../core/ui/state-panel';
 import { RecentIncidents } from '../incidents/recent-incidents';
 import { FigureList } from '../../core/ui/figure-list';
+import { RangePicker } from '../../core/ui/range-picker';
+
+/** A period without counted checks has no uptime: it is no data, not 100 %. */
+const percent = (value: number | null) => (value === null ? 'no data' : `${value} %`);
 
 @Component({
-  imports: [FigureList, MatCardModule, RouterLink, StatePanel, RecentIncidents],
+  imports: [FigureList, RangePicker, MatCardModule, RouterLink, StatePanel, RecentIncidents],
   template: `
     <h1>{{ organization()?.name }}</h1>
     <app-state-panel [loading]="monitors.loading()" [error]="monitors.error()" (retry)="load()">
@@ -35,8 +39,29 @@ import { FigureList } from '../../core/ui/figure-list';
       </p>
     </app-state-panel>
     <section aria-labelledby="uptime">
-      <h2 id="uptime">Uptime of all monitors</h2>
-      <app-figure-list [items]="uptime()" />
+      <h2 id="uptime">Uptime</h2>
+      <app-range-picker [value]="range()" (picked)="range.set(\$event)" />
+      <app-state-panel [loading]="uptime.loading()" [error]="uptime.error()" (retry)="loadUptime()">
+        <app-figure-list [items]="uptimeFigures()" />
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Monitor</th>
+              <th scope="col">Checks</th>
+              <th scope="col">Uptime</th>
+            </tr>
+          </thead>
+          <tbody>
+            \@for (row of uptimeRows(); track row.id) {
+              <tr>
+                <td><a [routerLink]="['/o', organization()?.slug, 'monitors', row.id]">{{ row.name }}</a></td>
+                <td>{{ row.checks }}</td>
+                <td>{{ row.uptime }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </app-state-panel>
     </section>
     @if (organization(); as org) {
       <app-recent-incidents [organizationId]="org.id" [slug]="org.slug" />
@@ -86,17 +111,20 @@ export class OverviewPage {
         ]
       : [];
   });
-  protected readonly ranges = [
-    { range: '24h', label: 'Last 24 hours', data: new Loadable<OrganizationChartDto>() },
-    { range: '7d', label: 'Last 7 days', data: new Loadable<OrganizationChartDto>() },
-    { range: '30d', label: 'Last 30 days', data: new Loadable<OrganizationChartDto>() },
-  ] as const;
-  protected readonly uptime = computed(() =>
-    this.ranges.map(({ label, data }) => {
-      const summary = data.value()?.summary;
-      const value = data.error() ? 'not available' : summary === undefined ? '…' : summary.uptimePercent === null ? 'no data' : `${summary.uptimePercent} %`;
-      return { label, value };
-    }),
+  protected readonly range = signal<ChartRange>('24h');
+  protected readonly uptime = new Loadable<OrganizationChartDto>();
+  protected readonly uptimeFigures = computed(() => {
+    const chart = this.uptime.value();
+    return chart
+      ? [
+          { label: 'All monitors', value: percent(chart.summary.uptimePercent) },
+          { label: 'Checks', value: chart.summary.checks },
+          { label: 'Incidents', value: chart.incidents },
+        ]
+      : [];
+  });
+  protected readonly uptimeRows = computed(() =>
+    (this.uptime.value()?.monitors ?? []).map((m) => ({ id: m.id, name: m.name, checks: m.checks, uptime: percent(m.uptimePercent) })),
   );
   protected readonly needsSecrets = computed(() => this.summary()?.needsSecretReentry ?? 0);
   protected readonly usage = computed(() => {
@@ -123,6 +151,18 @@ export class OverviewPage {
         untracked(() => this.load());
       }
     });
+    effect(() => {
+      const id = this.organizationId();
+      this.range();
+      if (id !== null) {
+        untracked(() => void this.loadUptime());
+      }
+    });
+  }
+
+  protected loadUptime(): Promise<unknown> {
+    const id = this.organizationId();
+    return id === null ? Promise.resolve() : this.uptime.load(this.api.chartSummary(id, this.range()));
   }
 
   protected async load(): Promise<void> {
@@ -132,7 +172,6 @@ export class OverviewPage {
       const [error] = await Promise.all([
         this.monitors.load(this.api.list(id, { page: 1, pageSize: 1 })),
         this.openIncidents.load(this.incidents.list(id, { page: 1, pageSize: 1, status: 'Open' })),
-        ...this.ranges.map(({ range, data }) => data.load(this.api.chartSummary(id, range))),
       ]);
       if (error?.status === 404) {
         await this.errors.handle(error);

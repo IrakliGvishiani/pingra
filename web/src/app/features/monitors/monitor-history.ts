@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { MatButton } from '@angular/material/button';
 import { MonitorApi } from '../../core/api/monitor-api';
 import { ChartRange, MonitorChartDto } from '../../core/api/models';
 import { Loadable } from '../../core/ui/loadable';
@@ -7,30 +6,18 @@ import { StatePanel } from '../../core/ui/state-panel';
 import { HistoryChart, incidentBands } from './history-chart';
 import { CLOCK } from '../../core/platform/tokens';
 import { FigureList } from '../../core/ui/figure-list';
-
-export const CHART_RANGES: readonly { value: ChartRange; label: string }[] = [
-  { value: '24h', label: '24 hours' },
-  { value: '7d', label: '7 days' },
-  { value: '30d', label: '30 days' },
-  { value: '90d', label: '90 days' },
-];
+import { RangePicker } from '../../core/ui/range-picker';
 
 const RESOLUTIONS = { Raw: 'raw results', Hour: 'hourly rollups', Day: 'daily rollups' } as const;
 
 /** The history of a monitor over a range that the user picks. A new version is read without hiding what is shown. */
 @Component({
   selector: 'app-monitor-history',
-  imports: [FigureList, MatButton, StatePanel, HistoryChart],
+  imports: [FigureList, RangePicker, StatePanel, HistoryChart],
   template: `
     <section aria-labelledby="history">
       <h2 id="history">History</h2>
-      <div class="inline" role="group" aria-label="Range">
-        @for (option of ranges; track option.value) {
-          <button matButton="outlined" type="button" [attr.aria-pressed]="option.value === range()" (click)="range.set(option.value)">
-            {{ option.label }}
-          </button>
-        }
-      </div>
+      <app-range-picker [value]="range()" (picked)="range.set($event)" />
       <app-state-panel
         [loading]="chart.loading()"
         [error]="chart.error()"
@@ -60,10 +47,6 @@ const RESOLUTIONS = { Raw: 'raw results', Hour: 'hourly rollups', Day: 'daily ro
     </section>
   `,
   styles: `
-    [aria-pressed='true'] {
-      --mat-button-outlined-outline-color: var(--mat-sys-primary);
-      font-weight: 700;
-    }
     .note {
       color: var(--mat-sys-on-surface-variant);
       font: var(--mat-sys-body-small);
@@ -78,7 +61,6 @@ export class MonitorHistory {
 
   private readonly api = inject(MonitorApi);
   private readonly clock = inject(CLOCK);
-  protected readonly ranges = CHART_RANGES;
   protected readonly range = signal<ChartRange>('24h');
   protected readonly chart = new Loadable<MonitorChartDto>();
   protected readonly tiles = computed(() => {

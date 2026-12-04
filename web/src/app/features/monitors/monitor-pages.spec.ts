@@ -551,17 +551,56 @@ describe('Monitor pages', () => {
       expect(text()).toContain('1 of 5 monitors used.');
     });
 
-    it('shows the uptime of all monitors for three ranges, honestly when there is none', async () => {
+    const SECOND = '019ad0a8-0000-7000-8000-000000000002';
+    const summary = (uptimePercent: number | null, checks = 10) => ({ checks, failures: 0, uptimePercent, averageMs: null, p50Ms: null, p95Ms: null, p99Ms: null });
+    const organizationChart = (monitors: unknown[], uptimePercent: number | null = 99.95) => ({
+      from: 'x', to: 'x', resolution: 'Hour', summary: summary(uptimePercent, 30), monitors, incidents: 1,
+    });
+    const summaryRequests = () => http.match((r) => r.url === `${ORG}/chart-summary`);
+    const uptime = () => element().querySelector('[aria-labelledby=uptime]')!;
+
+    it('shows the uptime of all monitors and of each one for the selected range', async () => {
       await open('/o/acme/overview');
-      const summaries = http.match((r) => r.url === `${ORG}/chart-summary`);
-      expect(summaries.map((r) => r.request.params.get('range'))).toEqual(['24h', '7d', '30d']);
-      const summary = (uptimePercent: number | null) => ({ checks: uptimePercent === null ? 0 : 10, failures: 0, uptimePercent, averageMs: null, p50Ms: null, p95Ms: null, p99Ms: null });
-      summaries[0].flush({ from: 'x', to: 'x', resolution: 'Hour', summary: summary(99.95), monitors: [], incidents: 0 });
-      summaries[1].flush({ from: 'x', to: 'x', resolution: 'Hour', summary: summary(null), monitors: [], incidents: 0 });
-      summaries[2].flush(problem('internal_error'), { status: 500, statusText: 'x' });
+      const requests = summaryRequests();
+      expect(requests.map((r) => r.request.params.get('range'))).toEqual(['24h']);
+      requests[0].flush(organizationChart([
+        { id: ID, name: 'API', checks: 20, uptimePercent: 99.95 },
+        { id: SECOND, name: 'Beta', checks: 0, uptimePercent: null },
+      ]));
       await stable();
-      const uptime = words(element().querySelector('[aria-labelledby=uptime]'));
-      expect(uptime).toBe('Uptime of all monitors Last 24 hours 99.95 % Last 7 days no data Last 30 days not available');
+      expect(words(uptime().querySelector('app-figure-list'))).toBe('All monitors 99.95 % Checks 30 Incidents 1');
+      const rows = [...uptime().querySelectorAll('tbody tr')].map((r) => words(r));
+      expect(rows).toEqual(['API 20 99.95 %', 'Beta 0 no data']);
+      expect(uptime().querySelector('tbody a')!.getAttribute('href')).toBe(`/o/acme/monitors/${ID}`);
+      expect(words(uptime().querySelector('thead'))).toBe('Monitor Checks Uptime');
+    });
+
+    it('asks again when another range is picked', async () => {
+      await open('/o/acme/overview');
+      summaryRequests().forEach((r) => r.flush(organizationChart([])));
+      await stable();
+      await click('7 days');
+      const requests = summaryRequests();
+      expect(requests.map((r) => r.request.params.get('range'))).toEqual(['7d']);
+      requests[0].flush(organizationChart([{ id: ID, name: 'API', checks: 5, uptimePercent: 80 }], 80));
+      await stable();
+      expect(find('7 days')!.getAttribute('aria-pressed')).toBe('true');
+      expect(find('24 hours')!.getAttribute('aria-pressed')).toBe('false');
+      expect([...uptime().querySelectorAll('tbody tr')].map((r) => words(r))).toEqual(['API 5 80 %']);
+    });
+
+    it('says no data instead of 100 % when nothing was checked, and lets a failed load be retried', async () => {
+      await open('/o/acme/overview');
+      listRequest().flush(monitorList([]));
+      summaryRequests()[0].flush(problem('internal_error'), { status: 500, statusText: 'x' });
+      await stable();
+      expect(uptime().querySelector('[role=alert]')).not.toBeNull();
+      (uptime().querySelector('[role=alert] button') as HTMLButtonElement).click();
+      await stable();
+      summaryRequests()[0].flush(organizationChart([], null));
+      await stable();
+      expect(words(uptime().querySelector('app-figure-list'))).toContain('All monitors no data');
+      expect(words(uptime())).not.toContain('100 %');
     });
   });
 });
