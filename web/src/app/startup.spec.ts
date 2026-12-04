@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { MOCK_PLATFORM_LOCATION_CONFIG } from '@angular/common/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ApplicationInitStatus } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -34,10 +35,15 @@ describe('Application start', () => {
 
   beforeEach(() => (env = new Boundaries()));
 
-  async function open(url: string): Promise<void> {
+  /** With `linked`, the browser starts at the address, like a visitor who follows a link; otherwise it goes there after the start. */
+  async function open(url: string, linked = false): Promise<void> {
     TestBed.configureTestingModule({
       // The fakes come last, so they replace the boundaries of the real configuration.
-      providers: [...appConfig.providers, ...env.browser()],
+      providers: [
+        ...appConfig.providers,
+        ...env.browser(),
+        ...(linked ? [{ provide: MOCK_PLATFORM_LOCATION_CONFIG, useValue: { startUrl: `http://localhost${url}` } }] : []),
+      ],
     });
     const location = TestBed.inject(Location);
     location.go(url);
@@ -171,6 +177,20 @@ describe('Application start', () => {
     await open('/auth/login');
     await restore('network');
     expect(url()).toContain('/unavailable');
+  });
+
+  it('opens a public status page for visitors without asking for a session or showing the application', async () => {
+    await open('/status/acme', true);
+    http.expectNone(REFRESH);
+    http.expectOne('/api/v1/public/status/acme').flush({
+      title: 'Acme status', description: null, noIndex: false, state: 'operational', generatedAt: '2026-12-04T10:00:00Z', monitors: [], incidents: [],
+    });
+    await wait();
+    expect(url()).toBe('/status/acme');
+    expect(text()).toContain('Acme status');
+    expect(text()).toContain('All systems operational');
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-shell, nav')).toBeNull();
+    http.expectNone(REFRESH);
   });
 
   it('asks for the session once, however many guards wait for it', async () => {

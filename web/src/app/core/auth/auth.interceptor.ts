@@ -6,6 +6,9 @@ import { AuthService } from './auth.service';
 
 const AUTH_PREFIX = `${API_BASE}/auth/`;
 
+/** Public status pages: anonymous by design, for visitors who are not signed in. */
+export const PUBLIC_PREFIX = `${API_BASE}/public/`;
+
 /** Auth endpoints that take the access token. The others are anonymous or use the cookie. */
 const BEARER_AUTH_PATHS = [`${AUTH_PREFIX}me`, `${AUTH_PREFIX}change-password`, `${AUTH_PREFIX}logout-all`];
 
@@ -16,6 +19,11 @@ const BEARER_AUTH_PATHS = [`${AUTH_PREFIX}me`, `${AUTH_PREFIX}change-password`, 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   // Relative URLs of the API only: the token must never reach another origin.
   if (!request.url.startsWith(`${API_BASE}/`)) {
+    return next(request);
+  }
+
+  // Never a token, never a refresh: a signed-in user sees exactly what everybody sees.
+  if (request.url.startsWith(PUBLIC_PREFIX)) {
     return next(request);
   }
 

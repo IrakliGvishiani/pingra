@@ -320,3 +320,75 @@ export interface OrganizationChartDto {
   readonly monitors: readonly { readonly id: string; readonly name: string; readonly checks: number; readonly uptimePercent: number | null }[];
   readonly incidents: number;
 }
+
+export type PublicState = 'operational' | 'degraded' | 'down' | 'unknown';
+
+/** One day of a monitor on a public status page. Without checks the uptime is null: no data. */
+export interface PublicDayDto {
+  readonly date: string;
+  readonly checks: number;
+  readonly failures: number;
+  readonly uptimePercent: number | null;
+}
+
+export interface PublicMonitorDto {
+  readonly name: string;
+  readonly state: PublicState;
+  readonly uptimePercent: number | null;
+  readonly days: readonly PublicDayDto[];
+}
+
+export interface PublicIncidentDto {
+  readonly monitor: string;
+  readonly startedAt: string;
+  readonly resolvedAt: string | null;
+  readonly durationSeconds: number;
+  readonly ongoing: boolean;
+}
+
+/** What anybody may see of a published status page. */
+export interface PublicStatusPageDto {
+  readonly title: string;
+  readonly description: string | null;
+  readonly noIndex: boolean;
+  readonly state: PublicState;
+  readonly generatedAt: string;
+  readonly monitors: readonly PublicMonitorDto[];
+  readonly incidents: readonly PublicIncidentDto[];
+}
+
+/** A monitor shown on a status page, under its public name. */
+export interface ShownMonitorDto {
+  readonly monitorId: string;
+  readonly displayName: string;
+  readonly monitorName: string;
+}
+
+export interface StatusPageDto {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly noIndex: boolean;
+  readonly isPublished: boolean;
+  readonly publishedAt: string | null;
+  readonly updatedAt: string;
+  readonly monitors: readonly ShownMonitorDto[];
+}
+
+export interface StatusPageListItemDto {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly isPublished: boolean;
+  readonly monitors: number;
+  readonly updatedAt: string;
+}
+
+export interface StatusPageInput {
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly noIndex: boolean;
+  readonly monitors: readonly { readonly monitorId: string; readonly displayName: string }[];
+}

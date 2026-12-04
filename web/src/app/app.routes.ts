@@ -56,6 +56,12 @@ export const routes: Routes = [
     ],
   },
   {
+    // A public page of its own: no shell, no guard, no session (app.config.ts).
+    path: 'status/:slug',
+    loadComponent: () => import('./features/public-status/public-status-page').then((m) => m.PublicStatusPage),
+    title: 'Status',
+  },
+  {
     path: '**',
     loadComponent: () => import('./features/status/not-found-page').then((m) => m.NotFoundPage),
     title: 'Not found · Pingra',
