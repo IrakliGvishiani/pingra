@@ -36,6 +36,8 @@ public static class ErrorCodes
     public const string CheckNowTooSoon = "check_now_too_soon";
     public const string RangeNotSupportedYet = "range_not_supported_yet";
     public const string PlanLimitReached = "plan_limit_reached";
+    public const string StatusPageNotFound = "status_page_not_found";
+    public const string StatusPageEmpty = "status_page_empty";
 
     // Field-level codes
     public const string Required = "required";

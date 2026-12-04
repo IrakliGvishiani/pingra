@@ -23,6 +23,7 @@ public enum OrganizationAction
     DeleteOrganization,
     ManageMonitors,
     ManageChannels,
+    ManageStatusPages,
 }
 
 /// <summary>
@@ -38,7 +39,8 @@ public static class OrganizationPermissions
             or OrganizationAction.Invite
             or OrganizationAction.RevokeInvitation
             or OrganizationAction.RemoveMember
-            or OrganizationAction.ManageChannels => role is OrganizationRole.Owner or OrganizationRole.Admin,
+            or OrganizationAction.ManageChannels
+            or OrganizationAction.ManageStatusPages => role is OrganizationRole.Owner or OrganizationRole.Admin,
         OrganizationAction.UpdateOrganization
             or OrganizationAction.ChangeRole
             or OrganizationAction.TransferOwnership
