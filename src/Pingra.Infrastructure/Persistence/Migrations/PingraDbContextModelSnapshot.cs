@@ -1030,6 +1030,105 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Pingra.Domain.StatusPages.StatusPage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_published");
+
+                    b.Property<bool>("NoIndex")
+                        .HasColumnType("boolean")
+                        .HasColumnName("no_index");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_status_pages");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_status_pages_organization_id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_status_pages_slug");
+
+                    b.ToTable("status_pages", (string)null);
+                });
+
+            modelBuilder.Entity("Pingra.Domain.StatusPages.StatusPageMonitor", b =>
+                {
+                    b.Property<Guid>("StatusPageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("status_page_id");
+
+                    b.Property<Guid>("MonitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("monitor_id");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("display_name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.HasKey("StatusPageId", "MonitorId")
+                        .HasName("pk_status_page_monitors");
+
+                    b.HasIndex("MonitorId")
+                        .HasDatabaseName("ix_status_page_monitors_monitor_id");
+
+                    b.ToTable("status_page_monitors", (string)null);
+                });
+
             modelBuilder.Entity("Pingra.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1381,9 +1480,41 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_organization_members_users_user_id");
                 });
 
+            modelBuilder.Entity("Pingra.Domain.StatusPages.StatusPage", b =>
+                {
+                    b.HasOne("Pingra.Domain.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_status_pages_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("Pingra.Domain.StatusPages.StatusPageMonitor", b =>
+                {
+                    b.HasOne("Pingra.Domain.Monitors.Monitor", null)
+                        .WithMany()
+                        .HasForeignKey("MonitorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_status_page_monitors_monitors_monitor_id");
+
+                    b.HasOne("Pingra.Domain.StatusPages.StatusPage", null)
+                        .WithMany("Monitors")
+                        .HasForeignKey("StatusPageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_status_page_monitors_status_pages_status_page_id");
+                });
+
             modelBuilder.Entity("Pingra.Domain.Organizations.Organization", b =>
                 {
                     b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("Pingra.Domain.StatusPages.StatusPage", b =>
+                {
+                    b.Navigation("Monitors");
                 });
 #pragma warning restore 612, 618
         }

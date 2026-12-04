@@ -6,6 +6,7 @@ using Pingra.Api.Health;
 using Pingra.Api.Incidents;
 using Pingra.Api.Monitors;
 using Pingra.Api.Organizations;
+using Pingra.Api.StatusPages;
 using Pingra.Application;
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Checks;
@@ -39,6 +40,7 @@ builder.Services.AddPingraAccounts(builder.Configuration);
 builder.Services.AddPingraEmail(builder.Configuration);
 builder.Services.AddPingraAuthentication();
 builder.Services.AddOrganizationAuthorization();
+builder.Services.AddPublicStatusRateLimit();
 builder.Services.AddHealthChecks().AddPingraReadinessChecks();
 
 var app = builder.Build();
@@ -47,11 +49,13 @@ app.EnsureNoDevelopmentPlaceholders();
 app.EnsureSafeOutboundHosts();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevels.ForRequest);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {
@@ -72,6 +76,7 @@ api.MapMonitorEndpoints();
 api.MapIncidentEndpoints();
 api.MapChannelEndpoints();
 api.MapChartEndpoints();
+api.MapStatusPageEndpoints();
 
 if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {

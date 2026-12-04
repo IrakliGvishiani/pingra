@@ -60,6 +60,16 @@ public static class ApplicationServices
         services.AddScoped<Analytics.GetMonitorChart>();
         services.AddScoped<Analytics.GetOrganizationChart>();
         services.AddScoped<CreateChannel>();
+        services.AddScoped<StatusPages.StatusPageInputReader>();
+        services.AddScoped<StatusPages.StatusPagePresenter>();
+        services.AddScoped<StatusPages.ListStatusPages>();
+        services.AddScoped<StatusPages.GetStatusPage>();
+        services.AddScoped<StatusPages.CreateStatusPage>();
+        services.AddScoped<StatusPages.UpdateStatusPage>();
+        services.AddScoped<StatusPages.PublishStatusPage>();
+        services.AddScoped<StatusPages.UnpublishStatusPage>();
+        services.AddScoped<StatusPages.DeleteStatusPage>();
+        services.AddScoped<StatusPages.GetPublicStatusPage>();
         services.AddScoped<UpdateChannel>();
         services.AddScoped<DeleteChannel>();
         services.AddScoped<GetChannel>();

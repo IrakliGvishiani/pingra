@@ -70,6 +70,12 @@ public static class AccountServices
         services.AddScoped<IMonitorQueries, MonitorStore>();
         services.AddScoped<IPlans, MonitorStore>();
         services.AddScoped<ICheckResultQueries, CheckResultStore>();
+        services.AddScoped<Application.StatusPages.IStatusPages, StatusPageStore>();
+        services.AddScoped<Application.StatusPages.IMonitorNames, MonitorNameStore>();
+        services.AddScoped<Application.StatusPages.IPublicStatusReader, PublicStatusReader>();
+        services.AddSingleton<Application.StatusPages.IPublicStatusCache, PublicStatusCache>();
+        services.AddMemoryCache();
+        services.AddOptions<PublicStatusOptions>().Bind(configuration.GetSection(PublicStatusOptions.Section)).Validate(o => o.CacheSeconds is >= 0 and <= 300 && o.RequestsPerMinute > 0, "PublicStatus settings are out of range.").ValidateOnStart();
         services.AddScoped<Application.Analytics.IChartSource, ChartStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddSingleton<ITokenGenerator, TokenGenerator>();

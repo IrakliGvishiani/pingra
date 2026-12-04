@@ -17,10 +17,10 @@ public sealed partial class TenantModelTests
 {
     // Production code that may bypass the filters. Worker code paths are added here by name when they exist.
     // TenantDirectory: ids and times across tenants for the jobs of the Worker, and whether an unconfirmed user belongs anywhere.
-    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs"];
+    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs", "PublicStatusReader.cs"];
 
     // Who may act in a tenant without a user. Abstractions.cs defines it, the jobs of the Worker use it.
-    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs"];
+    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs", "PublicStatusReader.cs"];
 
     // Raw SQL is not covered by query filters. RowLocks returns no data; the health check runs SELECT 1.
     // LeaseStore and DeliveryLeaseStore return ids and times across tenants (SKIP LOCKED), never content.
@@ -42,7 +42,7 @@ public sealed partial class TenantModelTests
             .ToList();
 
         Assert.Equal(
-            ["AlertChannel", "AlertDelivery", "AuditLogEntry", "CheckResult", "CheckRollup", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember"],
+            ["AlertChannel", "AlertDelivery", "AuditLogEntry", "CheckResult", "CheckRollup", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember", "StatusPage", "StatusPageMonitor"],
             candidates.Select(t => t.ClrType.Name).Order(StringComparer.Ordinal));
         Assert.All(candidates, type =>
         {
@@ -61,6 +61,19 @@ public sealed partial class TenantModelTests
 
     [Fact]
     public void Query_filters_are_not_bypassed() => AssertOnlyIn(BypassPattern(), _filterBypassAllowed);
+
+    /// <summary>
+    /// The public status page is the only request path that reads without a member. Its reader may skip the filters once: to find
+    /// a published page by slug, in the status_pages table only. Everything else it reads inside that one organization.
+    /// </summary>
+    [Fact]
+    public void The_public_status_reader_bypasses_the_filters_once_and_only_for_published_pages()
+    {
+        var source = File.ReadAllText(SourceFile("PublicStatusReader.cs"));
+        Assert.Single(BypassPattern().Matches(source));
+        Assert.Single(PublishedPageLookupPattern().Matches(source));
+        Assert.Single(SystemTenantPattern().Matches(source));
+    }
 
     [Fact]
     public void Raw_sql_is_not_used() => AssertOnlyIn(RawSqlPattern(), _rawSqlAllowed);
@@ -88,6 +101,20 @@ public sealed partial class TenantModelTests
         Assert.Empty(files.Where(f => pattern.IsMatch(File.ReadAllText(f))).Select(f => Path.GetFileName(f)).Except(allowed));
     }
 
+    private static string SourceFile(string name)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "Pingra.sln")))
+        {
+            root = root.Parent ?? throw new InvalidOperationException("Repository root not found.");
+        }
+
+        return Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), name, SearchOption.AllDirectories).Single();
+    }
+
+    [GeneratedRegex(@"StatusPages\s*\.IgnoreQueryFilters\(\)[^;]*\.Where\(p => p\.IsPublished && p\.Slug == ")]
+    private static partial Regex PublishedPageLookupPattern();
+
     [GeneratedRegex(@"IgnoreQueryFilters")]
     private static partial Regex BypassPattern();
 
@@ -107,6 +134,7 @@ public sealed class EndpointArchitectureTests(AccountsFixture fixture)
         "/api/v1/auth/register", "/api/v1/auth/confirm-email", "/api/v1/auth/resend-confirmation", "/api/v1/auth/login",
         "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
         "/api/v1/invitations/preview", // the token is the authorization
+        "/api/v1/public/status/{slug}", // published status pages, read model of public fields only
     ];
 
     private List<RouteEndpoint> Endpoints() =>

@@ -12,6 +12,7 @@ using Pingra.Domain.Common;
 using Pingra.Domain.Incidents;
 using Pingra.Domain.Monitors;
 using Pingra.Domain.Organizations;
+using Pingra.Domain.StatusPages;
 using Pingra.Infrastructure.Identity;
 
 namespace Pingra.Infrastructure.Persistence;
@@ -55,6 +56,10 @@ public sealed class PingraDbContext(
 
     public DbSet<WorkerJob> WorkerJobs => Set<WorkerJob>();
 
+    public DbSet<StatusPage> StatusPages => Set<StatusPage>();
+
+    public DbSet<StatusPageMonitor> StatusPageMonitors => Set<StatusPageMonitor>();
+
     // Evaluated by the query filters on every query, so they follow ICurrentTenant.Enter.
     private Guid? TenantId => tenant.OrganizationId;
 
@@ -84,6 +89,7 @@ public sealed class PingraDbContext(
 
         // Value objects are stored as their plain value.
         configurationBuilder.Properties<OrganizationSlug>().HaveConversion<OrganizationSlugConverter>();
+        configurationBuilder.Properties<StatusPageSlug>().HaveConversion<StatusPageSlugConverter>();
         configurationBuilder.Properties<EmailAddress>().HaveConversion<EmailAddressConverter, EmailAddressComparer>();
         configurationBuilder.Properties<MonitorName>().HaveConversion<MonitorNameConverter>();
         configurationBuilder.Properties<MonitorUrl>().HaveConversion<MonitorUrlConverter>();
@@ -145,6 +151,8 @@ public sealed class PingraDbContext(
         SetFilter<MonitorAlertChannel>(builder, s => s.OrganizationId == TenantId);
         SetFilter<AlertDelivery>(builder, d => d.OrganizationId == TenantId);
         SetFilter<CheckRollup>(builder, r => r.OrganizationId == TenantId);
+        SetFilter<StatusPage>(builder, p => p.OrganizationId == TenantId);
+        SetFilter<StatusPageMonitor>(builder, m => m.OrganizationId == TenantId);
 
         // A new tenant entity without a filter must not go unnoticed.
         foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType)))

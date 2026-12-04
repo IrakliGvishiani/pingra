@@ -9,6 +9,9 @@ namespace Pingra.Infrastructure.Persistence;
 internal sealed class OrganizationSlugConverter()
     : ValueConverter<OrganizationSlug, string>(slug => slug.Value, value => OrganizationSlug.FromStorage(value));
 
+internal sealed class StatusPageSlugConverter()
+    : ValueConverter<Pingra.Domain.StatusPages.StatusPageSlug, string>(slug => slug.Value, value => Pingra.Domain.StatusPages.StatusPageSlug.FromStorage(value));
+
 internal sealed class EmailAddressConverter()
     : ValueConverter<EmailAddress, string>(address => address.Value, value => EmailAddress.FromStorage(value));
 

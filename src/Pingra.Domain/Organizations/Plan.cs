@@ -43,6 +43,9 @@ public sealed class Plan
     /// <summary>Disabled channels count, too.</summary>
     public void EnsureRoomForChannel(int usage) => EnsureRoom(usage, MaxChannels, "alert channels");
 
+    /// <summary>Unpublished pages count, too.</summary>
+    public void EnsureRoomForStatusPage(int usage) => EnsureRoom(usage, MaxStatusPages, "status pages");
+
     /// <summary>Null when the plan allows the interval.</summary>
     public FieldError? CheckInterval(CheckInterval interval, string field) => interval.Seconds < MinIntervalSeconds
         ? new FieldError(field, ErrorCodes.IntervalBelowPlanMinimum, $"The {Name} plan allows intervals from {MinIntervalSeconds} seconds.")

@@ -15,7 +15,7 @@ namespace Pingra.Integration.Tests.Organizations;
 [Collection(AccountsCollection.Name)]
 public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest(fixture)
 {
-    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId, Guid ChannelId, Guid IncidentId);
+    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId, Guid ChannelId, Guid IncidentId, Guid PageId);
 
     private async Task<Tenant> NewTenantAsync()
     {
@@ -41,9 +41,15 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
             """,
             ("m", monitor.Json.GetProperty("id").GetGuid()),
             ("o", org));
+        var page = await PostAsync(
+            $"{Orgs}/{org}/status-pages",
+            new { slug = $"t-{Guid.NewGuid():N}"[..30], title = "Status", monitors = new[] { new { monitorId = monitor.Json.GetProperty("id").GetGuid(), displayName = "Public" } } },
+            owner);
+        Assert.Equal(HttpStatusCode.Created, page.Status);
         return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid(), monitor.Json.GetProperty("id").GetGuid(),
             (Guid)(await SqlAsync("SELECT id FROM alert_channels WHERE organization_id = @o", ("o", org)))!,
-            (Guid)(await SqlAsync("SELECT id FROM incidents WHERE organization_id = @o", ("o", org)))!);
+            (Guid)(await SqlAsync("SELECT id FROM incidents WHERE organization_id = @o", ("o", org)))!,
+            page.Json.GetProperty("id").GetGuid());
     }
 
     /// <summary>Discovered from routing, so a new tenant endpoint is covered without touching this test.</summary>
@@ -60,7 +66,8 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         .Replace("{invitationId:guid}", ids.InvitationId.ToString(), StringComparison.Ordinal)
         .Replace("{monitorId:guid}", ids.MonitorId.ToString(), StringComparison.Ordinal)
         .Replace("{channelId:guid}", ids.ChannelId.ToString(), StringComparison.Ordinal)
-        .Replace("{incidentId:guid}", ids.IncidentId.ToString(), StringComparison.Ordinal);
+        .Replace("{incidentId:guid}", ids.IncidentId.ToString(), StringComparison.Ordinal)
+        .Replace("{pageId:guid}", ids.PageId.ToString(), StringComparison.Ordinal);
 
     private static object? Body(HttpMethod method, Tenant ids) => method == HttpMethod.Get || method == HttpMethod.Delete
         ? null
@@ -78,6 +85,8 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM alert_deliveries x WHERE organization_id = @o),
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM check_results x WHERE organization_id = @o),
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM monitors x WHERE organization_id = @o),
+          (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM status_pages x WHERE organization_id = @o),
+          (SELECT string_agg(x::text, ',' ORDER BY x.monitor_id) FROM status_page_monitors x WHERE organization_id = @o),
           (SELECT count(*) FROM audit_log WHERE organization_id = @o))
         """,
         ("o", org));
@@ -86,10 +95,10 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     public void All_tenant_endpoints_are_discovered()
     {
         // Guards the discovery itself: an empty list would make the tests below pass vacuously.
-        Assert.Equal(34, TenantEndpoints().Count);
+        Assert.Equal(41, TenantEndpoints().Count);
         Assert.All(
             TenantEndpoints(),
-            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty)), StringComparison.Ordinal));
+            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty)), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -149,6 +158,9 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         AssertProblem(await PostAsync($"{own}/channels/{victim.ChannelId}/test", user: attacker.Owner), HttpStatusCode.NotFound, "channel_not_found");
         AssertProblem(await PostAsync($"{own}/channels/{victim.ChannelId}/rotate-secret", user: attacker.Owner), HttpStatusCode.NotFound, "channel_not_found");
         AssertProblem(await GetAsync($"{own}/monitors/{victim.MonitorId}/channels", attacker.Owner), HttpStatusCode.NotFound, "monitor_not_found");
+        AssertProblem(await GetAsync($"{own}/status-pages/{victim.PageId}", attacker.Owner), HttpStatusCode.NotFound, "status_page_not_found");
+        AssertProblem(await PostAsync($"{own}/status-pages/{victim.PageId}/publish", user: attacker.Owner), HttpStatusCode.NotFound, "status_page_not_found");
+        AssertProblem(await DeleteAsync($"{own}/status-pages/{victim.PageId}", attacker.Owner), HttpStatusCode.NotFound, "status_page_not_found");
         AssertProblem(
             await SendAsync(HttpMethod.Put, $"{own}/monitors/{victim.MonitorId}/channels", new { channelIds = Array.Empty<Guid>() }, attacker.Owner.AccessToken),
             HttpStatusCode.NotFound,

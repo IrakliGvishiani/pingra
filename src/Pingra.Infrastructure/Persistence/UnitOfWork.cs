@@ -37,6 +37,8 @@ internal sealed class UnitOfWork(PingraDbContext db) : IUnitOfWork
     {
         DatabaseNames.OrganizationSlugIndex =>
             DomainException.Conflict(ErrorCodes.SlugTaken, "This slug is already in use."),
+        DatabaseNames.StatusPageSlugIndex =>
+            DomainException.Conflict(ErrorCodes.SlugTaken, "This slug is already in use."),
         DatabaseNames.OpenInvitationIndex =>
             DomainException.Conflict(ErrorCodes.InvitationPending, "There is already a pending invitation for this address."),
         DatabaseNames.MemberKey =>
@@ -51,4 +53,5 @@ internal static class DatabaseNames
     public const string OpenInvitationIndex = "ix_organization_invitations_open";
     public const string MemberKey = "pk_organization_members";
     public const string OpenIncidentIndex = "ix_incidents_open";
+    public const string StatusPageSlugIndex = "ix_status_pages_slug";
 }
