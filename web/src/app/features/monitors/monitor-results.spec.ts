@@ -137,13 +137,13 @@ describe('Monitor detail with results', () => {
     expect(env.chart.destroyed).toBe(1);
   });
 
-  it('shows the statistics of both ranges', async () => {
+  it('shows the last hour in full, and from the last 24 hours only what the history does not show', async () => {
     await open();
     await answer(RESULTS, { stats: { total: 12, failures: 2, uptimePercent: 83.33, averageMs: 30.5, minMs: 20, maxMs: 40, p95Ms: 40 } });
-    const cards = [...element().querySelectorAll('app-stats-cards')].map((c) => c.textContent!.replace(/\s+/g, ' '));
-    expect(cards[0]).toContain('Last hour');
-    expect(cards[1]).toContain('Last 24 hours');
-    for (const part of ['83.33 %', '12', '30.5 ms', '20 ms', '40 ms']) expect(cards[0]).toContain(part);
+    const cards = [...element().querySelectorAll('app-stats-cards')].map((c) => words(c));
+    expect(cards[0]).toBe('Last hour Uptime 83.33 % Checks 12 Failed 2 Average 30.5 ms Fastest 20 ms Slowest 40 ms p95 n/a');
+    // Uptime, checks, failures, average and p95 of 24 hours are in the history panel; the extremes are not.
+    expect(cards[1]).toBe('Last 24 hours Fastest 20 ms Slowest 40 ms');
   });
 
   for (const [total, expected] of [[0, 'n/a'], [1, 'n/a'], [19, 'n/a'], [20, '40 ms'], [500, '40 ms']] as const) {
@@ -170,7 +170,8 @@ describe('Monitor detail with results', () => {
     await stable();
     const cards = [...element().querySelectorAll('app-stats-cards')].map((c) => c.textContent!.replace(/\s+/g, ' '));
     expect(cards[0]).toContain('Uptime–');
-    expect(cards[1]).toContain('Uptime–');
+    expect(cards[1]).toContain('Fastest–');
+    expect(cards[1]).not.toContain('Uptime');
     expect(text()).not.toContain('went wrong');
   });
 

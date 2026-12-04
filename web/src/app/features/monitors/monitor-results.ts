@@ -19,7 +19,8 @@ const PAGE_SIZE = 10;
       <h2 id="results">Results</h2>
       <div class="cards">
         <app-stats-cards title="Last hour" [stats]="hour.value()" />
-        <app-stats-cards title="Last 24 hours" [stats]="day.value()" />
+        <!-- Uptime, checks, failures, average and p95 of 24 hours are in the history panel. -->
+        <app-stats-cards title="Last 24 hours" [stats]="day.value()" [only]="extremes" />
       </div>
       <app-state-panel
         [loading]="recent.loading() || table.loading()"
@@ -51,6 +52,7 @@ export class MonitorResults {
   protected readonly table = new Loadable<Page<CheckResultDto>>();
   protected readonly hour = new Loadable<MonitorStatsDto>();
   protected readonly day = new Loadable<MonitorStatsDto>();
+  protected readonly extremes = ['Fastest', 'Slowest'] as const;
   protected readonly page = signal(1);
   protected readonly pages = computed(() => Math.ceil((this.table.value()?.totalCount ?? 0) / PAGE_SIZE));
   private shown: string | null = null;

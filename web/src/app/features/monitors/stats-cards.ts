@@ -22,6 +22,8 @@ const MIN_FOR_P95 = 20;
 export class StatsCards {
   readonly title = input.required<string>();
   readonly stats = input.required<MonitorStatsDto | null>();
+  /** Only these figures, in their usual order; all when not set. */
+  readonly only = input<readonly string[] | null>(null);
 
   protected readonly items = computed(() => {
     const stats = this.stats();
@@ -36,6 +38,7 @@ export class StatsCards {
       { label: 'Slowest', value: ms(stats?.maxMs) },
       { label: 'p95', value: enough ? ms(stats?.p95Ms) : 'n/a', hint: '95% of checks were faster than this' },
     ];
-    return items;
+    const only = this.only();
+    return only === null ? items : items.filter((item) => only.includes(item.label));
   });
 }
