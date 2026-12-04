@@ -7,8 +7,15 @@ export interface ChartPoint {
   readonly failed: boolean;
 }
 
+/** A period drawn as a shaded band over the buckets from index `from` to `to` (inclusive), explained in the tooltip. */
+export interface ChartBand {
+  readonly from: number;
+  readonly to: number;
+  readonly label: string;
+}
+
 export interface ChartHandle {
-  update(points: readonly ChartPoint[]): void;
+  update(points: readonly ChartPoint[], bands?: readonly ChartBand[]): void;
   destroy(): void;
 }
 

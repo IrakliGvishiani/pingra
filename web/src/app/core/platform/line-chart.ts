@@ -1,5 +1,5 @@
-import { CategoryScale, Chart, LineController, LineElement, LinearScale, PointElement, Tooltip } from 'chart.js';
-import { ChartFactory, ChartPoint } from './chart';
+import { CategoryScale, Chart, LineController, LineElement, LinearScale, Plugin, PointElement, Tooltip } from 'chart.js';
+import { ChartBand, ChartFactory, ChartPoint } from './chart';
 
 Chart.register(CategoryScale, LineController, LineElement, LinearScale, PointElement, Tooltip);
 
@@ -22,6 +22,26 @@ export const createLineChart: ChartFactory = (canvas) => {
   const text = color('--mat-sys-on-surface-variant');
   const grid = color('--mat-sys-outline-variant');
   let shown: readonly ChartPoint[] = [];
+  let bands: readonly ChartBand[] = [];
+
+  /** Shades the buckets of each band behind the line. */
+  const shading: Plugin<'line'> = {
+    id: 'bands',
+    beforeDatasetsDraw: (target) => {
+      const { ctx, chartArea, scales } = target;
+      const x = scales['x'];
+      const half = shown.length > 1 ? Math.abs(x.getPixelForValue(1) - x.getPixelForValue(0)) / 2 : (chartArea.right - chartArea.left) / 2;
+      ctx.save();
+      ctx.fillStyle = failed;
+      ctx.globalAlpha = 0.15;
+      for (const band of bands) {
+        const left = Math.max(chartArea.left, x.getPixelForValue(band.from) - half);
+        const right = Math.min(chartArea.right, x.getPixelForValue(band.to) + half);
+        ctx.fillRect(left, chartArea.top, right - left, chartArea.bottom - chartArea.top);
+      }
+      ctx.restore();
+    },
+  };
 
   const chart = new Chart<'line', (number | null)[], string>(canvas, {
     type: 'line',
@@ -34,13 +54,24 @@ export const createLineChart: ChartFactory = (canvas) => {
         x: { ticks: { color: text, maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } },
         y: { beginAtZero: true, ticks: { color: text }, grid: { color: grid }, title: { display: true, text: 'ms', color: text } },
       },
-      plugins: { tooltip: { callbacks: { label: (item) => `${item.formattedValue} ms${shown[item.dataIndex]?.failed ? ', failed' : ''}` } } },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: (item) => `${item.formattedValue} ms${shown[item.dataIndex]?.failed ? ', failed' : ''}`,
+            // Hovering a bucket inside a band explains the incident: start, end or ongoing, duration.
+            afterBody: (items) => bands.filter((b) => items.some((i) => i.dataIndex >= b.from && i.dataIndex <= b.to)).map((b) => b.label),
+          },
+        },
+      },
     },
+    plugins: [shading],
   });
 
   return {
-    update(points) {
+    update(points, next = []) {
       shown = points;
+      bands = next;
       chart.data = {
         labels: points.map((p) => p.label),
         datasets: [

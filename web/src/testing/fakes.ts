@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChannelDto, CheckResultDto, DeliveryDto, IncidentListItemDto, MonitorDto, MonitorStatsDto } from '../app/core/api/models';
 import { authInterceptor } from '../app/core/auth/auth.interceptor';
 import { ToastService } from '../app/core/ui/toast.service';
-import { CHART_LOADER, ChartFactory, ChartPoint } from '../app/core/platform/chart';
+import { CHART_LOADER, ChartBand, ChartFactory, ChartPoint } from '../app/core/platform/chart';
 import {
   BROADCAST_CHANNEL,
   CLIPBOARD,
@@ -134,13 +134,17 @@ export class FakeChart {
   destroyed = 0;
   fails = false;
   points: readonly ChartPoint[] = [];
+  bands: readonly ChartBand[] = [];
 
   load = async (): Promise<ChartFactory> => {
     this.loads++;
     if (this.fails) {
       throw new Error('not loaded');
     }
-    return () => ({ update: (points) => (this.points = points), destroy: () => this.destroyed++ });
+    return () => ({ update: (points, bands = []) => {
+      this.points = points;
+      this.bands = bands;
+    }, destroy: () => this.destroyed++ });
   };
 }
 

@@ -6,7 +6,7 @@ import { Boundaries, accessToken, organization, problem, session, settle, words 
 import { ChartPointDto, MonitorChartDto } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { CurrentOrganization } from '../../core/organizations/current-organization';
-import { toChartPoints } from './history-chart';
+import { bucketLabel, incidentBands, toChartPoints } from './history-chart';
 import { MonitorHistory } from './monitor-history';
 
 @Component({ template: '' })
@@ -113,7 +113,7 @@ describe('Monitor history', () => {
     expect(env.chart.points.map((p) => p.value)).toEqual([120, null, 140]);
     expect(env.chart.points.map((p) => p.failed)).toEqual([false, false, true]);
     const canvas = element().querySelector('canvas')!;
-    expect(canvas.getAttribute('aria-label')).toBe('Average response time per hour: 3 points, 1 without checks (shown as gaps), 1 with failed checks.');
+    expect(canvas.getAttribute('aria-label')).toBe('Average response time per hour: 3 points, 1 without checks (shown as gaps), 1 with failed checks, 1 incident shown as a band.');
   });
 
   it('says that there were no checks instead of showing 100 % or 0 %', async () => {
@@ -137,6 +137,27 @@ describe('Monitor history', () => {
     expect(text()).toContain('Uptime 97.5 %');
   });
 
+  it('draws each incident as a band and lists it for those who cannot hover', async () => {
+    await answer();
+    expect(env.chart.bands.map((b) => [b.from, b.to])).toEqual([[2, 2]]);
+    const list = words(element().querySelector('[aria-labelledby=incidents-in-range]'));
+    expect(list).toContain('Incidents in this period');
+    expect(list).toContain('Incident (Timeout):');
+    expect(list).toContain('ongoing');
+    expect(text()).not.toContain('newest 100');
+  });
+
+  it('says when there are more incidents than shown', async () => {
+    await answer(chart({ incidentsTruncated: true }));
+    expect(text()).toContain('Only the newest 100 incidents of this period are shown.');
+  });
+
+  it('has no incident list when there were none', async () => {
+    await answer(chart({ incidents: [] }));
+    expect(element().querySelector('[aria-labelledby=incidents-in-range]')).toBeNull();
+    expect(env.chart.bands).toEqual([]);
+  });
+
   it('keeps what is shown while a new version is read', async () => {
     await answer();
     fixture.componentRef.setInput('version', 1);
@@ -158,5 +179,35 @@ describe('Points of the history chart', () => {
   it('a bucket where every check failed without a response time is marked failed, still without a value', () => {
     const points = toChartPoints([point('2026-12-04T09:00:00Z', { checks: 2, failures: 2, uptimePercent: 0 })], 'Raw');
     expect(points[0]).toEqual(expect.objectContaining({ value: null, failed: true }));
+  });
+});
+
+describe('Incident markers', () => {
+  // The fake clock stands at 2026-11-29T12:00:00Z.
+  const NOW = new Date(Date.UTC(2026, 10, 29, 12));
+  const hours = ['08', '09', '10', '11'].map((h) => point(`2026-11-29T${h}:00:00Z`, { checks: 60, averageMs: 100 }));
+  const incident = (startedAt: string, resolvedAt: string | null, id = startedAt) => ({ id, monitorId: 'm-1', startedAt, resolvedAt, cause: 'Timeout' });
+  const plan = (incidents: MonitorChartDto['incidents']) => chart({ resolution: 'Hour', from: '2026-11-29T08:30:00Z', to: '2026-11-29T12:00:00Z', points: hours, incidents });
+
+  it('covers the buckets from the start to the end of each incident, the oldest first', () => {
+    const bands = incidentBands(plan([incident('2026-11-29T10:05:00Z', '2026-11-29T11:00:00Z', 'b'), incident('2026-11-29T08:40:00Z', '2026-11-29T08:50:00Z', 'a')]), NOW);
+    expect(bands.map((b) => [b.from, b.to])).toEqual([[0, 0], [2, 3]]);
+  });
+
+  it('says start, end and duration, or that it is ongoing', () => {
+    const [resolved, ongoing] = incidentBands(plan([incident('2026-11-29T11:48:00Z', null), incident('2026-11-29T10:05:00Z', '2026-11-29T11:00:00Z')]), NOW);
+    expect(resolved.label).toBe(`Incident (Timeout): ${bucketLabel('2026-11-29T10:05:00Z', 'Hour')} – ${bucketLabel('2026-11-29T11:00:00Z', 'Hour')}, 55 min 0 s`);
+    expect(ongoing.label).toBe(`Incident (Timeout): ${bucketLabel('2026-11-29T11:48:00Z', 'Hour')} – ongoing, 12 min 0 s`);
+    expect([ongoing.from, ongoing.to]).toEqual([3, 3]);
+  });
+
+  it('starts at the first bucket when the incident began before the chart', () => {
+    const [band] = incidentBands(plan([incident('2026-11-20T00:00:00Z', '2026-11-29T09:10:00Z')]), NOW);
+    expect([band.from, band.to]).toEqual([0, 1]);
+    expect(band.label).toContain('9 d 9 h');
+  });
+
+  it('has no bands without points', () => {
+    expect(incidentBands(chart({ points: [] }), NOW)).toEqual([]);
   });
 });

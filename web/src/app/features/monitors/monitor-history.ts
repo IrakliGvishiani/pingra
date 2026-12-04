@@ -4,7 +4,8 @@ import { MonitorApi } from '../../core/api/monitor-api';
 import { ChartRange, MonitorChartDto } from '../../core/api/models';
 import { Loadable } from '../../core/ui/loadable';
 import { StatePanel } from '../../core/ui/state-panel';
-import { HistoryChart } from './history-chart';
+import { HistoryChart, incidentBands } from './history-chart';
+import { CLOCK } from '../../core/platform/tokens';
 import { FigureList } from '../../core/ui/figure-list';
 
 export const CHART_RANGES: readonly { value: ChartRange; label: string }[] = [
@@ -39,7 +40,20 @@ const RESOLUTIONS = { Raw: 'raw results', Hour: 'hourly rollups', Day: 'daily ro
       >
         @if (chart.value(); as c) {
           <app-figure-list [items]="tiles()" />
-          <app-history-chart [points]="c.points" [resolution]="c.resolution" />
+          <app-history-chart [points]="c.points" [resolution]="c.resolution" [bands]="bands()" />
+          @if (bands().length > 0) {
+            <section aria-labelledby="incidents-in-range">
+              <h3 id="incidents-in-range">Incidents in this period</h3>
+              <ul>
+                @for (band of bands(); track $index) {
+                  <li>{{ band.label }}</li>
+                }
+              </ul>
+            </section>
+          }
+          @if (c.incidentsTruncated) {
+            <p class="note">Only the newest 100 incidents of this period are shown.</p>
+          }
           <p class="note">{{ note() }}</p>
         }
       </app-state-panel>
@@ -63,6 +77,7 @@ export class MonitorHistory {
   readonly version = input(0);
 
   private readonly api = inject(MonitorApi);
+  private readonly clock = inject(CLOCK);
   protected readonly ranges = CHART_RANGES;
   protected readonly range = signal<ChartRange>('24h');
   protected readonly chart = new Loadable<MonitorChartDto>();
@@ -79,6 +94,10 @@ export class MonitorHistory {
           { label: 'Incidents', value: this.chart.value()!.incidents.length },
         ]
       : [];
+  });
+  protected readonly bands = computed(() => {
+    const chart = this.chart.value();
+    return chart ? incidentBands(chart, this.clock.now()) : [];
   });
   protected readonly note = computed(() => {
     const chart = this.chart.value();
