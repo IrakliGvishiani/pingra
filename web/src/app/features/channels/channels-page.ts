@@ -17,7 +17,6 @@ import { ChannelDialogService } from './channel-dialog';
 import { ChannelList } from './channel-list';
 import { SecretDialogService } from './secret-dialog';
 
-const MONITOR_PAGE = 100;
 const TEST_REFRESH_MS = 2_000;
 const TEST_REFRESHES = 8;
 
@@ -96,7 +95,7 @@ export class ChannelsPage {
 
   protected async edit(channel: ChannelDto | null): Promise<void> {
     const id = this.requireId();
-    const monitors = await this.action.run(() => defer(() => this.allMonitors(id)));
+    const monitors = await this.action.run(() => defer(() => this.monitors.names(id)));
     if (monitors === null) {
       return;
     }
@@ -177,17 +176,6 @@ export class ChannelsPage {
   private async reveal(name: string, secret: string | null): Promise<void> {
     if (secret !== null) {
       await this.secrets.show({ name, secret });
-    }
-  }
-
-  private async allMonitors(organizationId: string): Promise<readonly { id: string; name: string }[]> {
-    const all: { id: string; name: string }[] = [];
-    for (let page = 1; ; page++) {
-      const { items, totalCount } = await firstValueFrom(this.monitors.list(organizationId, { page, pageSize: MONITOR_PAGE }));
-      all.push(...items.map(({ id, name }) => ({ id, name })));
-      if (items.length === 0 || all.length >= totalCount) {
-        return all;
-      }
     }
   }
 

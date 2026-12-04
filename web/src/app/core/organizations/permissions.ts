@@ -13,7 +13,8 @@ export type OrganizationAction =
   | 'transfer-ownership'
   | 'delete'
   | 'manage-monitors'
-  | 'manage-channels';
+  | 'manage-channels'
+  | 'manage-status-pages';
 
 export const ALL_ROLES: readonly Role[] = ['Owner', 'Admin', 'Member', 'Viewer'];
 
@@ -23,6 +24,7 @@ const ADMIN_ACTIONS: readonly OrganizationAction[] = [
   'revoke-invitation',
   'manage-monitors',
   'manage-channels',
+  'manage-status-pages',
 ];
 const MEMBER_ACTIONS: readonly OrganizationAction[] = ['manage-monitors'];
 

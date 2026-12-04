@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { API_CLIENT } from './api-client';
 import { CheckResultDto, MonitorDto, MonitorInput, MonitorListDto, MonitorState, ChartRange, MonitorChartDto, MonitorStatsDto, OrganizationChartDto, Page, StatsRange } from './models';
 
@@ -10,6 +10,9 @@ export interface MonitorQuery {
   readonly isPaused?: boolean | null;
   readonly search?: string | null;
 }
+
+/** The largest page the API allows. */
+const NAMES_PAGE = 100;
 
 @Injectable({ providedIn: 'root' })
 export class MonitorApi {
@@ -26,6 +29,18 @@ export class MonitorApi {
         ...(search ? { search } : {}),
       },
     });
+  }
+
+  /** Id and name of every monitor, page by page, for pickers. */
+  async names(organizationId: string): Promise<readonly { id: string; name: string }[]> {
+    const all: { id: string; name: string }[] = [];
+    for (let page = 1; ; page++) {
+      const { items, totalCount } = await firstValueFrom(this.list(organizationId, { page, pageSize: NAMES_PAGE }));
+      all.push(...items.map(({ id, name }) => ({ id, name })));
+      if (items.length === 0 || all.length >= totalCount) {
+        return all;
+      }
+    }
   }
 
   get(organizationId: string, id: string): Observable<MonitorDto> {

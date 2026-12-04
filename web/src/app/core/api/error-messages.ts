@@ -43,6 +43,8 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   plan_limit_reached: 'Your plan does not allow more.',
   check_now_too_soon: 'Please wait ten seconds between two requested checks.',
   monitor_paused: 'This monitor is paused. Resume it to check it.',
+  status_page_not_found: 'This status page does not exist any more.',
+  status_page_empty: 'A status page needs at least one monitor to be published.',
   range_not_supported_yet: 'This period is not available yet.',
 };
 

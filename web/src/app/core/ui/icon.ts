@@ -15,6 +15,7 @@ const PATHS = {
   more: 'M12 5.5v.01M12 12v.01M12 18.5v.01',
   add: 'M12 5v14M5 12h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  status: 'M4 5h16v14H4zM7 15v-3M10 15V9M13 15v-5M16 15v-2',
   alert: 'M12 4L2.5 20h19zM12 10v4M12 17v.01',
 } as const;
 

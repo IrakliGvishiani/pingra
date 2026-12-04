@@ -55,6 +55,7 @@ describe('Permissions mirror docs/role-matrix.md', () => {
     delete: ['Owner'],
     'manage-monitors': ['Owner', 'Admin', 'Member'],
     'manage-channels': ['Owner', 'Admin'],
+    'manage-status-pages': ['Owner', 'Admin'],
   };
   const roles: Role[] = ['Owner', 'Admin', 'Member', 'Viewer'];
 
