@@ -57,7 +57,7 @@ Angular web client ──HTTPS/JSON──► Pingra.Api ────────
   1. *Check runner*: claims due monitors, performs the HTTP check, stores the result, updates incident state.
   2. *Alert dispatcher*: delivers pending alert rows from the outbox (email, webhook) with retries.
   3. *Maintenance*: hourly/daily rollups and retention clean-up, guarded by a distributed lock so only one instance runs it.
-- **PostgreSQL**: source of truth. **Redis**: rate limiting, cache of public status pages, distributed lock, later SignalR backplane.
+- **PostgreSQL**: source of truth. **Redis**: rate limiting, cache of public status pages (in phase 5 an in-process cache and limiter, ADR 0016), distributed lock, later SignalR backplane.
 - **Pingra.DemoTarget**: tiny API with controllable failure modes used for demos and tests.
 
 Clean Architecture again: `Domain` (no dependencies), `Application` (one class per use case, role interfaces; no mediator, see ADR 0011), `Infrastructure` (EF Core/Npgsql, Redis, HTTP, email), `Api` and `Worker` (hosts).
@@ -114,7 +114,7 @@ erDiagram
 | `monitor_alert_channels` | monitor_id, channel_id |
 | `alert_deliveries` (outbox) | id, organization_id, incident_id, channel_id, monitor_id, recipient_user_id, event (Opened/Resolved/Test/ConfigurationError), payload (jsonb), status (Pending/Sent/Failed/Dead), attempts, next_attempt_at, last_error (a code), lease_owner, lease_until, created_at, sent_at |
 | `api_keys` | id, organization_id, name, key_prefix, key_hash (SHA-256), scopes, created_by, created_at, last_used_at, revoked_at |
-| `status_pages` / `status_page_monitors` | slug (unique), title, is_public; display_name and sort order per monitor |
+| `status_pages` / `status_page_monitors` | id, organization_id, slug (unique across organizations), title, description, no_index, is_published, published_at, version, created_at, updated_at; status_page_id, monitor_id, organization_id, display_name, position (PK status_page_id, monitor_id) |
 | `audit_log` | organization_id, user_id, action, entity, entity_id, details, created_at (no foreign keys, like FinCore) |
 | `refresh_tokens` | user_id, family_id, previous_id, token_hash (SHA-256), created_at, expires_at, used_at, replaced_by, revoked_at, ip, user_agent |
 | `one_time_tokens` | user_id, purpose (ConfirmEmail/ResetPassword), token_hash, created_at, expires_at |
@@ -254,6 +254,23 @@ Details: ADR 0010 (AES-256-GCM, versioned keys).
 - **List**: carries a `summary` with the counts of all monitors (regardless of filters) and the limit of the plan.
 - Pause and resume are idempotent. Resume sets `next_run_at` to now. State and lease columns exist and are unused until phase 3.
 
+### 6.11 Public status pages (phase 5 notes)
+- Opt-in per organization, up to the plan limit (`max_status_pages`). Owners and Admins manage them (docs/role-matrix.md).
+- Slug: 3 to 50 lower-case letters, digits and single hyphens, unique across organizations; reserved names such as `api`, `admin`,
+  `status`, `login` are refused. Title up to 100, description up to 500 characters, up to 50 monitors, public name up to 60.
+- Each chosen monitor has a separate public name. The public answer never contains URLs, headers, secrets, causes, notes, channel
+  information or ids (ADR 0017).
+- State per monitor: **operational**; **degraded** when its open incident is "too slow"; **down** for any other open incident;
+  **unknown** when it is paused or was never checked (an addition to the three states of the first draft). The banner shows the worst
+  state; unknown only when every monitor is unknown.
+- 90 daily bars from daily rollups (today last, `null` uptime for days without checks) and the incidents of the last 90 days, newest
+  first, at most 50.
+- Unknown and unpublished slugs give the same `404 status_page_not_found`, so slugs cannot be enumerated.
+- Cache, ETag, rate limit and headers: ADR 0016. A visitor sees a new incident at most about 60 seconds late; a change of the page
+  and unpublishing at once.
+- Web: `/status/:slug` outside the application shell. It restores no session and sends no token, so it never calls the refresh
+  endpoint. Light and dark follow the theme; a page can ask search engines not to index it.
+
 ## 7. API surface (v1)
 
 - `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, email confirmation and password reset
@@ -265,8 +282,8 @@ Details: ADR 0010 (AES-256-GCM, versioned keys).
 - `GET/POST .../channels`, `GET/PATCH/DELETE .../channels/{id}`, `POST .../channels/{id}/test` (once in 10 s), `POST .../channels/{id}/rotate-secret`
 - `GET/PUT .../monitors/{id}/channels`
 - `GET/POST/DELETE .../api-keys`
-- `GET/POST/PATCH/DELETE .../status-pages`
-- Public, unauthenticated and cached: `GET /public/status/{slug}`
+- `GET/POST .../status-pages`, `GET/PUT/DELETE .../status-pages/{id}`, `POST .../status-pages/{id}/publish`, `POST .../status-pages/{id}/unpublish`
+- Public, unauthenticated and cached: `GET /public/status/{slug}` (section 6.11)
 - Platform admin: `GET /admin/organizations`, `PATCH /admin/organizations/{id}/plan`
 - Health: `/health/live`, `/health/ready`
 
@@ -276,7 +293,7 @@ Errors use RFC 7807 problem details with a stable `code` field, so clients never
 
 Sign in and register, organization switcher, dashboard (monitor list with state, uptime, last response time), monitor detail
 (graphs, recent checks, incidents), monitor create and edit, incidents list, alert channels, API keys, status pages with an editor,
-team members, plan and usage, platform admin screens, public status page (separate light layout).
+team members, plan and usage, platform admin screens, public status page (separate layout without the shell, light and dark).
 Angular with standalone components and signals, lazy-loaded routes, Chart.js for graphs.
 
 ## 9. Testing strategy

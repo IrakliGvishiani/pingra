@@ -151,6 +151,20 @@ Works the same with `dotnet run` (DemoTarget is `http://localhost:5090`) and in 
 Checks reach private addresses only for `localhost` and `demo-target`, and only in Development. In compose the Worker may reach
 `demo-target` and nothing else.
 
+### Demo: publish a status page and open it logged out
+
+1. Create a monitor for `http://localhost:5090/ok` (in Docker `http://demo-target:8080/ok`) and wait until it is Up.
+2. **Status pages**, **New status page**: address `acme-demo`, a title, tick the monitor and give it a public name such as
+   "Website". Save, open it again with **Edit**, and press **Publish**.
+3. **Open the public page** opens `http://localhost:4200/status/acme-demo` in a new tab. To see it as a visitor, open the same
+   address in a private window: no sign-in, no application menu, and no call to `/api/v1/auth/refresh` in the network tab.
+   The page shows "All systems operational", the monitor under its public name and 90 daily bars (hover or focus a bar).
+4. Break the target (`curl -X POST http://localhost:5090/control/fail`, then Check now twice). After at most about a minute
+   (30 seconds server cache, 30 seconds browser cache) a reload shows "Some systems are down" and an ongoing incident.
+5. The API side: `curl -i http://localhost:5080/api/v1/public/status/acme-demo` shows `Cache-Control: public, max-age=30`, an
+   `ETag`, no `Set-Cookie`; the same request with `-H 'If-None-Match: <etag>'` answers `304`.
+6. **Unpublish**: the public address answers 404 at once, exactly like `http://localhost:5080/api/v1/public/status/no-such-page`.
+
 ## Tests
 
 ```bash
@@ -231,7 +245,10 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 ## Known limitations
 
-- **No rate limiting until phase 6.** Emails can be requested in bulk, and an account whose address is known can be
+- Public status pages are cached and rate limited in process (ADR 0016): with several API instances each has its own cache and
+  limit, and behind a reverse proxy the limit needs the proxy configured as trusted, or all visitors share one window.
+  Incidents show on a public page up to about a minute late.
+- **No rate limiting until phase 6** except for public status pages. Emails can be requested in bulk, and an account whose address is known can be
   locked for 15 minutes at a time.
 - A monitor that was already down before phase 4 recovers without an incident and without a message.
 - Alerts are sent at least once and in no guaranteed order. One organization with slow webhooks can delay those of others.
@@ -290,6 +307,8 @@ docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props 
 | [0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md) | Outbox delivery semantics and webhook signing |
 | [0014](docs/adr/0014-rollups-with-a-fixed-latency-histogram.md) | Rollups with a fixed latency histogram |
 | [0015](docs/adr/0015-retention-with-batched-deletes.md) | Retention with batched deletes, not time partitions |
+| [0016](docs/adr/0016-caching-and-abuse-protection-of-public-status-pages.md) | Caching and abuse protection of public status pages |
+| [0017](docs/adr/0017-public-status-read-model-and-narrow-tenant-bypass.md) | A public read model for status pages and one narrow tenant bypass |
 
 Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).
 Engineering standards: [docs/engineering-standards.md](docs/engineering-standards.md).

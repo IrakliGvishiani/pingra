@@ -100,6 +100,8 @@ BroadcastChannel); container and presentational components kept apart; no busine
 - `AuthService` knows no router and no toast; `SessionEndHandler` turns the end of a session into one message and one
   navigation.
 - `MemberList` only shows members and emits intents; `MembersPage` loads, confirms and calls the API.
+- `UptimeBars` only draws 90 days and shows the hovered one; `PublicStatusPage` loads and decides the texts. The public page
+  uses its own small `PublicStatusApi` and needs nothing of the session.
 - `CLOCK`, `WEB_LOCKS`, `BROADCAST_CHANNEL`, the storages and `API_CLIENT` are injection tokens. Tests fake several tabs
   with them, and a source check forbids going around them.
 
@@ -134,4 +136,7 @@ BroadcastChannel); container and presentational components kept apart; no busine
 | `RetireChannelAsync` | Writes the state `Dead` in SQL, past the aggregate. | Keep: it has to be one statement, or a dispatcher could claim a row in between. The claim that records crashed attempts by the schedule is the same case: the rule of `AlertDelivery.Complete`, written again in SQL. |
 | `AlertChannelStore`, `AlertOutboxStore`, `ChannelSelectionStore` | Implement two role interfaces each. | Same as `UserAccounts`. |
 | `IMonitorLock`, `IDeliveryLock` | Two interfaces of the same shape. | Keep: they lock different things, and a shared one would need a type parameter or a name. |
+| `PublicStatusReader.cs` | Holds the reader, the cache and the options of public status pages. | One file keeps the single tenant bypass easy to audit (ADR 0017). Move the cache out when it moves to Redis. |
+| `StatusPageSupport.cs` | Errors, input reader and presenter of status pages in one file. | Split with the next change, like `MonitorSettings.cs`. |
+| `StatusPageEditor` (web) | Loads, holds the form and runs publish, unpublish and delete. | Move the actions out when a second place needs them. |
 | `AlertRecipient` | Holds fields for both types of channel, each sender uses its own. | Give every type its own recipient when a third type of channel comes. |

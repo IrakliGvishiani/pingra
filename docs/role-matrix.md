@@ -35,6 +35,10 @@ never part of a token, so a change applies at once. The single definition in cod
 | Rotate the signing secret | `POST /channels/{id}/rotate-secret` | yes | yes | 403 | 403 | 404 |
 | See the channels of a monitor | `GET /monitors/{id}/channels` | yes | yes | yes | yes | 404 |
 | Choose the channels of a monitor | `PUT /monitors/{id}/channels` | yes | yes | yes | 403 | 404 |
+| List, view status pages | `GET /status-pages`, `GET /status-pages/{id}` | yes | yes | yes | yes | 404 |
+| Create a status page | `POST /status-pages` | yes ² | yes ² | 403 | 403 | 404 |
+| Edit, delete a status page | `PUT`, `DELETE /status-pages/{id}` | yes | yes | 403 | 403 | 404 |
+| Publish, unpublish a status page | `POST /status-pages/{id}/publish`, `/unpublish` | yes ⁶ | yes ⁶ | 403 | 403 | 404 |
 
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
 
@@ -46,8 +50,11 @@ never part of a token, so a change applies at once. The single definition in cod
 
 ⁵ Once in ten seconds for each channel, otherwise `409 test_too_soon`. Disabled channels: `409 channel_disabled`.
 
+⁶ A page needs at least one monitor to be published, and a published page cannot lose its last one: `409 status_page_empty`.
+
 Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
 `POST /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.
+`GET /api/v1/public/status/{slug}` needs no sign-in and shows only published pages, with public fields only (ADR 0017).
 
 Rules that the specification leaves open:
 
@@ -61,3 +68,5 @@ Rules that the specification leaves open:
   deletes it. Changing only the path or the query keeps stored secrets. This holds for every role, also for Owners.
 - The signing secret of a webhook is in two answers only: after creating the channel and after rotating. Nobody can read it again.
 - Members choose which channels are told about a monitor, but do not see complete addresses.
+- Status pages speak for the organization to the public, so only Owners and Admins change, publish or delete them. Everybody in
+  the organization sees them, also drafts.
