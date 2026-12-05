@@ -52,12 +52,28 @@ public sealed class SilentQueue : IEmailQueue
     }
 }
 
-/// <summary>Real time plus an offset that tests move forward.</summary>
-public sealed class ShiftedTimeProvider : TimeProvider
+/// <summary>Real time (or the given clock) plus an offset that tests move forward.</summary>
+public sealed class ShiftedTimeProvider(TimeProvider? inner = null) : TimeProvider
 {
+    private readonly TimeProvider _inner = inner ?? System;
+
     public TimeSpan Offset { get; set; }
 
-    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Offset;
+    public override DateTimeOffset GetUtcNow() => _inner.GetUtcNow() + Offset;
+
+    /// <summary>
+    /// For tests that compare days computed in the test with days computed by the code: when midnight UTC is nearer than
+    /// <paramref name="margin"/>, moves forward to just after it. Never backwards, so tokens and leases stay valid.
+    /// </summary>
+    public void StayClearOfMidnight(TimeSpan margin)
+    {
+        var now = GetUtcNow();
+        var midnight = Pingra.Domain.Analytics.RollupSchedule.DayOf(now).AddDays(1);
+        if (midnight - now < margin)
+        {
+            Offset += midnight - now + TimeSpan.FromSeconds(1);
+        }
+    }
 }
 
 /// <summary>One API host with fake email and controllable time, shared by the account tests.</summary>

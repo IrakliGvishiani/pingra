@@ -138,3 +138,32 @@ public sealed class SilentQueueContract : EmailQueueContract
 {
     protected override IEmailQueue Queue { get; } = new SilentQueue();
 }
+
+/// <summary>The shifted clock moves only forward, and only when midnight is near.</summary>
+public sealed class ShiftedTimeProviderTests
+{
+    [Theory]
+    [InlineData("2026-12-05T23:58:00Z", "2026-12-06T00:00:01Z")] // two minutes before midnight: past it
+    [InlineData("2026-12-05T23:59:59.999Z", "2026-12-06T00:00:01Z")]
+    [InlineData("2026-12-05T23:55:00Z", "2026-12-05T23:55:00Z")] // exactly the margin away: stays
+    [InlineData("2026-12-06T00:00:00Z", "2026-12-06T00:00:00Z")] // on midnight: a whole day ahead
+    [InlineData("2026-12-05T12:00:00Z", "2026-12-05T12:00:00Z")]
+    public void Near_midnight_it_moves_to_just_after_it(string real, string expected)
+    {
+        var clock = new ShiftedTimeProvider(new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse(real, System.Globalization.CultureInfo.InvariantCulture)));
+        clock.StayClearOfMidnight(TimeSpan.FromMinutes(5));
+        Assert.Equal(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), clock.GetUtcNow());
+    }
+
+    [Fact]
+    public void An_existing_offset_is_kept_and_only_grows()
+    {
+        var clock = new ShiftedTimeProvider(new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 20, 0, 0, TimeSpan.Zero)))
+        {
+            Offset = TimeSpan.FromHours(3) + TimeSpan.FromMinutes(58),
+        };
+        clock.StayClearOfMidnight(TimeSpan.FromMinutes(5));
+        Assert.Equal(new DateTimeOffset(2026, 12, 6, 0, 0, 1, TimeSpan.Zero), clock.GetUtcNow());
+        Assert.True(clock.Offset > TimeSpan.FromHours(3) + TimeSpan.FromMinutes(58));
+    }
+}

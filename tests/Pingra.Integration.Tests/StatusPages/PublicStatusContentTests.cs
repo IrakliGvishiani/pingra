@@ -55,6 +55,8 @@ public sealed class PublicStatusContentTests(AccountsFixture fixture) : StatusPa
     [Fact]
     public async Task Every_monitor_has_90_daily_bars_from_rollups_with_honest_gaps()
     {
+        // The bars end with the day of the request. Seeding and request must fall on the same day.
+        Fixture.Time.StayClearOfMidnight(TimeSpan.FromMinutes(5));
         var (org, slug, m) = await PublishedAsync("A");
         var today = RollupSchedule.DayOf(Now);
         await AddDayAsync(org, m[0], today.AddDays(-1), counted: 200, successes: 199);

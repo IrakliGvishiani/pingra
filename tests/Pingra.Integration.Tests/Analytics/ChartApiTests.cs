@@ -46,9 +46,17 @@ public sealed class ChartApiTests(AccountsFixture fixture) : MonitorsTest(fixtur
     public async Task The_last_24_hours_come_from_raw_results_in_five_minute_buckets()
     {
         var (owner, org, monitor) = await SeedAsync();
-        await AddResultAsync(org, monitor, Now.AddMinutes(-20), ms: 100);
-        await AddResultAsync(org, monitor, Now.AddMinutes(-20).AddSeconds(30), success: false, ms: 300, error: "UnexpectedStatus");
-        await AddResultAsync(org, monitor, Now.AddMinutes(-21), success: false, ms: null, error: "InternalError");
+        // On purpose the worst case: "now" 4:40 into a five-minute bucket. Forward only, like every move of the shared clock.
+        var step = TimeSpan.FromMinutes(5).Ticks;
+        var target = (TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(40)).Ticks;
+        Fixture.Time.Offset += TimeSpan.FromTicks((target - (Now.UtcTicks % step) + step) % step);
+
+        // Inside one bucket, counted from its start: offsets from "now" would cross a bucket edge in some minutes.
+        var twentyAgo = Now.AddMinutes(-20);
+        var slot = new DateTimeOffset(twentyAgo.UtcTicks - (twentyAgo.UtcTicks % step), TimeSpan.Zero);
+        await AddResultAsync(org, monitor, slot.AddMinutes(1), ms: 100);
+        await AddResultAsync(org, monitor, slot.AddMinutes(1).AddSeconds(30), success: false, ms: 300, error: "UnexpectedStatus");
+        await AddResultAsync(org, monitor, slot.AddMinutes(2), success: false, ms: null, error: "InternalError");
         await AddResultAsync(org, monitor, Now.AddDays(-2)); // before the range
 
         var chart = await GetAsync(Chart(org, monitor), owner);
@@ -77,9 +85,11 @@ public sealed class ChartApiTests(AccountsFixture fixture) : MonitorsTest(fixtur
     public async Task Longer_ranges_come_from_rollups(string range, string resolution, int step)
     {
         var (owner, org, monitor) = await SeedAsync();
+        // Each bucket is computed once: the expectation must not read the clock again after midnight.
         var hour = RollupSchedule.HourOf(Now).AddHours(-5);
+        var day = RollupSchedule.DayOf(Now).AddDays(-3);
         await AddRollupAsync(org, monitor, "Hour", hour, counted: 10, successes: 9, ms: 120);
-        await AddRollupAsync(org, monitor, "Day", RollupSchedule.DayOf(Now).AddDays(-3), counted: 100, successes: 99, ms: 80);
+        await AddRollupAsync(org, monitor, "Day", day, counted: 100, successes: 99, ms: 80);
         await AddResultAsync(org, monitor, Now.AddMinutes(-3), success: false, error: "Timeout"); // raw results are not read
 
         var chart = await GetAsync(Chart(org, monitor, $"?range={range}"), owner);
@@ -88,7 +98,7 @@ public sealed class ChartApiTests(AccountsFixture fixture) : MonitorsTest(fixtur
         var points = Points(chart);
         Assert.InRange(points.Count, 1, ChartPlan.MaxPoints);
         var filled = Assert.Single(points, p => p.GetProperty("checks").GetInt32() > 0);
-        var expected = resolution == "Hour" ? (hour, 10, 90.0, 120) : (RollupSchedule.DayOf(Now).AddDays(-3), 100, 99.0, 80);
+        var expected = resolution == "Hour" ? (hour, 10, 90.0, 120) : (day, 100, 99.0, 80);
         Assert.Equal(expected, (filled.GetProperty("start").GetDateTimeOffset(), filled.GetProperty("checks").GetInt32(), filled.GetProperty("uptimePercent").GetDouble(), filled.GetProperty("p95Ms").GetInt32()));
     }
 
