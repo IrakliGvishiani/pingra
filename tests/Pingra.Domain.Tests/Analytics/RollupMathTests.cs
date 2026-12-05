@@ -1,3 +1,4 @@
+using System.Globalization;
 using Pingra.Domain.Analytics;
 using Pingra.Domain.Checks;
 
@@ -262,6 +263,33 @@ public sealed class RollupWindowTests
         var stored = new DateTimeOffset(last.To.Ticks - (last.To.Ticks % 10), TimeSpan.Zero);
         Assert.Null(_schedule.NextBatch(stored, null, now));
         Assert.Equal(0, last.To.Ticks % TimeSpan.TicksPerSecond);
+    }
+
+    /// <summary>
+    /// Two runs a short time apart, like RollupRun: each works off batches up to its own start. The first one left the
+    /// watermark at its start minus Settle. What the second one has to do depends on the hours, not on the minutes.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-12-05T14:30:00Z", "2026-12-05T14:31:00Z", 1)] // in the middle of an hour
+    [InlineData("2026-12-05T14:59:59Z", "2026-12-05T15:00:01Z", 1)] // runs on both sides of the hour, watermarks before it
+    [InlineData("2026-12-05T15:01:59Z", "2026-12-05T15:02:01Z", 2)] // watermarks on both sides of the hour
+    [InlineData("2026-12-05T15:01:00Z", "2026-12-05T15:02:00Z", 1)] // the new watermark exactly on the hour
+    [InlineData("2026-12-05T15:02:00Z", "2026-12-05T15:03:00Z", 1)] // the old watermark exactly on the hour
+    [InlineData("2026-12-06T00:01:59Z", "2026-12-06T00:02:01Z", 2)] // watermarks on both sides of midnight
+    public void A_run_shortly_after_another_one_needs_one_batch_per_hour_its_new_minutes_touch(string firstRun, string secondRun, int expected)
+    {
+        var schedule = new RollupSchedule(Settle: TimeSpan.FromMinutes(2), Trailing: TimeSpan.FromHours(1), HoursPerBatch: 1);
+        DateTimeOffset? watermark = DateTimeOffset.Parse(firstRun, CultureInfo.InvariantCulture) - schedule.Settle;
+        var until = DateTimeOffset.Parse(secondRun, CultureInfo.InvariantCulture);
+        var batches = 0;
+        for (; batches < 100 && schedule.NextBatch(watermark, null, until) is { } batch; batches++)
+        {
+            watermark = batch.To;
+        }
+
+        Assert.Equal(expected, batches);
+        Assert.Equal(until - schedule.Settle, watermark);
+        Assert.Null(schedule.NextBatch(watermark, null, until));
     }
 
     [Fact]

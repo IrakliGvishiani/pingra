@@ -1,5 +1,7 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Pingra.Domain.Analytics;
 using Pingra.Domain.Organizations;
 using Pingra.Integration.Tests.Fixtures;
@@ -8,9 +10,21 @@ using Pingra.Worker.Analytics;
 
 namespace Pingra.Integration.Tests.Analytics;
 
-/// <summary>Raw results written directly, then the real jobs of the Worker on real PostgreSQL.</summary>
-public abstract class AnalyticsTest(PostgresFixture postgres) : CheckEngineTest(postgres)
+/// <summary>
+/// Raw results written directly, then the real jobs of the Worker on real PostgreSQL. The clock stands still at <see cref="Start"/>
+/// and moves only when a test moves it: rollups are cut at hours and days, so with the real clock a test would depend on the
+/// minute it runs in (CI failure of 2026-12-05).
+/// </summary>
+public abstract class AnalyticsTest : CheckEngineTest
 {
+    /// <summary>The middle of an hour and of a day.</summary>
+    protected static readonly DateTimeOffset Start = new(2026, 12, 5, 14, 30, 0, TimeSpan.Zero);
+
+    protected AnalyticsTest(PostgresFixture postgres)
+        : base(postgres) => FakeClock = UseFakeClock(Start);
+
+    protected FakeTimeProvider FakeClock { get; }
+
     protected static readonly Dictionary<string, string?> Fast = new()
     {
         ["Rollups:Settle"] = "00:02:00",
@@ -31,7 +45,7 @@ public abstract class AnalyticsTest(PostgresFixture postgres) : CheckEngineTest(
         return all;
     }
 
-    /// <summary>A full hour some hours ago, so that tests do not depend on the minute they run in.</summary>
+    /// <summary>A full hour some hours ago.</summary>
     protected DateTimeOffset HoursAgo(int hours) => RollupSchedule.HourOf(Now).AddHours(-hours);
 
     protected async Task AddResultAsync(Guid monitor, DateTimeOffset at, bool success = true, int? ms = 100, string? error = null, Guid? organization = null) =>
@@ -132,7 +146,7 @@ public sealed class RollupTests(PostgresFixture postgres) : AnalyticsTest(postgr
 
         // Written after the run, with a time before its watermark.
         await AddResultAsync(monitor, watermark.AddMinutes(-1), success: false, error: "Timeout");
-        Time.Offset += TimeSpan.FromMinutes(1);
+        FakeClock.Advance(TimeSpan.FromMinutes(1));
         await RollUpAsync();
 
         var hours = await RollupsAsync(RollupGranularity.Hour);
@@ -148,7 +162,7 @@ public sealed class RollupTests(PostgresFixture postgres) : AnalyticsTest(postgr
         await AddResultAsync(monitor, Now.AddSeconds(-30));
         await RollUpAsync();
         Assert.Empty(await RollupsAsync(RollupGranularity.Hour));
-        Time.Offset += TimeSpan.FromMinutes(3);
+        FakeClock.Advance(TimeSpan.FromMinutes(3));
         await RollUpAsync();
         Assert.Single(await RollupsAsync(RollupGranularity.Hour));
     }
@@ -174,17 +188,46 @@ public sealed class RollupTests(PostgresFixture postgres) : AnalyticsTest(postgr
         Assert.Equal(10, (await RollupsAsync(RollupGranularity.Hour)).Count);
     }
 
-    [Fact]
-    public async Task A_run_ends_when_it_has_caught_up_with_its_own_start()
+    [Theory]
+    [InlineData("2026-12-05T14:30:00Z", "2026-12-05T14:31:00Z", 1)] // in the middle of an hour
+    [InlineData("2026-12-05T14:59:59Z", "2026-12-05T15:00:01Z", 1)] // the runs on both sides of the hour, the watermarks before it
+    [InlineData("2026-12-05T15:01:59Z", "2026-12-05T15:02:01Z", 2)] // the watermarks (start - Settle) on both sides of the hour
+    [InlineData("2026-12-05T15:01:00Z", "2026-12-05T15:02:00Z", 1)] // the second watermark exactly on the hour
+    [InlineData("2026-12-05T15:02:00Z", "2026-12-05T15:03:00Z", 1)] // the first watermark exactly on the hour
+    [InlineData("2026-12-06T00:01:59Z", "2026-12-06T00:02:01Z", 2)] // the watermarks on both sides of midnight
+    public async Task A_run_ends_when_it_has_caught_up_with_its_own_start(string firstRun, string secondRun, int batches)
     {
+        var clock = UseFakeClock(DateTimeOffset.Parse(firstRun, CultureInfo.InvariantCulture));
         var monitor = await NewMonitorAsync();
         await AddResultAsync(monitor, HoursAgo(30));
         var settings = With(("Rollups:HoursPerBatch", "1"));
         var first = await RollUpAsync(settings);
         Assert.InRange(first, 30, 33);
 
-        // Time goes on: the next run only computes the trailing hour and the new minutes, in one batch.
-        Time.Offset += TimeSpan.FromMinutes(1);
+        // Time goes on: the next run computes the trailing hour and the new minutes. Batches end at full hours, so that is one
+        // batch, or two when the new minutes cross an hour (the CI failure of 2026-12-05 at 15:01 UTC, with the real clock).
+        var second = DateTimeOffset.Parse(secondRun, CultureInfo.InvariantCulture);
+        clock.SetUtcNow(second);
+        Assert.Equal(batches, await RollUpAsync(settings));
+        Assert.Equal(second - TimeSpan.FromMinutes(2), await WatermarkAsync());
+
+        // Caught up: another run at the same time has nothing to do.
+        Assert.Equal(0, await RollUpAsync(settings));
+    }
+
+    /// <summary>The end of a run is its start, read once: a clock that moves during the run must not keep it going.</summary>
+    [Fact]
+    public async Task A_run_ends_even_when_the_clock_moves_while_it_runs()
+    {
+        var clock = FakeClock;
+        var monitor = await NewMonitorAsync();
+        await AddResultAsync(monitor, HoursAgo(30));
+        var settings = With(("Rollups:HoursPerBatch", "1"), ("Rollups:MaxBatchesPerRun", "50"));
+        Assert.InRange(await RollUpAsync(settings), 30, 33);
+
+        // Every read of the clock is a second later, as if every query took a second.
+        clock.SetUtcNow(new DateTimeOffset(2026, 12, 5, 14, 40, 0, TimeSpan.Zero));
+        clock.AutoAdvanceAmount = TimeSpan.FromSeconds(1);
         Assert.Equal(1, await RollUpAsync(settings));
     }
 
@@ -213,7 +256,7 @@ public sealed class RollupTests(PostgresFixture postgres) : AnalyticsTest(postgr
         await SqlAsync("UPDATE worker_jobs SET lease_owner = 'other', lease_until = @t WHERE name = 'rollups'", ("t", Now.AddMinutes(1)));
         Assert.Equal(0, await RollUpAsync());
         Assert.Empty(await RollupsAsync(RollupGranularity.Hour));
-        Time.Offset += TimeSpan.FromMinutes(2);
+        FakeClock.Advance(TimeSpan.FromMinutes(2));
         Assert.True(await RollUpAsync() > 0);
         Assert.Single(await RollupsAsync(RollupGranularity.Hour));
     }
@@ -429,7 +472,7 @@ public sealed class RetentionTests(PostgresFixture postgres) : AnalyticsTest(pos
     {
         await SqlAsync("UPDATE worker_jobs SET lease_owner = 'other', lease_until = @t WHERE name = 'retention'", ("t", Now.AddMinutes(1)));
         Assert.Empty(await PurgeAsync());
-        Time.Offset += TimeSpan.FromMinutes(2);
+        FakeClock.Advance(TimeSpan.FromMinutes(2));
         Assert.NotEmpty(await PurgeAsync());
     }
 

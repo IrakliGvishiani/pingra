@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Pingra.Application.Checks;
 using Pingra.Application.Common;
@@ -132,6 +133,8 @@ public abstract class CheckEngineTest(PostgresFixture postgres) : IAsyncLifetime
 {
     private readonly List<WorkerNode> _nodes = [];
 
+    private FakeTimeProvider? _fakeClock;
+
     protected ShiftedTimeProvider Time { get; } = new();
 
     protected ScriptedExecutor Executor { get; } = new();
@@ -142,7 +145,16 @@ public abstract class CheckEngineTest(PostgresFixture postgres) : IAsyncLifetime
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    protected DateTimeOffset Now => Time.GetUtcNow();
+    protected DateTimeOffset Now => Clock.GetUtcNow();
+
+    /// <summary>The real clock shifted by <see cref="Time"/>, or a fake one after <see cref="UseFakeClock"/>.</summary>
+    private TimeProvider Clock => _fakeClock ?? (TimeProvider)Time;
+
+    /// <summary>
+    /// From now on <see cref="Now"/> and every new node read a clock that only the test moves. For rules that depend on hour
+    /// or day boundaries: with the real clock they would depend on the minute the test runs in.
+    /// </summary>
+    protected FakeTimeProvider UseFakeClock(DateTimeOffset start) => _fakeClock = new FakeTimeProvider(start);
 
     public async ValueTask InitializeAsync()
     {
@@ -165,7 +177,7 @@ public abstract class CheckEngineTest(PostgresFixture postgres) : IAsyncLifetime
     protected WorkerNode NewNode(
         Dictionary<string, string?>? settings = null, ISecretProtector? protector = null, Action<IServiceCollection>? configure = null)
     {
-        var node = new WorkerNode(Database, Time, Executor, settings, protector, configure: configure);
+        var node = new WorkerNode(Database, Clock, Executor, settings, protector, configure: configure);
         _nodes.Add(node);
         return node;
     }
