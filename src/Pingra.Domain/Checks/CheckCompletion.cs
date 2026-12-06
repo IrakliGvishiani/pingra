@@ -19,7 +19,10 @@ public enum CompletionStatus
 
 /// <summary>
 /// What became of a result. The transition is only meaningful for a recorded one. SecretsBecameUnreadable is true for the
-/// first result of an episode.
+/// first result of an episode, SecretsReadableAgain for the result that ends one.
 /// </summary>
 public sealed record CheckCompletion(
-    CompletionStatus Status, StateTransition Transition = StateTransition.None, bool SecretsBecameUnreadable = false);
+    CompletionStatus Status,
+    StateTransition Transition = StateTransition.None,
+    bool SecretsBecameUnreadable = false,
+    bool SecretsReadableAgain = false);

@@ -20,6 +20,11 @@ public sealed class IncidentTracker(IIncidents incidents, AlertEnqueuer alerts)
             await alerts.EnqueueConfigurationErrorAsync(monitor, now, ct);
         }
 
+        if (completion.SecretsReadableAgain)
+        {
+            await alerts.EnqueueConfigurationFixedAsync(monitor, now, ct);
+        }
+
         if (!outcome.AffectsState)
         {
             return false;

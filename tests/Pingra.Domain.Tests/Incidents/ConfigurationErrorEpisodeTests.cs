@@ -52,6 +52,40 @@ public sealed class ConfigurationErrorEpisodeTests
         Assert.Equal(expected, string.Concat(checks.Select(c => Complete(monitor, Of(c), _now).SecretsBecameUnreadable ? '!' : '-')));
     }
 
+    /// <summary>"+" marks the result that ends an episode: the people who were told get an all-clear, once.</summary>
+    [Theory]
+    [InlineData("S", "-")]
+    [InlineData("CS", "-+")]
+    [InlineData("CCCS", "---+")]
+    [InlineData("CSS", "-+-")]
+    [InlineData("CF", "-+")]
+    [InlineData("CIS", "--+")]
+    [InlineData("CIIF", "---+")]
+    [InlineData("CSCS", "-+-+")]
+    [InlineData("SFSI", "----")]
+    [InlineData("ICII", "----")]
+    public void One_all_clear_for_each_episode_that_ends(string checks, string expected)
+    {
+        var monitor = NewMonitor();
+        Assert.Equal(expected, string.Concat(checks.Select(c => Complete(monitor, Of(c), _now).SecretsReadableAgain ? '+' : '-')));
+    }
+
+    [Fact]
+    public void A_result_of_old_settings_or_of_a_paused_monitor_does_not_end_an_episode()
+    {
+        var monitor = NewMonitor();
+        Complete(monitor, Unreadable, _now);
+        var version = monitor.SettingsVersion;
+        monitor.ReplaceHeaders([], _now);
+        typeof(Monitor).GetProperty(nameof(Monitor.LeaseOwner))!.SetValue(monitor, "w");
+        typeof(Monitor).GetProperty(nameof(Monitor.LeaseUntil))!.SetValue(monitor, _now.AddMinutes(1));
+        Assert.False(monitor.CompleteCheck("w", version, Of('S'), _now, 0).SecretsReadableAgain);
+
+        monitor.Pause(_now);
+        Assert.False(Complete(monitor, Of('S'), _now).SecretsReadableAgain);
+        Assert.NotNull(monitor.ConfigErrorNotifiedAt);
+    }
+
     [Fact]
     public void The_time_of_the_episode_is_kept_and_cleared()
     {

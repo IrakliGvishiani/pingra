@@ -14,6 +14,7 @@ public sealed class AlertEmail(WebOptions web)
         AlertEvent.Opened => Opened(to, payload),
         AlertEvent.Resolved => Resolved(to, payload),
         AlertEvent.ConfigurationError => ConfigurationError(to, payload),
+        AlertEvent.ConfigurationFixed => ConfigurationFixed(to, payload),
         AlertEvent.Test => Test(to, payload),
         _ => throw new ArgumentOutOfRangeException(nameof(alertEvent)),
     };
@@ -63,8 +64,22 @@ public sealed class AlertEmail(WebOptions web)
         return Compose(
             to,
             $"{monitor.Name} cannot be checked",
-            $"Pingra cannot read the secret settings of {monitor.Name}, so it is not checked. Please enter its secret headers again.",
+            $"Pingra cannot read the secret settings of {monitor.Name}, so it is not checked. Please enter its secret headers again. "
+            + "If that does not help, the key that protected them may be missing on the server: ask the people who run Pingra. "
+            + "You will get a separate message when the monitor is checked again.",
             [.. About(payload, monitor), ("Noticed", Utc(payload.CreatedAt))],
+            "View the monitor",
+            Link(payload, $"monitors/{monitor.Id}"));
+    }
+
+    private EmailMessage ConfigurationFixed(string to, AlertPayload payload)
+    {
+        var monitor = payload.Monitor ?? throw Incomplete();
+        return Compose(
+            to,
+            $"{monitor.Name} is checked again",
+            $"Pingra can read the secret settings of {monitor.Name} again, and the monitor is checked as before.",
+            [.. About(payload, monitor), ("Since", Utc(payload.CreatedAt))],
             "View the monitor",
             Link(payload, $"monitors/{monitor.Id}"));
     }

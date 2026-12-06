@@ -275,9 +275,9 @@ public sealed class Monitor : ITenantEntity
         }
 
         var transition = RecordCheck(outcome, now);
-        var becameUnreadable = TrackConfigurationError(outcome, now);
+        var (began, ended) = TrackConfigurationError(outcome, now);
         ScheduleNext(now, jitter);
-        return new CheckCompletion(CompletionStatus.Recorded, transition, becameUnreadable);
+        return new CheckCompletion(CompletionStatus.Recorded, transition, began, ended);
     }
 
     /// <summary>
@@ -309,23 +309,27 @@ public sealed class Monitor : ITenantEntity
         NextRunAt = now;
     }
 
-    /// <summary>True for the first result of an episode. Only a result of the target ends it, not another fault of ours.</summary>
-    private bool TrackConfigurationError(CheckOutcome outcome, DateTimeOffset now)
+    /// <summary>
+    /// Began: the first result of an episode. Ended: the result that ends one. Only a result of the target ends it, not another
+    /// fault of ours.
+    /// </summary>
+    private (bool Began, bool Ended) TrackConfigurationError(CheckOutcome outcome, DateTimeOffset now)
     {
         if (outcome.AffectsState)
         {
+            var ended = ConfigErrorNotifiedAt is not null;
             ConfigErrorNotifiedAt = null; // the target answered or failed, so the secrets could be read
-            return false;
+            return (false, ended);
         }
 
         if (outcome.Failure?.Type is not CheckErrorType.ConfigurationError)
         {
-            return false; // another fault of ours says nothing about the secrets
+            return (false, false); // another fault of ours says nothing about the secrets
         }
 
         var first = ConfigErrorNotifiedAt is null;
         ConfigErrorNotifiedAt ??= now;
-        return first;
+        return (first, false);
     }
 
     /// <summary>Rows that were saved before this rule existed stay readable, only changes are refused.</summary>

@@ -34,14 +34,21 @@ public sealed class AlertEnqueuer(IAlertOutbox outbox, IAlertAudience audience)
     }
 
     /// <summary>One message for each Owner and Admin. They are the ones who can enter a secret again and know the keys.</summary>
-    public async Task EnqueueConfigurationErrorAsync(Monitor monitor, DateTimeOffset now, CancellationToken ct)
+    public Task EnqueueConfigurationErrorAsync(Monitor monitor, DateTimeOffset now, CancellationToken ct) =>
+        EnqueueForManagersAsync(monitor, AlertEvent.ConfigurationError, now, ct);
+
+    /// <summary>The all-clear, to the Owners and Admins of now (who may differ from those told at the beginning).</summary>
+    public Task EnqueueConfigurationFixedAsync(Monitor monitor, DateTimeOffset now, CancellationToken ct) =>
+        EnqueueForManagersAsync(monitor, AlertEvent.ConfigurationFixed, now, ct);
+
+    private async Task EnqueueForManagersAsync(Monitor monitor, AlertEvent alertEvent, DateTimeOffset now, CancellationToken ct)
     {
         var organization = await audience.DescribeOrganizationAsync(ct);
         foreach (var userId in await audience.FindManagersAsync(ct))
         {
             var id = AlertDelivery.NewId(now);
-            var payload = AlertPayload.Write(id, AlertEvent.ConfigurationError, null, monitor, organization, now);
-            outbox.Add(AlertDelivery.ForConfigurationError(id, monitor, userId, payload, now));
+            var payload = AlertPayload.Write(id, alertEvent, null, monitor, organization, now);
+            outbox.Add(AlertDelivery.ForConfiguration(id, monitor, userId, alertEvent, payload, now));
         }
     }
 }

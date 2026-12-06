@@ -116,6 +116,19 @@ public sealed class AlertEmailTests
         var message = Build(AlertEvent.ConfigurationError, null, monitor);
         Assert.Equal("[Pingra] Payments cannot be checked", message.Subject);
         Assert.Contains($"View the monitor: https://pingra.example/o/acme/monitors/{monitor.Id}\n", message.TextBody, StringComparison.Ordinal);
+        Assert.Contains("enter its secret headers again", message.TextBody, StringComparison.Ordinal);
+        Assert.Contains("If that does not help", message.TextBody, StringComparison.Ordinal); // the key may be gone on the server
+        Assert.Contains("a separate message", message.TextBody, StringComparison.Ordinal); // an all-clear will come
+    }
+
+    [Fact]
+    public void The_all_clear_says_that_the_monitor_is_checked_again()
+    {
+        var monitor = NewMonitor();
+        var message = Build(AlertEvent.ConfigurationFixed, null, monitor);
+        Assert.Equal("[Pingra] Payments is checked again", message.Subject);
+        Assert.Contains("can read the secret settings of Payments again", message.TextBody, StringComparison.Ordinal);
+        Assert.Contains($"View the monitor: https://pingra.example/o/acme/monitors/{monitor.Id}\n", message.TextBody, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -133,7 +146,8 @@ public sealed class AlertEmailTests
         var monitor = NewMonitor(url: "https://example.com/pay?token=in-the-query&user=in-the-query");
         var messages = new[]
         {
-            Opened(monitor).Message, Resolved(TimeSpan.FromMinutes(1)), Build(AlertEvent.ConfigurationError, null, monitor), Build(AlertEvent.Test, null, null),
+            Opened(monitor).Message, Resolved(TimeSpan.FromMinutes(1)), Build(AlertEvent.ConfigurationError, null, monitor), Build(AlertEvent.ConfigurationFixed, null, monitor),
+            Build(AlertEvent.Test, null, null),
         };
         Assert.All(messages, m => Assert.All(
             new[] { "in-the-query", "?", "X-Token", "secret-cipher" },
@@ -156,5 +170,6 @@ public sealed class AlertEmailTests
         Assert.Throws<InvalidOperationException>(() => Build(AlertEvent.Opened, null, NewMonitor()));
         Assert.Throws<InvalidOperationException>(() => Build(AlertEvent.Resolved, NewIncident(NewMonitor()), NewMonitor()));
         Assert.Throws<InvalidOperationException>(() => Build(AlertEvent.ConfigurationError, null, null));
+        Assert.Throws<InvalidOperationException>(() => Build(AlertEvent.ConfigurationFixed, null, null));
     }
 }

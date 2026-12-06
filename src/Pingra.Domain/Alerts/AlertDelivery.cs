@@ -11,6 +11,9 @@ public enum AlertEvent
 
     /// <summary>Pingra cannot read the secret settings of a monitor. For Owners and Admins, not for channels.</summary>
     ConfigurationError,
+
+    /// <summary>The episode of a ConfigurationError ended: the monitor is checked again. For the same people.</summary>
+    ConfigurationFixed,
 }
 
 public enum DeliveryStatus
@@ -111,9 +114,15 @@ public sealed class AlertDelivery : ITenantEntity
         return delivery;
     }
 
-    public static AlertDelivery ForConfigurationError(Guid id, Monitor monitor, Guid userId, string payload, DateTimeOffset now)
+    /// <summary>A message about the secrets of a monitor (ConfigurationError or ConfigurationFixed) to one Owner or Admin.</summary>
+    public static AlertDelivery ForConfiguration(Guid id, Monitor monitor, Guid userId, AlertEvent alertEvent, string payload, DateTimeOffset now)
     {
-        var delivery = Create(id, monitor.OrganizationId, AlertEvent.ConfigurationError, payload, now);
+        if (alertEvent is not (AlertEvent.ConfigurationError or AlertEvent.ConfigurationFixed))
+        {
+            throw new ArgumentOutOfRangeException(nameof(alertEvent), alertEvent, "Only messages about secret settings go to a person.");
+        }
+
+        var delivery = Create(id, monitor.OrganizationId, alertEvent, payload, now);
         delivery.MonitorId = monitor.Id;
         delivery.RecipientUserId = userId;
         return delivery;

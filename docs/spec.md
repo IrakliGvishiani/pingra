@@ -112,7 +112,7 @@ erDiagram
 | `incidents` | id, monitor_id, organization_id, started_at, resolved_at, status (Open/Resolved), cause, failed_checks |
 | `alert_channels` | id, organization_id, type (Email/Webhook), name, target (email address, or scheme and host of a webhook), target_ciphertext (webhook URL, encrypted), signing_secret (encrypted), is_enabled, scope (AllMonitors/Selected), test_requested_at |
 | `monitor_alert_channels` | monitor_id, channel_id |
-| `alert_deliveries` (outbox) | id, organization_id, incident_id, channel_id, monitor_id, recipient_user_id, event (Opened/Resolved/Test/ConfigurationError), payload (jsonb), status (Pending/Sent/Failed/Dead), attempts, next_attempt_at, last_error (a code), lease_owner, lease_until, created_at, sent_at |
+| `alert_deliveries` (outbox) | id, organization_id, incident_id, channel_id, monitor_id, recipient_user_id, event (Opened/Resolved/Test/ConfigurationError/ConfigurationFixed), payload (jsonb), status (Pending/Sent/Failed/Dead), attempts, next_attempt_at, last_error (a code), lease_owner, lease_until, created_at, sent_at |
 | `api_keys` | id, organization_id, name, key_prefix, key_hash (SHA-256), scopes, created_by, created_at, last_used_at, revoked_at |
 | `status_pages` / `status_page_monitors` | id, organization_id, slug (unique across organizations), title, description, no_index, is_published, published_at, version, created_at, updated_at; status_page_id, monitor_id, organization_id, display_name, position (PK status_page_id, monitor_id) |
 | `audit_log` | organization_id, user_id, action, entity, entity_id, details, created_at (no foreign keys, like FinCore) |

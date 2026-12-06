@@ -543,8 +543,19 @@ public sealed class ConfigurationErrorNotificationTests(PostgresFixture postgres
 
         await CheckAsync(monitor, Success);
         Assert.Null((await ReadAsync(monitor)).ConfigErrorNotifiedAt);
-        await CheckAsync(monitor, Unreadable);
+        var fixedOnes = (await DeliveriesAsync()).Where(d => d.Event == AlertEvent.ConfigurationFixed).ToList();
+        Assert.Equal(new[] { owner, admin }.Order(), fixedOnes.Select(d => d.RecipientUserId!.Value).Order());
+        Assert.All(fixedOnes, d =>
+        {
+            Assert.Equal((monitor, DeliveryStatus.Pending, null, null), (d.MonitorId, d.Status, d.ChannelId, d.IncidentId));
+            using var json = JsonDocument.Parse(d.Payload);
+            Assert.Equal("ConfigurationFixed", json.RootElement.GetProperty("event").GetString());
+        });
+
+        await CheckAsync(monitor, Success); // no second all-clear
         Assert.Equal(4, (await DeliveriesAsync()).Count);
+        await CheckAsync(monitor, Unreadable);
+        Assert.Equal(6, (await DeliveriesAsync()).Count);
         Assert.Empty(await DeliveriesAsync(other));
     }
 
@@ -566,7 +577,19 @@ public sealed class ConfigurationErrorNotificationTests(PostgresFixture postgres
         Assert.Null((await ReadAsync(monitor)).ConfigErrorNotifiedAt);
         await CheckAsync(monitor, CheckOutcome.Broken);
         await CheckAsync(monitor, Unreadable);
-        Assert.Equal(2, (await DeliveriesAsync()).Count);
+        Assert.Equal(3, (await DeliveriesAsync()).Count); // the first message, its all-clear, the second
+    }
+
+    [Fact]
+    public async Task When_the_all_clear_cannot_be_written_the_episode_has_not_ended()
+    {
+        await NewMemberAsync("Owner");
+        var monitor = await NewMonitorAsync();
+        await CheckAsync(monitor, Unreadable);
+        await SqlAsync("ALTER TABLE alert_deliveries ADD CONSTRAINT refuse CHECK (false) NOT VALID");
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => CheckAsync(monitor, Success));
+        Assert.NotNull((await ReadAsync(monitor)).ConfigErrorNotifiedAt);
+        Assert.Equal(1, await CountAsync("check_results"));
     }
 
     [Fact]

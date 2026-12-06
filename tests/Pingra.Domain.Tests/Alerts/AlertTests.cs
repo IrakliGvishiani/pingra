@@ -216,14 +216,23 @@ public sealed class AlertDeliveryTests
         Assert.Equal((null, null, null), (delivery.IncidentId, delivery.MonitorId, delivery.RecipientUserId));
     }
 
-    [Fact]
-    public void A_configuration_error_goes_to_a_person_and_belongs_to_the_monitor()
+    [Theory]
+    [InlineData(AlertEvent.ConfigurationError)]
+    [InlineData(AlertEvent.ConfigurationFixed)]
+    public void A_message_about_secrets_goes_to_a_person_and_belongs_to_the_monitor(AlertEvent alertEvent)
     {
         var (monitor, user) = (NewMonitor(), Guid.CreateVersion7());
-        var delivery = AlertDelivery.ForConfigurationError(AlertDelivery.NewId(_now), monitor, user, "{}", _now);
-        Assert.Equal((monitor.Id, user, AlertEvent.ConfigurationError), (delivery.MonitorId, delivery.RecipientUserId, delivery.Event));
+        var delivery = AlertDelivery.ForConfiguration(AlertDelivery.NewId(_now), monitor, user, alertEvent, "{}", _now);
+        Assert.Equal((monitor.Id, user, alertEvent), (delivery.MonitorId, delivery.RecipientUserId, delivery.Event));
         Assert.Equal((null, null), (delivery.IncidentId, delivery.ChannelId));
     }
+
+    [Theory]
+    [InlineData(AlertEvent.Opened)]
+    [InlineData(AlertEvent.Resolved)]
+    [InlineData(AlertEvent.Test)]
+    public void Other_events_do_not_go_to_a_person(AlertEvent alertEvent) => Assert.Throws<ArgumentOutOfRangeException>(
+        () => AlertDelivery.ForConfiguration(AlertDelivery.NewId(_now), NewMonitor(), Guid.CreateVersion7(), alertEvent, "{}", _now));
 
     [Fact]
     public void The_payload_is_not_printed() => Assert.DoesNotContain(

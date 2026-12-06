@@ -42,6 +42,9 @@ receivers for idempotency.
 - An unreadable secret (`ConfigurationError`) is about Pingra and not about the target. It opens no incident. Owners and Admins get one
   message each when it begins (`monitors.config_error_notified_at`), without a channel. Only a result of
   the target ends the episode. An `InternalError` in between does not, otherwise alternating faults would send a message each time.
+- When an episode ends, the same group (the Owners and Admins of that moment) gets an all-clear, `ConfigurationFixed`, written in
+  the transaction that ends it. The first message says what to do (enter the secret headers again; if that does not help, the
+  encryption key may be missing on the server, ADR 0010) and that an all-clear will follow (phase 6, part B).
 
 ## Implementation notes (phase 4, part B)
 
