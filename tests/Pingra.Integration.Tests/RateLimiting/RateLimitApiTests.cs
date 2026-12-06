@@ -185,6 +185,23 @@ public sealed class RateLimitApiTests(ApiFixture fixture) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(A)).StatusCode);
     }
 
+    [Fact]
+    public async Task Retry_after_is_rounded_up_so_that_waiting_that_long_is_enough()
+    {
+        // 7 per minute: a token comes back every 8.57 seconds.
+        await StartAsync(new() { ["RateLimiting:AuthPerMinute"] = "7" });
+        for (var i = 0; i < 7; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(A)).StatusCode);
+        }
+
+        await AssertLimitedAsync(await LoginAsync(A), limit: 7, retryAfterSeconds: 9);
+        _time.Offset = TimeSpan.FromSeconds(8);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(A)).StatusCode);
+        _time.Offset = TimeSpan.FromSeconds(9);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(A)).StatusCode);
+    }
+
     public static TheoryData<string> AuthEndpoints => new()
     {
         "/api/v1/auth/register", "/api/v1/auth/confirm-email", "/api/v1/auth/resend-confirmation", "/api/v1/auth/login",
