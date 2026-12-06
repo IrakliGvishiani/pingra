@@ -1,4 +1,5 @@
 using Pingra.Infrastructure;
+using Pingra.Infrastructure.Logging;
 using Pingra.Infrastructure.Alerts;
 using Pingra.Infrastructure.Checks;
 using Pingra.Infrastructure.Hosting;
@@ -34,7 +35,8 @@ builder.Services.AddSerilog((services, logger) => logger
     .Enrich.FromLogContext()
     .Enrich.With<Pingra.Infrastructure.Logging.SecretScrubber>()
     .Enrich.WithProperty("Application", "Pingra.Worker")
-    .Enrich.WithProperty("WorkerId", services.GetRequiredService<WorkerIdentity>().Id));
+    .Enrich.WithProperty("WorkerId", services.GetRequiredService<WorkerIdentity>().Id)
+    .WriteTo.Console(LogFormat.For(builder.Environment, "[{Timestamp:HH:mm:ss} {Level:u3}] [{WorkerId}] {SourceContext}: {Message:lj}{NewLine}{Exception}")));
 
 var app = builder.Build();
 app.EnsureNoDevelopmentPlaceholders();

@@ -11,6 +11,7 @@ using Pingra.Api.RateLimiting;
 using Pingra.Api.StatusPages;
 using Pingra.Application;
 using Pingra.Infrastructure;
+using Pingra.Infrastructure.Logging;
 using Pingra.Infrastructure.Checks;
 using Pingra.Infrastructure.Persistence;
 using Pingra.Infrastructure.Security;
@@ -24,7 +25,8 @@ builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Services(services)
     .Enrich.FromLogContext()
     .Enrich.With<Pingra.Infrastructure.Logging.SecretScrubber>()
-    .Enrich.WithProperty("Application", "Pingra.Api"));
+    .Enrich.WithProperty("Application", "Pingra.Api")
+    .WriteTo.Console(LogFormat.For(builder.Environment, "[{Timestamp:HH:mm:ss} {Level:u3}] [{CorrelationId}] {SourceContext}: {Message:lj}{NewLine}{Exception}")));
 
 builder.Services.AddPingraProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
