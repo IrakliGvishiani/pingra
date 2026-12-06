@@ -227,6 +227,25 @@ dotnet ef migrations list --project src/Pingra.Infrastructure --startup-project 
 With `Database:ApplyMigrationsOnStartup` off (the default), run `database update` (or a migration bundle)
 as an explicit deployment step. A test fails if the model has changes without a migration.
 
+### Database roles
+
+The API and the Worker connect as a login in the role `pingra_app`, which owns nothing, so row level security keeps every
+query inside its tenant ([ADR 0020](docs/adr/0020-row-level-security.md)). Migrations run as the owner of the tables:
+
+- `Database:ConnectionString`: the application login (Compose: `PINGRA_APP_DB_USER` / `PINGRA_APP_DB_PASSWORD`).
+- `Database:MigrationConnectionString`: the owner (Compose: `POSTGRES_USER`). Empty: migrations use `ConnectionString`.
+
+Compose creates the login when the PostgreSQL volume is new (`deploy/postgres/10-app-role.sh`). For a volume that already
+exists, create it once (the migration creates `pingra_app` and its privileges):
+
+```bash
+docker compose exec postgres psql -U pingra -d pingra -c "CREATE ROLE pingra_app NOLOGIN" # skip if it exists
+docker compose exec postgres psql -U pingra -d pingra \n  -c "CREATE ROLE pingra_app_user LOGIN IN ROLE pingra_app PASSWORD '<the value of PINGRA_APP_DB_PASSWORD>'"
+```
+
+`dotnet run` with `appsettings.Development.json` still connects as the owner: it works, without the protection of the
+policies.
+
 ## Configuration and secrets
 
 - Options classes bind the `Database`, `Redis`, `Jwt`, `Auth`, `Email`, `Web`, `Checks`, `Alerts`, `Worker`, `PublicStatus` and `RateLimiting` sections and are validated at startup.

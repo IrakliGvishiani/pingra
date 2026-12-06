@@ -11,6 +11,12 @@ public sealed class DatabaseOptions
     [Required]
     public string ConnectionString { get; set; } = string.Empty;
 
+    /// <summary>
+    /// For migrations only: the owner of the tables (ADR 0020). The application itself connects with <see cref="ConnectionString"/>,
+    /// a login in the role pingra_app, so that row level security applies to it. Empty: migrations use ConnectionString.
+    /// </summary>
+    public string? MigrationConnectionString { get; set; }
+
     /// <summary>Apply pending migrations when the API starts. Off unless enabled explicitly.</summary>
     public bool ApplyMigrationsOnStartup { get; set; }
 }

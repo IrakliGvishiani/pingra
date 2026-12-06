@@ -8,6 +8,7 @@ using Pingra.Application.Organizations;
 using Pingra.Application.Security;
 using Pingra.Infrastructure.Health;
 using Pingra.Infrastructure.Persistence;
+using Pingra.Infrastructure.Persistence.RowSecurity;
 using Pingra.Infrastructure.Redis;
 using Pingra.Infrastructure.Security;
 using StackExchange.Redis;
@@ -30,8 +31,11 @@ public static class DependencyInjection
         services.TryAddScoped<ICurrentUser, AnonymousUser>();
         services.TryAddScoped<IPresentedInvitation, PresentedInvitation>();
 
-        services.AddDbContext<PingraDbContext>((sp, options) =>
-            options.UsePingraPostgres(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
+        services.TryAddScoped<SystemAccess>();
+        services.TryAddScoped<RowSecuritySession>();
+        services.AddDbContext<PingraDbContext>((sp, options) => options
+            .UsePingraPostgres(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString)
+            .AddInterceptors(sp.GetRequiredService<RowSecuritySession>()));
 
         return services;
     }

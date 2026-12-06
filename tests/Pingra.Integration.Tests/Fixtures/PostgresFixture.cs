@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -12,11 +13,33 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <summary>Same major version as docker-compose.yml.</summary>
     public const string Image = "postgres:19-alpine";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image).Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image)
+        .WithCommand("-c", "max_connections=150") // two pools per test database since ADR 0020: the owner's and the app's
+        .Build();
 
     public string ConnectionString => _container.GetConnectionString();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    /// <summary>Login of the application (ADR 0020): a member of pingra_app, not an owner of the tables, so row level security applies.</summary>
+    public const string AppLogin = "pingra_test_app";
+
+    /// <summary>Made up for each run: no password is written down anywhere.</summary>
+    private static readonly string AppSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+
+    public async ValueTask InitializeAsync()
+    {
+        await _container.StartAsync();
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        // The group role is created by the migration as well; here first, so that the login can join it.
+        await using var command = new NpgsqlCommand(
+            $"CREATE ROLE pingra_app NOLOGIN; CREATE ROLE {AppLogin} LOGIN IN ROLE pingra_app PASSWORD '{AppSecret}'",
+            connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The same database, as the application connects to it: through the app login instead of the owner.</summary>
+    public static string AppConnectionString(string database) =>
+        new NpgsqlConnectionStringBuilder(database) { Username = AppLogin, Password = AppSecret }.ConnectionString;
 
     public async ValueTask DisposeAsync() => await _container.DisposeAsync();
 
@@ -31,7 +54,8 @@ public sealed class PostgresFixture : IAsyncLifetime
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+        // Idle connections close after seconds, not minutes: hundreds of test databases share one server.
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name, ConnectionIdleLifetime = 2, ConnectionPruningInterval = 1 }.ConnectionString;
     }
 }
 

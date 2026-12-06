@@ -28,3 +28,8 @@ Use one database with a shared schema. Every tenant table carries `organization_
 - Platform-admin and background jobs that work across tenants need an explicit, audited way to bypass the
   filters.
 - Noisy neighbours share resources; plan limits (monitors, minimum interval) keep this under control.
+
+## Amendment (2026-12-06)
+
+Row level security in PostgreSQL now sits below the query filters, and the application connects as a role that owns nothing
+([ADR 0020](0020-row-level-security.md)). The filters stay as the first line.

@@ -10,7 +10,9 @@
 name: pingra
 
 # GSS encryption is disabled because Kerberos is not used and the .NET images do not ship libgssapi.
-x-db-connection: &db-connection "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pingra};Username=${POSTGRES_USER:-pingra};Password=${POSTGRES_PASSWORD:-pingra_dev_change_me};Gss Encryption Mode=Disable"
+# The API and the Worker connect as a login of pingra_app, under row level security; migrations as the owner (ADR 0020).
+x-db-connection: &db-connection "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pingra};Username=${PINGRA_APP_DB_USER:-pingra_app_user};Password=${PINGRA_APP_DB_PASSWORD:-pingra_app_dev_change_me};Gss Encryption Mode=Disable"
+x-db-owner-connection: &db-owner-connection "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pingra};Username=${POSTGRES_USER:-pingra};Password=${POSTGRES_PASSWORD:-pingra_dev_change_me};Gss Encryption Mode=Disable"
 
 services:
   postgres:
@@ -19,11 +21,15 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-pingra}
       POSTGRES_USER: ${POSTGRES_USER:-pingra}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pingra_dev_change_me}
+      PINGRA_APP_DB_USER: ${PINGRA_APP_DB_USER:-pingra_app_user}
+      PINGRA_APP_DB_PASSWORD: ${PINGRA_APP_DB_PASSWORD:-pingra_app_dev_change_me}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       # PostgreSQL 18+ images keep data under /var/lib/postgresql/<major>/docker.
       - postgres-data:/var/lib/postgresql
+      # Creates the login of the application when the volume is new (ADR 0020).
+      - ./deploy/postgres/10-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
@@ -71,6 +77,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${API_ENVIRONMENT:-Development}
       Database__ConnectionString: *db-connection
+      Database__MigrationConnectionString: *db-owner-connection
       Database__ApplyMigrationsOnStartup: "true"
       Redis__ConnectionString: "redis:6379"
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-pingra_dev_change_me_jwt_signing_key_for_local_use_only}

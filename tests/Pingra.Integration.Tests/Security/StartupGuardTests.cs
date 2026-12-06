@@ -26,7 +26,8 @@ public sealed class StartupGuardTests(ApiFixture fixture)
     [Fact]
     public async Task Api_refuses_a_placeholder_connection_string_outside_Development()
     {
-        await using var factory = await fixture.CreateFactoryAsync("Production", databaseConnectionString: DevDatabase);
+        await using var factory = await fixture.CreateFactoryAsync(
+            "Production", databaseConnectionString: DevDatabase, settings: new() { ["Database:ConnectionString"] = DevDatabase });
         var ex = Assert.Throws<InvalidOperationException>(() => factory.Server);
         Assert.Contains("Database:ConnectionString", ex.Message, StringComparison.Ordinal);
     }

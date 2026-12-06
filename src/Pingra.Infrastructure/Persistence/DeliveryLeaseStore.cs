@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pingra.Infrastructure.Persistence.RowSecurity;
 using Pingra.Application.Alerts;
 using Pingra.Domain.Alerts;
 
@@ -8,11 +9,12 @@ namespace Pingra.Infrastructure.Persistence;
 /// Raw SQL on purpose, for the same reasons as <see cref="LeaseStore"/>: EF has no SKIP LOCKED, and the outbox spans all
 /// tenants. It returns ids and times only.
 /// </summary>
-internal sealed class DeliveryLeaseStore(PingraDbContext db, RetrySchedule schedule) : IDeliveryLeases, IDeliveryLock
+internal sealed class DeliveryLeaseStore(PingraDbContext db, RetrySchedule schedule, SystemAccess system) : IDeliveryLeases, IDeliveryLock
 {
     public async Task<IReadOnlyList<ClaimedDelivery>> ClaimAsync(
         string workerId, int limit, DateTimeOffset now, TimeSpan lease, CancellationToken ct)
     {
+        using var _ = system.Open();
         await RecordCrashesAsync(now, ct);
         return await db.Database.SqlQuery<ClaimedDelivery>(
             $"""
@@ -61,8 +63,11 @@ internal sealed class DeliveryLeaseStore(PingraDbContext db, RetrySchedule sched
     public async Task<bool> LockAsync(Guid deliveryId, CancellationToken ct) =>
         (await db.Database.SqlQuery<int>($"""SELECT 1 AS "Value" FROM alert_deliveries WHERE id = {deliveryId} FOR UPDATE""").ToListAsync(ct)).Count == 1;
 
-    public Task<int> ReleaseAllAsync(string workerId, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"UPDATE alert_deliveries SET lease_owner = NULL, lease_until = NULL WHERE lease_owner = {workerId}", ct);
+    public async Task<int> ReleaseAllAsync(string workerId, CancellationToken ct)
+    {
+        using var _ = system.Open();
+        return await db.Database.ExecuteSqlAsync($"UPDATE alert_deliveries SET lease_owner = NULL, lease_until = NULL WHERE lease_owner = {workerId}", ct);
+    }
 }
 
 internal sealed class DeliveryStore(PingraDbContext db) : IDeliveries

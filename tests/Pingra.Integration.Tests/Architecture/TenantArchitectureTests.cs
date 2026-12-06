@@ -27,7 +27,12 @@ public sealed partial class TenantModelTests
 
     // Raw SQL is not covered by query filters. RowLocks returns no data; the health check runs SELECT 1.
     // LeaseStore and DeliveryLeaseStore return ids and times across tenants (SKIP LOCKED), never content.
-    private static readonly string[] _rawSqlAllowed = ["RowLocks.cs", "PostgresHealthCheck.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs"];
+    // RowSecuritySession sends only set_config with the settings of the scope (ADR 0020).
+    private static readonly string[] _rawSqlAllowed = ["RowLocks.cs", "PostgresHealthCheck.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs", "RowSecuritySession.cs"];
+
+    // The way past row level security (ADR 0020): the same cross-tenant reads that skip the query filters, and nothing else.
+    private static readonly string[] _systemAccessAllowed =
+        ["SystemAccess.cs", "RowSecuritySession.cs", "DependencyInjection.cs", "ApiKeyStores.cs", "PublicStatusReader.cs", "TenantDirectory.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs"];
 
     private static PingraDbContext CreateContext()
     {
@@ -97,6 +102,9 @@ public sealed partial class TenantModelTests
     public void Raw_sql_is_not_used() => AssertOnlyIn(RawSqlPattern(), _rawSqlAllowed);
 
     [Fact]
+    public void Only_named_classes_pass_by_row_level_security() => AssertOnlyIn(SystemAccessPattern(), _systemAccessAllowed);
+
+    [Fact]
     public void Only_named_classes_act_in_a_tenant_without_a_user() => AssertOnlyIn(SystemTenantPattern(), _systemTenantAllowed);
 
     private static void AssertFiltered(string? filter, string entity) =>
@@ -138,6 +146,9 @@ public sealed partial class TenantModelTests
 
     [GeneratedRegex(@"IgnoreQueryFilters")]
     private static partial Regex BypassPattern();
+
+    [GeneratedRegex(@"\bSystemAccess\b")]
+    private static partial Regex SystemAccessPattern();
 
     [GeneratedRegex(@"EnterAsSystem")]
     private static partial Regex SystemTenantPattern();

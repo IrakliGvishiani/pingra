@@ -98,7 +98,8 @@ public sealed class WorkerNode : IAsyncDisposable
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Database:ConnectionString"] = database,
+                ["Database:ConnectionString"] = PostgresFixture.AppConnectionString(database), // under row level security (ADR 0020)
+                ["Database:MigrationConnectionString"] = database,
                 ["Checks:PollInterval"] = "00:00:00.050",
                 ["Checks:ShutdownGracePeriod"] = "00:00:02",
                 ["Alerts:PollInterval"] = "00:00:00.050",

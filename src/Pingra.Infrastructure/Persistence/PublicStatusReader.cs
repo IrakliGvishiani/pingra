@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pingra.Infrastructure.Persistence.RowSecurity;
 using Pingra.Application.Common;
 using Pingra.Application.StatusPages;
 using Pingra.Domain.Analytics;
@@ -12,7 +13,7 @@ namespace Pingra.Infrastructure.Persistence;
 /// by its slug, in status_pages only, returning no content. Everything else is read after entering the organization of
 /// that page, so the filters keep every row of other organizations out. Only public fields leave this class.
 /// </summary>
-internal sealed class PublicStatusReader(PingraDbContext db, ICurrentTenant tenant, TimeProvider timeProvider) : IPublicStatusReader
+internal sealed class PublicStatusReader(PingraDbContext db, ICurrentTenant tenant, SystemAccess system, TimeProvider timeProvider) : IPublicStatusReader
 {
     public const int Days = 90;
     public const int MaxIncidents = 50;
@@ -20,6 +21,7 @@ internal sealed class PublicStatusReader(PingraDbContext db, ICurrentTenant tena
     public async Task<PublishedPage?> FindPublishedAsync(string slug, CancellationToken ct)
     {
         var key = StatusPageSlug.FromStorage(slug);
+        using var _ = system.Open();
         return await db.StatusPages.IgnoreQueryFilters().AsNoTracking().Where(p => p.IsPublished && p.Slug == key)
             .Select(p => new PublishedPage(p.Id, p.OrganizationId, p.Version))
             .SingleOrDefaultAsync(ct);

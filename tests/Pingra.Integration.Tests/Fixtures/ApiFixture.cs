@@ -65,7 +65,9 @@ public sealed class PingraApiFactory(
         builder.UseEnvironment(environment);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Database:ConnectionString"] = databaseConnectionString,
+            // As in production (ADR 0020): the API as a login of pingra_app under row level security, migrations as the owner.
+            ["Database:ConnectionString"] = PostgresFixture.AppConnectionString(databaseConnectionString),
+            ["Database:MigrationConnectionString"] = databaseConnectionString,
             ["Redis:ConnectionString"] = redisConnectionString,
             ["Jwt:SigningKey"] = jwtSigningKey,
             ["Secrets:Encryption:ActiveKeyId"] = "test",

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pingra.Infrastructure.Persistence.RowSecurity;
 using Pingra.Application.ApiKeys;
 using Pingra.Domain.ApiKeys;
 
@@ -20,10 +21,15 @@ internal sealed class ApiKeyStore(PingraDbContext db) : IApiKeys
 /// The one lookup of a key before its organization is known: by the unique, non-secret prefix and nothing else (ADR 0018).
 /// An architecture test checks that this is the only filter bypass in this file.
 /// </summary>
-internal sealed class ApiKeyDirectory(PingraDbContext db) : IApiKeyDirectory
+internal sealed class ApiKeyDirectory(PingraDbContext db, SystemAccess system) : IApiKeyDirectory
 {
-    public Task<ApiKey?> FindByPrefixAsync(string prefix, CancellationToken ct) =>
-        db.ApiKeys.IgnoreQueryFilters().SingleOrDefaultAsync(k => k.Prefix == prefix, ct);
+    public async Task<ApiKey?> FindByPrefixAsync(string prefix, CancellationToken ct)
+    {
+        using (system.Open())
+        {
+            return await db.ApiKeys.IgnoreQueryFilters().SingleOrDefaultAsync(k => k.Prefix == prefix, ct);
+        }
+    }
 }
 
 /// <summary>Inside the tenant of a verified key: the organization filter applies.</summary>
