@@ -1,0 +1,14 @@
+# Prometheus of the "observability" profile (C3). Scrapes the management port of the API and the Worker inside the network
+# of compose; that port is never published. With more than one worker, add their addresses here (or use service discovery).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: pingra-api
+    static_configs:
+      - targets: ["api:8081"]
+
+  - job_name: pingra-worker
+    static_configs:
+      - targets: ["worker:8081"]

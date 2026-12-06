@@ -29,10 +29,13 @@ public sealed class CheckMetrics
     {
         var meter = meters.Create(MeterName);
         _completed = meter.CreateCounter<long>("pingra.checks.completed", description: "Checks that ended, by outcome (up or the type of the failure).");
-        _duration = meter.CreateHistogram<double>("pingra.checks.duration", unit: "s", description: "How long a check took, by outcome.");
-        _startDelay = meter.CreateHistogram<double>(
-            "pingra.checks.start_delay", unit: "s", description: "How long after it was due a check started: claim lag and queueing.");
+        _duration = meter.CreateHistogram("pingra.checks.duration", "s", "How long a check took, by outcome.", tags: null, Buckets(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60));
+        _startDelay = meter.CreateHistogram(
+            "pingra.checks.start_delay", "s", "How long after it was due a check started: claim lag and queueing.", tags: null, Buckets(0.1, 0.5, 1, 2, 5, 10, 30, 60, 300));
     }
+
+    /// <summary>In seconds: the default buckets of OpenTelemetry are for milliseconds.</summary>
+    private static InstrumentAdvice<double> Buckets(params double[] boundaries) => new() { HistogramBucketBoundaries = boundaries };
 
     public void Started(TimeSpan delay) => _startDelay.Record(Math.Max(0, delay.TotalSeconds));
 

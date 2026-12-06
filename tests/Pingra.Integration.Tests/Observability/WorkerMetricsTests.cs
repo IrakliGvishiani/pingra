@@ -10,6 +10,7 @@ using Pingra.Integration.Tests.RateLimiting;
 using Pingra.Integration.Tests.Worker;
 using Pingra.Worker;
 using Pingra.Worker.Checks;
+using Pingra.Worker.Observability;
 
 namespace Pingra.Integration.Tests.Observability;
 
@@ -40,6 +41,29 @@ public sealed class CheckMetricsTests(PostgresFixture postgres) : CheckEngineTes
         Assert.Single(log.Values("pingra.checks.duration", "outcome=up"));
         Assert.Single(log.Values("pingra.checks.duration", "outcome=unexpected_status"));
         Assert.Equal([4d, 2d], log.Values("pingra.checks.start_delay"));
+    }
+
+    /// <summary>The default buckets of OpenTelemetry are for milliseconds: in seconds, everything would land in the first one.</summary>
+    [Fact]
+    public void Durations_have_buckets_for_seconds()
+    {
+        using var factory = new TestMeterFactory();
+        var histograms = new List<Histogram<double>>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, factory) && instrument is Histogram<double> histogram)
+            {
+                histograms.Add(histogram);
+            }
+        };
+        listener.Start();
+
+        _ = new CheckMetrics(factory);
+
+        Assert.Equal(2, histograms.Count);
+        Assert.All(histograms, h => Assert.True(
+            h.Advice?.HistogramBucketBoundaries is { Count: >= 8 } b && b[0] <= 0.1 && b[^1] >= 60, $"{h.Name} has no buckets for seconds"));
     }
 }
 

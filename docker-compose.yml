@@ -4,6 +4,7 @@
 #   docker compose --profile app up -d --build  infrastructure plus api, worker and demo-target
 #   docker compose --profile app down           stop everything (add -v to delete the data volumes)
 #   docker compose --profile app --profile web up -d --build   also the built web client behind nginx (port 8088)
+#   docker compose --profile app --profile observability up -d   also Prometheus and Grafana (ports 9090, 3000)
 #
 # Every value comes from the environment (or a git-ignored .env file, see .env.example).
 # The defaults are local-only placeholders. All ports are bound to 127.0.0.1.
@@ -77,6 +78,9 @@ services:
     image: pingra-api:local
     environment:
       ASPNETCORE_ENVIRONMENT: ${API_ENVIRONMENT:-Development}
+      # 8081 is the management port (health details, metrics; C1, C2): only inside this network, never published.
+      ASPNETCORE_HTTP_PORTS: "8080;8081"
+      Management__Port: "8081"
       Database__ConnectionString: *db-connection
       Database__MigrationConnectionString: *db-owner-connection
       Database__ApplyMigrationsOnStartup: "true"
@@ -148,6 +152,43 @@ services:
       Sink__Secret: ${SINK_SECRET:-}
     ports:
       - "127.0.0.1:${DEMO_TARGET_PORT:-5090}:8080"
+    restart: unless-stopped
+
+  # Prometheus and Grafana with a provisioned dashboard (C3): docker compose --profile app --profile observability up -d.
+  # Grafana on http://localhost:${GRAFANA_PORT:-3000} (admin / GRAFANA_ADMIN_PASSWORD), Prometheus on port ${PROMETHEUS_PORT:-9090}.
+  # Their data is not kept: a demo, not a monitoring setup.
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.8.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    mem_limit: 256m
+    restart: unless-stopped
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:12.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-grafana_dev_change_me}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/pingra.json
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+    mem_limit: 256m
     restart: unless-stopped
 
   # The built web client behind nginx, with its security headers (ADR 0021). A profile of its own, because building it takes
