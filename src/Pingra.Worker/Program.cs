@@ -20,6 +20,7 @@ builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
     .ReadFrom.Services(services)
     .Enrich.FromLogContext()
+    .Enrich.With<Pingra.Infrastructure.Logging.SecretScrubber>()
     .Enrich.WithProperty("Application", "Pingra.Worker")
     .Enrich.WithProperty("WorkerId", services.GetRequiredService<WorkerIdentity>().Id));
 
