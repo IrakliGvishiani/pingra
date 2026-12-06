@@ -105,6 +105,24 @@ public sealed class RowSecuritySessionTests(PostgresFixture postgres) : IAsyncLi
     }
 
     [Fact]
+    public async Task A_scope_that_opens_again_does_not_trust_what_another_scope_left_on_the_pooled_connection()
+    {
+        await using var first = _services.CreateAsyncScope();
+        first.ServiceProvider.GetRequiredService<ICurrentTenant>().Enter(_a, OrganizationRole.Owner);
+        Assert.Equal(1, await CountMonitorsAsync(first)); // tenant A sent; the connection goes back to the pool
+
+        await using (var second = _services.CreateAsyncScope())
+        {
+            using (second.ServiceProvider.GetRequiredService<SystemAccess>().Open())
+            {
+                Assert.Equal(2, await CountMonitorsAsync(second)); // the same physical connection, now with system access
+            }
+        }
+
+        Assert.Equal(1, await CountMonitorsAsync(first)); // the first scope gets it back and must send tenant A again
+    }
+
+    [Fact]
     public async Task On_a_connection_that_stays_open_the_settings_follow_the_tenant_and_the_system_access()
     {
         await using var scope = _services.CreateAsyncScope();
