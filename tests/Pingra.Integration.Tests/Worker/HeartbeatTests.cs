@@ -118,4 +118,16 @@ public sealed class HeartbeatTests(PostgresFixture postgres)
         var stale = await CheckAsync<OwnHeartbeatHealthCheck>(node.Services);
         Assert.Equal((HealthStatus.Unhealthy, "The heartbeat is too old"), (stale.Status, stale.Description));
     }
+
+    [Fact]
+    public async Task A_heartbeat_that_was_not_written_does_not_count()
+    {
+        var database = await postgres.CreateDatabaseAsync(Ct); // without the tables
+        await using var node = new WorkerNode(database, _time, new ScriptedExecutor());
+
+        await Assert.ThrowsAnyAsync<Exception>(() => node.Services.GetRequiredService<HeartbeatRun>().ExecuteAsync(Ct));
+
+        var result = await CheckAsync<OwnHeartbeatHealthCheck>(node.Services);
+        Assert.Equal((HealthStatus.Unhealthy, "No heartbeat yet"), (result.Status, result.Description));
+    }
 }
