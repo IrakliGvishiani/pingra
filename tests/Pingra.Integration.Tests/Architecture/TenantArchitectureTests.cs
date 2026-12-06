@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pingra.Api.Auth;
 using Pingra.Api.Organizations;
 using Pingra.Application.Common;
 using Pingra.Application.Organizations;
+using Pingra.Domain.ApiKeys;
 using Pingra.Domain.Common;
 using Pingra.Domain.Organizations;
 using Pingra.Infrastructure.Persistence;
@@ -17,10 +19,11 @@ public sealed partial class TenantModelTests
 {
     // Production code that may bypass the filters. Worker code paths are added here by name when they exist.
     // TenantDirectory: ids and times across tenants for the jobs of the Worker, and whether an unconfirmed user belongs anywhere.
-    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs", "PublicStatusReader.cs"];
+    // ApiKeyStores: the lookup of a presented key by its prefix, before its organization is known (ADR 0018).
+    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs", "PublicStatusReader.cs", "ApiKeyStores.cs"];
 
     // Who may act in a tenant without a user. Abstractions.cs defines it, the jobs of the Worker use it.
-    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs", "PublicStatusReader.cs"];
+    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs", "PublicStatusReader.cs", "AuthenticateApiKey.cs"];
 
     // Raw SQL is not covered by query filters. RowLocks returns no data; the health check runs SELECT 1.
     // LeaseStore and DeliveryLeaseStore return ids and times across tenants (SKIP LOCKED), never content.
@@ -42,7 +45,7 @@ public sealed partial class TenantModelTests
             .ToList();
 
         Assert.Equal(
-            ["AlertChannel", "AlertDelivery", "AuditLogEntry", "CheckResult", "CheckRollup", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember", "StatusPage", "StatusPageMonitor"],
+            ["AlertChannel", "AlertDelivery", "ApiKey", "AuditLogEntry", "CheckResult", "CheckRollup", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember", "StatusPage", "StatusPageMonitor"],
             candidates.Select(t => t.ClrType.Name).Order(StringComparer.Ordinal));
         Assert.All(candidates, type =>
         {
@@ -73,6 +76,21 @@ public sealed partial class TenantModelTests
         Assert.Single(BypassPattern().Matches(source));
         Assert.Single(PublishedPageLookupPattern().Matches(source));
         Assert.Single(SystemTenantPattern().Matches(source));
+    }
+
+    /// <summary>A presented key is found by its non-secret prefix and nothing else; the tenant is entered only after the secret matched.</summary>
+    [Fact]
+    public void Api_keys_are_looked_up_across_organizations_once_and_only_by_prefix()
+    {
+        var source = File.ReadAllText(SourceFile("ApiKeyStores.cs"));
+        Assert.Single(BypassPattern().Matches(source));
+        Assert.Single(KeyLookupPattern().Matches(source));
+
+        var authentication = File.ReadAllText(SourceFile("AuthenticateApiKey.cs"));
+        Assert.Single(SystemTenantPattern().Matches(authentication));
+        Assert.True(
+            authentication.IndexOf("ApiKeyVerdict.WrongSecret", StringComparison.Ordinal) < authentication.IndexOf("EnterAsSystem", StringComparison.Ordinal),
+            "The tenant must be entered only after the secret was verified.");
     }
 
     [Fact]
@@ -115,6 +133,9 @@ public sealed partial class TenantModelTests
     [GeneratedRegex(@"StatusPages\s*\.IgnoreQueryFilters\(\)[^;]*\.Where\(p => p\.IsPublished && p\.Slug == ")]
     private static partial Regex PublishedPageLookupPattern();
 
+    [GeneratedRegex(@"ApiKeys\.IgnoreQueryFilters\(\)\.SingleOrDefaultAsync\(k => k\.Prefix == prefix, ct\)")]
+    private static partial Regex KeyLookupPattern();
+
     [GeneratedRegex(@"IgnoreQueryFilters")]
     private static partial Regex BypassPattern();
 
@@ -137,6 +158,26 @@ public sealed class EndpointArchitectureTests(AccountsFixture fixture)
         "/api/v1/public/status/{slug}", // published status pages, read model of public fields only
     ];
 
+    // The only endpoints that accept API keys, with the scope each needs (docs/role-matrix.md, ADR 0018). Everything else refuses a
+    // key before the database is asked. Adding an endpoint here is a decision, not a side effect.
+    private static readonly string[] _apiKeyEndpoints =
+    [
+        "GET {org}/monitors monitors:read",
+        "POST {org}/monitors monitors:write",
+        "GET {org}/monitors/{monitorId:guid} monitors:read",
+        "PATCH {org}/monitors/{monitorId:guid} monitors:write",
+        "DELETE {org}/monitors/{monitorId:guid} monitors:write",
+        "POST {org}/monitors/{monitorId:guid}/pause monitors:write",
+        "POST {org}/monitors/{monitorId:guid}/resume monitors:write",
+        "POST {org}/monitors/{monitorId:guid}/check-now monitors:write",
+        "GET {org}/monitors/{monitorId:guid}/results results:read",
+        "GET {org}/monitors/{monitorId:guid}/stats results:read",
+        "GET {org}/monitors/{monitorId:guid}/chart results:read",
+        "GET {org}/chart-summary results:read",
+        "GET {org}/incidents incidents:read",
+        "GET {org}/incidents/{incidentId:guid} incidents:read",
+    ];
+
     private List<RouteEndpoint> Endpoints() =>
         [.. fixture.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/", StringComparison.Ordinal))];
@@ -148,6 +189,27 @@ public sealed class EndpointArchitectureTests(AccountsFixture fixture)
             .Where(e => e.Metadata.GetMetadata<IAuthorizeData>() is null)
             .Select(e => e.RoutePattern.RawText!.TrimEnd('/'));
         Assert.Equal(_anonymous.Order(StringComparer.Ordinal), open.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Only_the_listed_endpoints_accept_api_keys_and_each_also_checks_the_organization()
+    {
+        var policies = fixture.Factory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+        var accepting = Endpoints().Where(e => e.Metadata.GetMetadata<ApiKeyAccess>() is not null).ToList();
+
+        Assert.Equal(
+            _apiKeyEndpoints.Order(StringComparer.Ordinal),
+            accepting.Select(e => string.Join(
+                    ' ',
+                    e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()!.HttpMethods.Single(),
+                    e.RoutePattern.RawText!.TrimEnd('/').Replace("/api/v1/organizations/{orgId:guid}", "{org}", StringComparison.Ordinal),
+                    ApiKeyScopes.Name(e.Metadata.GetMetadata<ApiKeyAccess>()!.Scope)))
+                .Order(StringComparer.Ordinal));
+        foreach (var endpoint in accepting)
+        {
+            var policy = await AuthorizationPolicy.CombineAsync(policies, endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
+            Assert.Contains(policy!.Requirements, r => r is OrganizationRequirement);
+        }
     }
 
     [Fact]

@@ -7,7 +7,7 @@ namespace Pingra.Domain.Tests;
 /// <summary>Spells out docs/role-matrix.md completely, so every cell is pinned.</summary>
 public sealed class OrganizationPermissionsTests
 {
-    private static readonly OrganizationAction[] _adminActions = [Read, Leave, ViewInvitations, Invite, RevokeInvitation, RemoveMember, ManageMonitors, ManageChannels, ManageStatusPages];
+    private static readonly OrganizationAction[] _adminActions = [Read, Leave, ViewInvitations, Invite, RevokeInvitation, RemoveMember, ManageMonitors, ManageChannels, ManageStatusPages, ManageApiKeys];
 
     [Fact]
     public void Owner_can_do_everything() =>

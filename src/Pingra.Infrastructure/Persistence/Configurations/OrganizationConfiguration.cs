@@ -65,7 +65,8 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLogE
 {
     public void Configure(EntityTypeBuilder<AuditLogEntry> builder)
     {
-        builder.ToTable("audit_log");
+        // Exactly one actor: a member or an API key.
+        builder.ToTable("audit_log", t => t.HasCheckConstraint("ck_audit_log_one_actor", "num_nonnulls(user_id, api_key_id) = 1"));
         builder.Property(a => a.Action).HasMaxLength(100);
         builder.Property(a => a.Entity).HasMaxLength(50);
         builder.Property(a => a.EntityId).HasMaxLength(50);

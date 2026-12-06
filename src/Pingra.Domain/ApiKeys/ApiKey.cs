@@ -135,7 +135,7 @@ public sealed class ApiKey : ITenantEntity
     /// <summary>Last use is written at most this often, so that a busy key does not write on every request.</summary>
     public static readonly TimeSpan LastUseResolution = TimeSpan.FromMinutes(5);
 
-    private List<ApiKeyScope> _scopes = [];
+    private ApiKeyScope[] _scopes = [];
 
     private ApiKey()
     {
@@ -226,7 +226,13 @@ public sealed class ApiKey : ITenantEntity
 
     public bool Allows(ApiKeyScope scope) => _scopes.Contains(scope);
 
+    public bool CanPerform(OrganizationAction action) => ApiKeyPermissions.CanPerform(_scopes, action);
+}
+
+/// <summary>What a key may change. Which endpoints it may call at all is an allow-list in the API (docs/role-matrix.md).</summary>
+public static class ApiKeyPermissions
+{
     /// <summary>The only change a key may make is to monitors, and only with the write scope.</summary>
-    public bool CanPerform(OrganizationAction action) =>
-        action == OrganizationAction.ManageMonitors && Allows(ApiKeyScope.MonitorsWrite);
+    public static bool CanPerform(IReadOnlyCollection<ApiKeyScope> scopes, OrganizationAction action) =>
+        action == OrganizationAction.ManageMonitors && scopes.Contains(ApiKeyScope.MonitorsWrite);
 }

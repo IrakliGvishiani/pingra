@@ -57,9 +57,23 @@ public sealed class ShiftedTimeProvider(TimeProvider? inner = null) : TimeProvid
 {
     private readonly TimeProvider _inner = inner ?? System;
 
+    private DateTimeOffset? _frozen;
+
     public TimeSpan Offset { get; set; }
 
-    public override DateTimeOffset GetUtcNow() => _inner.GetUtcNow() + Offset;
+    public override DateTimeOffset GetUtcNow() => (_frozen ?? _inner.GetUtcNow()) + Offset;
+
+    /// <summary>
+    /// Stops the clock where it is, on a whole millisecond so that values survive a round trip through the database: from now on
+    /// only <see cref="Offset"/> moves it, until <see cref="Thaw"/>.
+    /// </summary>
+    public void Freeze()
+    {
+        var now = _inner.GetUtcNow();
+        _frozen ??= now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMillisecond));
+    }
+
+    public void Thaw() => _frozen = null;
 
     /// <summary>
     /// For tests that compare days computed in the test with days computed by the code: when midnight UTC is nearer than
@@ -155,6 +169,7 @@ public abstract partial class AccountsTest(AccountsFixture fixture) : IDisposabl
     public void Dispose()
     {
         fixture.Time.Offset = TimeSpan.Zero;
+        fixture.Time.Thaw();
         GC.SuppressFinalize(this);
     }
 

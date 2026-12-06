@@ -24,6 +24,7 @@ public enum OrganizationAction
     ManageMonitors,
     ManageChannels,
     ManageStatusPages,
+    ManageApiKeys,
 }
 
 /// <summary>
@@ -40,7 +41,8 @@ public static class OrganizationPermissions
             or OrganizationAction.RevokeInvitation
             or OrganizationAction.RemoveMember
             or OrganizationAction.ManageChannels
-            or OrganizationAction.ManageStatusPages => role is OrganizationRole.Owner or OrganizationRole.Admin,
+            or OrganizationAction.ManageStatusPages
+            or OrganizationAction.ManageApiKeys => role is OrganizationRole.Owner or OrganizationRole.Admin,
         OrganizationAction.UpdateOrganization
             or OrganizationAction.ChangeRole
             or OrganizationAction.TransferOwnership

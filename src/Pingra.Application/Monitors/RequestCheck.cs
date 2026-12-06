@@ -8,7 +8,7 @@ public sealed class RequestCheck(OrganizationMutation mutation, IMonitors monito
 {
     public Task<MonitorDto> ExecuteAsync(Guid id, CancellationToken ct) => mutation.RunAsync(
         OrganizationAction.ManageMonitors,
-        async (_, _) =>
+        async _ =>
         {
             var monitor = await monitors.FindAsync(id, ct) ?? throw MonitorErrors.NotFound();
             monitor.RequestCheck(timeProvider.GetUtcNow());

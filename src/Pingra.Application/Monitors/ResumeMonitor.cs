@@ -9,7 +9,7 @@ public sealed class ResumeMonitor(
 {
     public Task<MonitorDto> ExecuteAsync(Guid id, CancellationToken ct) => mutation.RunAsync(
         OrganizationAction.ManageMonitors,
-        async (_, _) =>
+        async _ =>
         {
             var monitor = await monitors.FindAsync(id, ct) ?? throw MonitorErrors.NotFound();
             if (monitor.Resume(timeProvider.GetUtcNow()))

@@ -16,7 +16,9 @@ public sealed class AuditLogEntry : ITenantEntity
 
     public Guid OrganizationId { get; private set; }
 
-    public Guid UserId { get; private set; }
+    public Guid? UserId { get; private set; }
+
+    public Guid? ApiKeyId { get; private set; }
 
     public string Action { get; private set; } = string.Empty;
 
@@ -29,14 +31,33 @@ public sealed class AuditLogEntry : ITenantEntity
 
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static AuditLogEntry Create(Guid userId, string action, string entity, Guid entityId, string? details, DateTimeOffset now) => new()
+    public static AuditLogEntry Create(AuditActor actor, string action, string entity, Guid entityId, string? details, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
-        UserId = userId,
+        UserId = actor.UserId,
+        ApiKeyId = actor.ApiKeyId,
         Action = action,
         Entity = entity,
         EntityId = entityId.ToString(),
         Details = details,
         CreatedAt = now,
     };
+}
+
+/// <summary>Who acted: a member, or an API key of the organization.</summary>
+public readonly record struct AuditActor
+{
+    public Guid? UserId { get; private init; }
+
+    public Guid? ApiKeyId { get; private init; }
+
+    public static AuditActor User(Guid userId) => new() { UserId = NonEmpty(userId) };
+
+    public static AuditActor ApiKey(Guid apiKeyId) => new() { ApiKeyId = NonEmpty(apiKeyId) };
+
+    private static Guid NonEmpty(Guid id)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(id, Guid.Empty);
+        return id;
+    }
 }

@@ -20,7 +20,7 @@ public sealed class UpdateMonitor(
 {
     public Task<MonitorDto> ExecuteAsync(Guid id, UpdateMonitorInput input, CancellationToken ct) => mutation.RunAsync(
         OrganizationAction.ManageMonitors,
-        async (organization, _) =>
+        async organization =>
         {
             var monitor = await monitors.FindAsync(id, ct) ?? throw MonitorErrors.NotFound();
             var now = timeProvider.GetUtcNow();

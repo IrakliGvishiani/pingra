@@ -71,6 +71,9 @@ public static class AccountServices
         services.AddScoped<IPlans, MonitorStore>();
         services.AddScoped<ICheckResultQueries, CheckResultStore>();
         services.AddScoped<Application.StatusPages.IStatusPages, StatusPageStore>();
+        services.AddScoped<Application.ApiKeys.IApiKeys, ApiKeyStore>();
+        services.AddScoped<Application.ApiKeys.IApiKeyDirectory, ApiKeyDirectory>();
+        services.AddSingleton<Application.ApiKeys.IRandomBytes, Security.RandomBytes>();
         services.AddScoped<Application.StatusPages.IMonitorNames, MonitorNameStore>();
         services.AddScoped<Application.StatusPages.IPublicStatusReader, PublicStatusReader>();
         services.AddSingleton<Application.StatusPages.IPublicStatusCache, PublicStatusCache>();

@@ -47,6 +47,10 @@ public static class ApplicationServices
         services.AddScoped<UpdateProfile>();
         services.AddScoped<LeaveOrganization>();
         services.AddScoped<PreviewInvitation>();
+        services.AddScoped<ApiKeys.CreateApiKey>();
+        services.AddScoped<ApiKeys.ListApiKeys>();
+        services.AddScoped<ApiKeys.RevokeApiKey>();
+        services.AddScoped<ApiKeys.AuthenticateApiKey>();
         services.AddScoped<CreateMonitor>();
         services.AddScoped<UpdateMonitor>();
         services.AddScoped<GetMonitor>();

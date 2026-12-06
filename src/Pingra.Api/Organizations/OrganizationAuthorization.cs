@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
+using Pingra.Api.Auth;
 using Pingra.Application.Common;
 using Pingra.Application.Organizations;
 using Pingra.Domain.Organizations;
@@ -16,13 +17,20 @@ public sealed class OrganizationRequirement(OrganizationAction action) : IAuthor
 /// Resolves the tenant: verifies membership, then selects the tenant for this request. Everything behind it only
 /// sees data of that organization.
 /// </summary>
-internal sealed class OrganizationAuthorizationHandler(IMembershipResolver memberships, ICurrentUser user, ICurrentTenant tenant)
+internal sealed class OrganizationAuthorizationHandler(
+    IMembershipResolver memberships, ICurrentUser user, ICurrentApiKey apiKey, ICurrentTenant tenant)
     : AuthorizationHandler<OrganizationRequirement>
 {
     public const string RouteParameter = "orgId";
 
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, OrganizationRequirement requirement)
     {
+        if (apiKey.Caller is { } key)
+        {
+            AuthorizeApiKey(context, requirement, key);
+            return;
+        }
+
         if (context.Resource is not HttpContext http || user.Id is not { } userId)
         {
             return;
@@ -44,7 +52,35 @@ internal sealed class OrganizationAuthorizationHandler(IMembershipResolver membe
             context.Succeed(requirement);
         }
     }
+
+    /// <summary>
+    /// A key acts only in its own organization (its tenant was selected when it was verified), only on endpoints that accept keys,
+    /// and only with the scope the endpoint names. A key of another organization gets the same 404 as a non-member.
+    /// </summary>
+    private void AuthorizeApiKey(AuthorizationHandlerContext context, OrganizationRequirement requirement, ApiKeyCaller key)
+    {
+        if (context.Resource is not HttpContext http
+            || !Guid.TryParse(http.GetRouteValue(RouteParameter)?.ToString(), out var organizationId)
+            || organizationId != key.OrganizationId)
+        {
+            context.Fail(new NotAMemberReason(this));
+            return;
+        }
+
+        var access = http.GetEndpoint()?.Metadata.GetMetadata<ApiKeyAccess>();
+        if (access is null || !key.Allows(access.Scope)
+            || (requirement.Action != OrganizationAction.Read && !key.CanPerform(requirement.Action)))
+        {
+            context.Fail(new InsufficientScopeReason(this));
+            return;
+        }
+
+        context.Succeed(requirement);
+    }
 }
+
+internal sealed class InsufficientScopeReason(IAuthorizationHandler handler)
+    : AuthorizationFailureReason(handler, "The API key does not have the scope this endpoint needs.");
 
 internal sealed class NotAMemberReason(IAuthorizationHandler handler)
     : AuthorizationFailureReason(handler, "Not a member of the organization.");
@@ -80,6 +116,22 @@ internal sealed class HideForeignOrganizations : IAuthorizationMiddlewareResultH
             // The status code pages middleware turns this into the same problem as an unknown route.
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return Task.CompletedTask;
+        }
+
+        if (authorizeResult.Forbidden
+            && authorizeResult.AuthorizationFailure?.FailureReasons.Any(r => r is InsufficientScopeReason) == true)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return context.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = context,
+                ProblemDetails =
+                {
+                    Status = StatusCodes.Status403Forbidden,
+                    Title = "The API key does not have the scope this endpoint needs.",
+                    Extensions = { ["code"] = Domain.Common.ErrorCodes.InsufficientScope },
+                },
+            }).AsTask();
         }
 
         return _default.HandleAsync(next, context, policy, authorizeResult);

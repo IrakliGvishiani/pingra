@@ -38,6 +38,10 @@ public static class ErrorCodes
     public const string PlanLimitReached = "plan_limit_reached";
     public const string StatusPageNotFound = "status_page_not_found";
     public const string StatusPageEmpty = "status_page_empty";
+    public const string ApiKeyNotFound = "api_key_not_found";
+    public const string InvalidApiKey = "invalid_api_key";
+    public const string ApiKeyNotAccepted = "api_key_not_accepted";
+    public const string InsufficientScope = "insufficient_scope";
 
     // Field-level codes
     public const string Required = "required";

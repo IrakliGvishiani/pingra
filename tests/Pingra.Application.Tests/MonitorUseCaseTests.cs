@@ -271,7 +271,7 @@ public sealed class MonitorUseCaseTests
         new(true, [new MonitorHeaderInput(name, value, true)]);
 
     /// <summary>One organization on the Free plan with its owner, kept in memory.</summary>
-    private sealed class World : IMonitors, IPlans, IOrganizations, IUnitOfWork, IAuditLog, ICurrentUser, IMonitorLock, IIncidents, IAlertOutbox, IAlertAudience
+    private sealed class World : IMonitors, IPlans, IOrganizations, IUnitOfWork, IAuditLog, ICurrentUser, IMonitorLock, IIncidents, IAlertOutbox, IAlertAudience, ICurrentApiKey
     {
         private readonly Guid _userId = Guid.CreateVersion7();
         private readonly CurrentTenant _tenant = new();
@@ -284,8 +284,8 @@ public sealed class MonitorUseCaseTests
         {
             _organization = Organization.Create("Org", "org-1", Plan.FreeId, _userId, Clock.Now);
             _tenant.Enter(_organization.Id, OrganizationRole.Owner);
-            _trail = new AuditTrail(this, this, Clock);
-            _mutation = new OrganizationMutation(this, _tenant, this, this);
+            _trail = new AuditTrail(this, this, this, Clock);
+            _mutation = new OrganizationMutation(this, _tenant, this, this, this);
         }
 
         public ManualClock Clock { get; } = new();
@@ -297,6 +297,8 @@ public sealed class MonitorUseCaseTests
         public List<string> Steps { get; } = [];
 
         public Guid? Id { get; private set; }
+
+        public ApiKeyCaller? Caller { get; set; }
 
         public string? NormalizedEmail => null;
 

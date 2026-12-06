@@ -15,7 +15,7 @@ namespace Pingra.Integration.Tests.Organizations;
 [Collection(AccountsCollection.Name)]
 public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest(fixture)
 {
-    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId, Guid ChannelId, Guid IncidentId, Guid PageId);
+    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId, Guid ChannelId, Guid IncidentId, Guid PageId, Guid KeyId, string Key);
 
     private async Task<Tenant> NewTenantAsync()
     {
@@ -46,10 +46,14 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
             new { slug = $"t-{Guid.NewGuid():N}"[..30], title = "Status", monitors = new[] { new { monitorId = monitor.Json.GetProperty("id").GetGuid(), displayName = "Public" } } },
             owner);
         Assert.Equal(HttpStatusCode.Created, page.Status);
+        var key = await PostAsync($"{Orgs}/{org}/api-keys", new { name = "CI", scopes = new[] { "monitors:read", "monitors:write", "results:read", "incidents:read" } }, owner);
+        Assert.Equal(HttpStatusCode.Created, key.Status);
         return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid(), monitor.Json.GetProperty("id").GetGuid(),
             (Guid)(await SqlAsync("SELECT id FROM alert_channels WHERE organization_id = @o", ("o", org)))!,
             (Guid)(await SqlAsync("SELECT id FROM incidents WHERE organization_id = @o", ("o", org)))!,
-            page.Json.GetProperty("id").GetGuid());
+            page.Json.GetProperty("id").GetGuid(),
+            key.Json.GetProperty("apiKey").GetProperty("id").GetGuid(),
+            key.Text("key"));
     }
 
     /// <summary>Discovered from routing, so a new tenant endpoint is covered without touching this test.</summary>
@@ -67,7 +71,8 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         .Replace("{monitorId:guid}", ids.MonitorId.ToString(), StringComparison.Ordinal)
         .Replace("{channelId:guid}", ids.ChannelId.ToString(), StringComparison.Ordinal)
         .Replace("{incidentId:guid}", ids.IncidentId.ToString(), StringComparison.Ordinal)
-        .Replace("{pageId:guid}", ids.PageId.ToString(), StringComparison.Ordinal);
+        .Replace("{pageId:guid}", ids.PageId.ToString(), StringComparison.Ordinal)
+        .Replace("{keyId:guid}", ids.KeyId.ToString(), StringComparison.Ordinal);
 
     private static object? Body(HttpMethod method, Tenant ids) => method == HttpMethod.Get || method == HttpMethod.Delete
         ? null
@@ -87,6 +92,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM monitors x WHERE organization_id = @o),
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM status_pages x WHERE organization_id = @o),
           (SELECT string_agg(x::text, ',' ORDER BY x.monitor_id) FROM status_page_monitors x WHERE organization_id = @o),
+          (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM api_keys x WHERE organization_id = @o),
           (SELECT count(*) FROM audit_log WHERE organization_id = @o))
         """,
         ("o", org));
@@ -95,10 +101,10 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     public void All_tenant_endpoints_are_discovered()
     {
         // Guards the discovery itself: an empty list would make the tests below pass vacuously.
-        Assert.Equal(41, TenantEndpoints().Count);
+        Assert.Equal(44, TenantEndpoints().Count);
         Assert.All(
             TenantEndpoints(),
-            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty)), StringComparison.Ordinal));
+            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, "")), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -122,6 +128,52 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
 
         static string Shape(ApiResponse r) =>
             string.Join(',', r.Json.EnumerateObject().Where(p => p.Name is not ("traceId" or "correlationId")).Select(p => $"{p.Name}={p.Value}"));
+    }
+
+    /// <summary>
+    /// A key with every scope, of another organization: endpoints that accept keys answer exactly like for a missing organization,
+    /// all others refuse the key before anything else, and nothing of the victim changes (ADR 0018).
+    /// </summary>
+    [Fact]
+    public async Task Every_tenant_endpoint_refuses_a_key_of_another_organization_without_revealing_or_changing_anything()
+    {
+        var victim = await NewTenantAsync();
+        var outsider = await NewTenantAsync();
+        var before = await SnapshotAsync(victim.Id);
+
+        foreach (var (method, pattern) in TenantEndpoints())
+        {
+            var existing = await WithKeyAsync(method, Path(pattern, victim.Id, victim), Body(method, victim), outsider.Key);
+            var missing = await WithKeyAsync(method, Path(pattern, Guid.NewGuid(), victim), Body(method, victim), outsider.Key);
+
+            if (existing.Status == HttpStatusCode.Unauthorized)
+            {
+                AssertProblem(existing, HttpStatusCode.Unauthorized, "api_key_not_accepted");
+            }
+            else
+            {
+                AssertProblem(existing, HttpStatusCode.NotFound, "not_found");
+            }
+
+            Assert.Equal(existing.Status, missing.Status);
+            Assert.Equal(existing.Code, missing.Code);
+        }
+
+        Assert.Equal(before, await SnapshotAsync(victim.Id));
+    }
+
+    private async Task<ApiResponse> WithKeyAsync(HttpMethod method, string path, object? body, string key)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = System.Net.Http.Json.JsonContent.Create(body);
+        }
+
+        request.Headers.Add("X-Api-Key", key);
+        using var response = await Fixture.Http.SendAsync(request, Ct);
+        return new ApiResponse(
+            response.StatusCode, await response.Content.ReadAsStringAsync(Ct), response.Headers, response.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
@@ -285,7 +337,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         await using var scope = Fixture.Factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICurrentTenant>().Enter(tenant.Id, OrganizationRole.Owner);
         var db = scope.ServiceProvider.GetRequiredService<PingraDbContext>();
-        var entry = AuditLogEntry.Create(tenant.Owner.Id, "test", "test", Guid.NewGuid(), null, DateTimeOffset.UtcNow);
+        var entry = AuditLogEntry.Create(AuditActor.User(tenant.Owner.Id), "test", "test", Guid.NewGuid(), null, DateTimeOffset.UtcNow);
 
         db.AuditLog.Add(entry);
         await db.SaveChangesAsync(Ct);
@@ -298,7 +350,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     {
         await using var scope = Fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PingraDbContext>();
-        db.AuditLog.Add(AuditLogEntry.Create(Guid.NewGuid(), "test", "test", Guid.NewGuid(), null, DateTimeOffset.UtcNow));
+        db.AuditLog.Add(AuditLogEntry.Create(AuditActor.User(Guid.NewGuid()), "test", "test", Guid.NewGuid(), null, DateTimeOffset.UtcNow));
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(Ct));
         Assert.Throws<InvalidOperationException>(() => db.SaveChanges());
     }
@@ -315,7 +367,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         {
             var db = scope.ServiceProvider.GetRequiredService<PingraDbContext>();
             db.ChangeTracker.Clear();
-            var entry = AuditLogEntry.Create(Guid.NewGuid(), "test", "test", Guid.NewGuid(), null, DateTimeOffset.UtcNow);
+            var entry = AuditLogEntry.Create(AuditActor.User(Guid.NewGuid()), "test", "test", Guid.NewGuid(), null, DateTimeOffset.UtcNow);
             typeof(AuditLogEntry).GetProperty(nameof(ITenantEntity.OrganizationId))!.SetValue(entry, victim.Id);
             db.Entry(entry).State = state;
             await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(Ct));

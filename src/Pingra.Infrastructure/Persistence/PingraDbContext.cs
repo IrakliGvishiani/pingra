@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Pingra.Application.Common;
 using Pingra.Application.Organizations;
+using Pingra.Domain.ApiKeys;
 using Pingra.Domain.Auditing;
 using Pingra.Domain.Auth;
 using Pingra.Domain.Alerts;
@@ -57,6 +58,8 @@ public sealed class PingraDbContext(
     public DbSet<WorkerJob> WorkerJobs => Set<WorkerJob>();
 
     public DbSet<StatusPage> StatusPages => Set<StatusPage>();
+
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
     public DbSet<StatusPageMonitor> StatusPageMonitors => Set<StatusPageMonitor>();
 
@@ -153,6 +156,7 @@ public sealed class PingraDbContext(
         SetFilter<CheckRollup>(builder, r => r.OrganizationId == TenantId);
         SetFilter<StatusPage>(builder, p => p.OrganizationId == TenantId);
         SetFilter<StatusPageMonitor>(builder, m => m.OrganizationId == TenantId);
+        SetFilter<ApiKey>(builder, k => k.OrganizationId == TenantId);
 
         // A new tenant entity without a filter must not go unnoticed.
         foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType)))

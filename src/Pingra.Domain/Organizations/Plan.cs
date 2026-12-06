@@ -43,6 +43,9 @@ public sealed class Plan
     /// <summary>Disabled channels count, too.</summary>
     public void EnsureRoomForChannel(int usage) => EnsureRoom(usage, MaxChannels, "alert channels");
 
+    /// <summary>Revoked keys do not count; expired ones do until they are revoked.</summary>
+    public void EnsureRoomForApiKey(int activeKeys) => EnsureRoom(activeKeys, MaxApiKeys, "API keys");
+
     /// <summary>Unpublished pages count, too.</summary>
     public void EnsureRoomForStatusPage(int usage) => EnsureRoom(usage, MaxStatusPages, "status pages");
 

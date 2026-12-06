@@ -7,7 +7,7 @@ public sealed class DeleteMonitor(OrganizationMutation mutation, IMonitors monit
 {
     public Task ExecuteAsync(Guid id, CancellationToken ct) => mutation.RunAsync(
         OrganizationAction.ManageMonitors,
-        async (_, _) =>
+        async _ =>
         {
             var monitor = await monitors.FindAsync(id, ct) ?? throw MonitorErrors.NotFound();
             monitors.Remove(monitor);

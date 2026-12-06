@@ -17,7 +17,7 @@ public sealed class PauseMonitor(
 {
     public Task<MonitorDto> ExecuteAsync(Guid id, CancellationToken ct) => mutation.RunAsync(
         OrganizationAction.ManageMonitors,
-        async (_, _) =>
+        async _ =>
         {
             // The same lock as the end of a check, so that no incident opens between looking for one and pausing.
             var monitor = (await monitorLock.LockAsync(id, ct) ? await monitors.FindAsync(id, ct) : null) ?? throw MonitorErrors.NotFound();

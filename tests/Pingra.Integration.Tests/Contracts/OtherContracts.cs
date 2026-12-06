@@ -142,6 +142,20 @@ public sealed class SilentQueueContract : EmailQueueContract
 /// <summary>The shifted clock moves only forward, and only when midnight is near.</summary>
 public sealed class ShiftedTimeProviderTests
 {
+    [Fact]
+    public void A_frozen_clock_moves_only_with_the_offset_until_it_is_thawed()
+    {
+        var real = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero).AddTicks(4321));
+        var clock = new ShiftedTimeProvider(real);
+        clock.Freeze();
+        real.Advance(TimeSpan.FromSeconds(7));
+        Assert.Equal(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero), clock.GetUtcNow());
+        clock.Offset = TimeSpan.FromMinutes(5);
+        Assert.Equal(new DateTimeOffset(2026, 12, 5, 12, 5, 0, TimeSpan.Zero), clock.GetUtcNow());
+        clock.Thaw();
+        Assert.Equal(new DateTimeOffset(2026, 12, 5, 12, 5, 7, TimeSpan.Zero).AddTicks(4321), clock.GetUtcNow());
+    }
+
     [Theory]
     [InlineData("2026-12-05T23:58:00Z", "2026-12-06T00:00:01Z")] // two minutes before midnight: past it
     [InlineData("2026-12-05T23:59:59.999Z", "2026-12-06T00:00:01Z")]

@@ -34,7 +34,7 @@ public sealed class CreateMonitor(
 
         return mutation.RunAsync(
             OrganizationAction.ManageMonitors,
-            async (organization, _) =>
+            async organization =>
             {
                 // The row lock of the mutation makes "count, then insert" safe against parallel creations.
                 var plan = await plans.GetAsync(organization.PlanId, ct);
