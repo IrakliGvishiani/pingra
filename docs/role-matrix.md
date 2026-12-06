@@ -39,10 +39,13 @@ never part of a token, so a change applies at once. The single definition in cod
 | Create a status page | `POST /status-pages` | yes ² | yes ² | 403 | 403 | 404 |
 | Edit, delete a status page | `PUT`, `DELETE /status-pages/{id}` | yes | yes | 403 | 403 | 404 |
 | Publish, unpublish a status page | `POST /status-pages/{id}/publish`, `/unpublish` | yes ⁶ | yes ⁶ | 403 | 403 | 404 |
+| List API keys | `GET /api-keys` | yes | yes | 403 | 403 | 404 |
+| Create an API key | `POST /api-keys` | yes ² | yes ² | 403 | 403 | 404 |
+| Revoke an API key | `DELETE /api-keys/{id}` | yes | yes | 403 | 403 | 404 |
 
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
 
-² Up to the limit of the plan, otherwise `403 plan_limit_reached`. Paused monitors count.
+² Up to the limit of the plan, otherwise `403 plan_limit_reached`. Paused monitors count; for API keys, revoked keys do not.
 
 ³ Once in ten seconds for each monitor, otherwise `409 check_now_too_soon`. Paused monitors: `409 monitor_paused`.
 
@@ -70,3 +73,34 @@ Rules that the specification leaves open:
 - Members choose which channels are told about a monitor, but do not see complete addresses.
 - Status pages speak for the organization to the public, so only Owners and Admins change, publish or delete them. Everybody in
   the organization sees them, also drafts.
+- API keys act for the organization without a person, so only Owners and Admins see, create and revoke them. A key belongs to
+  the organization, not to the member who created it: it keeps working when that member leaves, until somebody revokes it.
+
+## API keys
+
+A key (`Authorization: Bearer pgr_…` or `X-Api-Key: pgr_…`) acts in its own organization only and never as a member: it has no
+role, only scopes. The allow-list below is the complete list; an architecture test fails when an endpoint is added to it or
+loses its scope (ADR 0018).
+
+| Endpoint (below `/api/v1/organizations/{orgId}`) | Scope |
+|---|---|
+| `GET /monitors`, `GET /monitors/{id}` | `monitors:read` |
+| `POST /monitors`, `PATCH /monitors/{id}`, `DELETE /monitors/{id}` | `monitors:write` |
+| `POST /monitors/{id}/pause`, `/resume`, `/check-now` | `monitors:write` |
+| `GET /monitors/{id}/results`, `/stats`, `/chart`, `GET /chart-summary` | `results:read` |
+| `GET /incidents`, `GET /incidents/{id}` | `incidents:read` |
+
+Never with a key, whatever its scopes: the account (`/auth/*`), organizations, members, invitations, API key management,
+plans and limits, alert channels and their secrets (also the channels of a monitor), and status page management. On these a
+key is refused before anything is looked up: `401 api_key_not_accepted`.
+
+| Situation | Answer |
+|---|---|
+| Unknown, malformed, revoked or expired key, wrong secret | `401 invalid_api_key` (the same for every reason) |
+| Endpoint outside the allow-list | `401 api_key_not_accepted` |
+| Endpoint in the allow-list, scope missing | `403 insufficient_scope` |
+| Route of another organization, or an id of another organization | `404`, exactly like a missing organization or row |
+| Too many requests (per key, or all keys of the organization together) | `429 rate_limited` (ADR 0019) |
+
+Scopes do not include each other: `monitors:write` does not read. A request with a key is authenticated only by the key; an
+access token in the same request adds nothing.
