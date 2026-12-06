@@ -239,6 +239,31 @@ public sealed class RateLimitApiTests(ApiFixture fixture) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Signed_in_requests_are_limited_per_user_wherever_they_come_from_and_other_users_are_not_touched()
+    {
+        await StartAsync(new() { ["RateLimiting:UserPerMinute"] = "4" });
+        var (alice, org) = await NewOwnerAsync(); // creating the organization took one
+        var (bob, _) = await NewOwnerAsync();
+        var monitors = $"/api/v1/organizations/{org}/monitors";
+
+        foreach (var address in new[] { A, B, A })
+        {
+            var allowed = await SendAsync(HttpMethod.Get, monitors, address, bearer: alice);
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+            Assert.Equal("4", Header(allowed, "X-RateLimit-Limit"));
+        }
+
+        await AssertLimitedAsync(await SendAsync(HttpMethod.Get, monitors, B, bearer: alice), limit: 4, retryAfterSeconds: 15);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/v1/auth/me", A, bearer: bob)).StatusCode);
+
+        // Sign-in endpoints keep their own limit per address; they do not use the bucket of the user.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(A)).StatusCode);
+
+        _time.Offset += TimeSpan.FromSeconds(15); // 4 per minute: one comes back every 15 seconds
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, monitors, A, bearer: alice)).StatusCode);
+    }
+
+    [Fact]
     public async Task Each_key_has_its_own_limit_wherever_it_comes_from()
     {
         await StartAsync(new() { ["RateLimiting:ApiKeyPerMinute"] = "2" });
@@ -293,12 +318,13 @@ public sealed class RateLimitApiTests(ApiFixture fixture) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(A)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, monitors, A, apiKey: key)).StatusCode);
 
-        // The key uses up its bucket; another address with the same key is refused, and signed-in reads have no limit here.
+        // The key uses up its bucket; another address with the same key is refused. The owner of the key, signed in, has a bucket
+        // of their own (the limit per user, 600 by default).
         Assert.Equal(HttpStatusCode.TooManyRequests, (await SendAsync(HttpMethod.Get, monitors, B, apiKey: key)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(B)).StatusCode);
         var signedIn = await SendAsync(HttpMethod.Get, monitors, A, bearer: token);
         Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
-        Assert.Null(Header(signedIn, "X-RateLimit-Limit"));
+        Assert.Equal("600", Header(signedIn, "X-RateLimit-Limit"));
     }
 
     [Fact]

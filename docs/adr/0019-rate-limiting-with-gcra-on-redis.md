@@ -39,6 +39,13 @@ a clock that goes back adds nothing.
 
 Signed-in web traffic is not limited: the abuse surface for people is signing in, and the web client makes short bursts.
 
+**Amended (phase 6, part B): per user.** Signed-in requests without a policy of their own now take from a bucket per user,
+`RateLimiting:UserPerMinute` (600). Measured from the web client: a visible monitor page refreshes every 15 seconds with 7 requests
+(monitor, chart, two result lists, two stat ranges, incidents), so 28 a minute per tab; hidden tabs do not poll; opening a page
+takes about 10. 600 leaves room for about 20 visible monitor pages of one person at once, and stops a runaway or stolen session from
+sending the heavy chart and statistics queries without end. The cost is one Redis call per request, which fails open like the others.
+API keys and the sign-in endpoints keep their own buckets.
+
 **Which client address.** By default the address of the TCP connection; `X-Forwarded-For` is ignored, so a client cannot pick
 its own bucket by sending the header. Behind a reverse proxy every visitor would then share the proxy's bucket, so
 `ReverseProxy:Enabled` switches on ASP.NET's forwarded headers with a precise trust list:

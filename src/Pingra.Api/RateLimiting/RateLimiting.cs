@@ -28,6 +28,13 @@ public sealed class RateLimitingOptions
     /// <summary>Per API key. All keys of an organization also share the limit of its plan.</summary>
     [Range(1, RateLimitBucket.MaxCapacity)]
     public int ApiKeyPerMinute { get; set; } = 120;
+
+    /// <summary>
+    /// Per signed-in user, for every request without a policy of its own (ADR 0019). A visible monitor page sends about 28 a
+    /// minute, so this leaves room for about 20 of them at once, and stops a runaway or stolen session.
+    /// </summary>
+    [Range(1, RateLimitBucket.MaxCapacity)]
+    public int UserPerMinute { get; set; } = 600;
 }
 
 public static class RateLimitPolicies
@@ -35,6 +42,7 @@ public static class RateLimitPolicies
     public const string Auth = "auth";
     public const string PublicStatus = "public-status";
     public const string ApiKey = "api-key";
+    public const string User = "user";
 }
 
 /// <summary>Which buckets a request takes from. One class per kind of policy; the middleware picks one by name.</summary>
@@ -72,6 +80,16 @@ internal sealed class ApiKeyPolicy(ICurrentApiKey apiKey, IOptions<RateLimitingO
         : null;
 }
 
+/// <summary>One bucket per signed-in user, wherever the requests come from.</summary>
+internal sealed class SignedInUserPolicy(ICurrentUser user, IOptions<RateLimitingOptions> options) : IRateLimitPolicy
+{
+    public string Name => RateLimitPolicies.User;
+
+    public IReadOnlyList<RateLimitBucket>? BucketsFor(HttpContext context) => user.Id is { } id
+        ? [new($"user:{id}", options.Value.UserPerMinute, TimeSpan.FromMinutes(1))]
+        : null;
+}
+
 /// <summary>Endpoint metadata: limit this endpoint per client address with the named policy.</summary>
 public sealed class RateLimitedMetadata(string policy)
 {
@@ -98,13 +116,14 @@ public static class RateLimitingSetup
         services.AddScoped<IRateLimitPolicy>(sp => new ClientAddressPolicy(
             RateLimitPolicies.PublicStatus, o => o.PublicStatusPerMinute, sp.GetRequiredService<IOptions<RateLimitingOptions>>()));
         services.AddScoped<IRateLimitPolicy, ApiKeyPolicy>();
+        services.AddScoped<IRateLimitPolicy, SignedInUserPolicy>();
         return services;
     }
 }
 
 /// <summary>
 /// Runs after authentication. A verified key is limited per key and organization; a key that failed counts against the client
-/// address like a failed sign-in; otherwise the endpoint's policy, if any, applies. Every limited answer carries
+/// address like a failed sign-in; otherwise the endpoint's policy applies, and without one a signed-in user's. Every limited answer carries
 /// X-RateLimit-Limit, -Remaining and -Reset (seconds until the bucket is full); a refusal is 429 with Retry-After (ADR 0019).
 /// </summary>
 internal sealed class RateLimitMiddleware(RequestDelegate next, IRateLimitStore store, RateLimitMetrics metrics, TimeProvider timeProvider)
@@ -113,7 +132,7 @@ internal sealed class RateLimitMiddleware(RequestDelegate next, IRateLimitStore 
     {
         var name = apiKey.Caller is not null ? RateLimitPolicies.ApiKey
             : ApiKeyAuthenticationHandler.Presented(context.Request) is not null ? RateLimitPolicies.Auth
-            : context.GetEndpoint()?.Metadata.GetMetadata<RateLimitedMetadata>()?.Policy;
+            : context.GetEndpoint()?.Metadata.GetMetadata<RateLimitedMetadata>()?.Policy ?? RateLimitPolicies.User;
         var policy = name is null ? null : policies.Single(p => p.Name == name);
         if (policy?.BucketsFor(context) is not { } buckets)
         {
