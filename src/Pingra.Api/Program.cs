@@ -3,7 +3,7 @@ using Pingra.Api.Analytics;
 using Pingra.Api.ApiKeys;
 using Pingra.Api.Auth;
 using Pingra.Api.Diagnostics;
-using Pingra.Api.Health;
+using Pingra.Infrastructure.Hosting;
 using Pingra.Api.Incidents;
 using Pingra.Api.Monitors;
 using Pingra.Api.Organizations;
@@ -45,13 +45,15 @@ builder.Services.AddPingraAuthentication();
 builder.Services.AddOrganizationAuthorization();
 builder.Services.AddPingraRateLimiting(builder.Configuration);
 builder.Services.AddPingraReverseProxy(builder.Configuration);
-builder.Services.AddHealthChecks().AddPingraReadinessChecks();
+builder.Services.AddPingraManagement();
+builder.Services.AddHealthChecks().AddPingraReadinessChecks().AddWorkerHeartbeatCheck();
 
 var app = builder.Build();
 
 app.EnsureNoDevelopmentPlaceholders();
 app.EnsureSafeOutboundHosts();
 
+app.UsePingraManagementPort();
 app.UsePingraReverseProxy();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();

@@ -182,7 +182,7 @@ describe('Public pages', () => {
   describe('API status', () => {
     it('shows the answer with the time of the clock', async () => {
       await show(HomePage);
-      http.expectOne('/health/live').flush({ status: 'Healthy', totalDurationMs: 0, checks: [] });
+      http.expectOne('/health/live').flush({ status: 'Healthy' });
       await stable();
       const expected = env.clock.now().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
       expect(text().replace(/\s/g, ' ')).toContain(`Checked at ${expected.replace(/\s/g, ' ')}`);
@@ -196,7 +196,7 @@ describe('Public pages', () => {
       expect(text()).toContain('Pingra cannot be reached');
       element().querySelector('button')!.click();
       await stable();
-      http.expectOne('/health/live').flush({ status: 'Healthy', totalDurationMs: 0, checks: [] });
+      http.expectOne('/health/live').flush({ status: 'Healthy' });
     });
   });
 

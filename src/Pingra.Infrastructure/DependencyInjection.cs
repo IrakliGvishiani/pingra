@@ -87,4 +87,18 @@ public static class DependencyInjection
         builder.AddCheck<RedisHealthCheck>("redis", HealthStatus.Unhealthy, [ReadyTag], timeout);
         return builder;
     }
+
+    /// <summary>For the API: is a worker alive? Degraded when not, because the API itself still works.</summary>
+    public static IHealthChecksBuilder AddWorkerHeartbeatCheck(this IHealthChecksBuilder builder)
+    {
+        builder.Services.AddOptions<HealthOptions>().BindConfiguration(HealthOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        return builder.AddCheck<WorkerHeartbeatHealthCheck>("worker", HealthStatus.Degraded, [ReadyTag], TimeSpan.FromSeconds(3));
+    }
+
+    /// <summary>For the Worker: does its own heartbeat reach the database?</summary>
+    public static IHealthChecksBuilder AddOwnHeartbeatCheck(this IHealthChecksBuilder builder)
+    {
+        builder.Services.AddOptions<HealthOptions>().BindConfiguration(HealthOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        return builder.AddCheck<OwnHeartbeatHealthCheck>("heartbeat", HealthStatus.Unhealthy, [ReadyTag]);
+    }
 }

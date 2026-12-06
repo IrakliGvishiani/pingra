@@ -2,11 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-/** Shape of the API's /health/live and /health/ready responses. */
+/** Shape of the API's public /health/live and /health/ready answers: the status only (details are on the management port). */
 export interface HealthResponse {
   status: 'Healthy' | 'Degraded' | 'Unhealthy';
-  totalDurationMs: number;
-  checks: { name: string; status: string; description: string | null; durationMs: number }[];
 }
 
 @Injectable({ providedIn: 'root' })

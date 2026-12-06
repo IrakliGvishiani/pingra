@@ -14,9 +14,10 @@ RUN dotnet restore src/Pingra.Worker/Pingra.Worker.csproj
 COPY src/ src/
 RUN dotnet publish src/Pingra.Worker/Pingra.Worker.csproj -c Release -o /app --no-restore -p:UseAppHost=false
 
-# The worker is a generic host: the plain .NET runtime image is enough.
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS final
+# The worker serves its management port (health, metrics) with Kestrel: the ASP.NET Core runtime image.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app .
+EXPOSE 8081
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Pingra.Worker.dll"]

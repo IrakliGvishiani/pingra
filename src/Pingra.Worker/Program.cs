@@ -1,12 +1,14 @@
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Alerts;
 using Pingra.Infrastructure.Checks;
+using Pingra.Infrastructure.Hosting;
 using Pingra.Infrastructure.Redis;
 using Pingra.Infrastructure.Security;
 using Pingra.Worker;
 using Serilog;
 
-var builder = Host.CreateApplicationBuilder(args);
+// A web host only for its management port (health, metrics); the work is done by the hosted services.
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddPingraWorker(builder.Configuration);
 builder.Services.AddPingraSecrets(builder.Configuration);
@@ -18,6 +20,13 @@ builder.Services.AddPingraCheckStores();
 builder.Services.AddPingraAlertStores();
 builder.Services.AddPingraAlertSending(builder.Configuration);
 builder.Services.AddPingraAnalytics();
+builder.Services.AddPingraManagement();
+builder.Services.AddHealthChecks().AddPingraReadinessChecks().AddOwnHeartbeatCheck();
+
+// Kestrel listens on the management port and nowhere else.
+var managementPort = builder.Configuration.GetValue<int?>($"{ManagementOptions.SectionName}:Port")
+    ?? throw new InvalidOperationException("The Worker needs Management:Port for its health and metrics.");
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenAnyIP(managementPort));
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
@@ -27,7 +36,10 @@ builder.Services.AddSerilog((services, logger) => logger
     .Enrich.WithProperty("Application", "Pingra.Worker")
     .Enrich.WithProperty("WorkerId", services.GetRequiredService<WorkerIdentity>().Id));
 
-var host = builder.Build();
-host.EnsureNoDevelopmentPlaceholders();
-host.EnsureSafeOutboundHosts();
-await host.RunAsync();
+var app = builder.Build();
+app.EnsureNoDevelopmentPlaceholders();
+app.EnsureSafeOutboundHosts();
+app.UsePingraManagementPort(management => management
+    .UseHealthChecks("/health/live", Management.Live())
+    .UseHealthChecks("/health/ready", Management.Ready()));
+await app.RunAsync();
