@@ -159,8 +159,10 @@ Checks reach private addresses only for `localhost` and `demo-target`, and only 
 3. **Open the public page** opens `http://localhost:4200/status/acme-demo` in a new tab. To see it as a visitor, open the same
    address in a private window: no sign-in, no application menu, and no call to `/api/v1/auth/refresh` in the network tab.
    The page shows "All systems operational", the monitor under its public name and 90 daily bars (hover or focus a bar).
-4. Break the target (`curl -X POST http://localhost:5090/control/fail`, then Check now twice). After at most about a minute
-   (30 seconds server cache, 30 seconds browser cache) a reload shows "Some systems are down" and an ongoing incident.
+4. Break the target (`curl -X POST http://localhost:5090/control/fail`, then Check now twice). As soon as the incident opens,
+   the Worker tells the API cache (in Redis), so the next request gets the new state; a reload of the browser shows "Some systems
+   are down" and an ongoing incident at most 30 seconds later (browser cache). Without that signal, for example when Redis was
+   down for a moment, the server cache expires after 30 seconds (ADR 0016).
 5. The API side: `curl -i http://localhost:5080/api/v1/public/status/acme-demo` shows `Cache-Control: public, max-age=30`, an
    `ETag`, no `Set-Cookie`; the same request with `-H 'If-None-Match: <etag>'` answers `304`.
 6. **Unpublish**: the public address answers 404 at once, exactly like `http://localhost:5080/api/v1/public/status/no-such-page`.
@@ -212,7 +214,7 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 ## Configuration and secrets
 
-- Options classes bind the `Database`, `Redis`, `Jwt`, `Auth`, `Email`, `Web`, `Checks`, `Alerts` and `Worker` sections and are validated at startup.
+- Options classes bind the `Database`, `Redis`, `Jwt`, `Auth`, `Email`, `Web`, `Checks`, `Alerts`, `Worker`, `PublicStatus` and `RateLimiting` sections and are validated at startup.
 - Environment variables override files (for example `Database__ConnectionString`).
 - `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
   defaults are obvious placeholders containing `change_me`.
@@ -227,6 +229,13 @@ as an explicit deployment step. A test fails if the model has changes without a 
   `Alerts:MaxConcurrency` (10 per process), `Alerts:SendTimeout` (20 s), `Alerts:LeaseMargin` (30 s), `Alerts:WebhookTimeout` (10 s),
   `Alerts:ShutdownGracePeriod` (20 s), `Alerts:RetryDelays` (30 s, 2 min, 10 min, 1 h, 6 h; there is one attempt more than delays).
   Delivery is at least once ([ADR 0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md)).
+- **Redis**: API and Worker both need `Redis:ConnectionString`; `Redis:KeyPrefix` (`pingra:`) separates deployments that share one
+  Redis. The Worker uses Redis only to tell status pages that an incident opened or closed. In Redis there is nothing that
+  cannot be lost: the cache and rate limits fall back when it is down (ADR 0016, ADR 0019).
+- **Rate limits** ([ADR 0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)): `RateLimiting:AuthPerMinute` (20 per address for
+  sign-in, registration, token and invitation endpoints, and for failed API keys), `RateLimiting:PublicStatusPerMinute` (120 per
+  address), `RateLimiting:ApiKeyPerMinute` (120 per key); all keys of an organization also share the plan limit (Free 60, Pro 600
+  per minute). `RateLimiting:KeyPrefix` (`pingra:rl:`).
 - **Rollups and retention**: the Worker rolls up results every minute (`Worker:Rollups:Interval`) and deletes old rows every hour
   (`Worker:Retention:Interval`). Ages, batch sizes and a dry run: [docs/retention.md](docs/retention.md).
 - **Check runner**: `Checks:PollInterval` (1 s), `Checks:MaxConcurrency` (10 per process), `Checks:ShutdownGracePeriod` (20 s),
@@ -245,11 +254,12 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 ## Known limitations
 
-- Public status pages are cached and rate limited in process (ADR 0016): with several API instances each has its own cache and
-  limit, and behind a reverse proxy the limit needs the proxy configured as trusted, or all visitors share one window.
-  Incidents show on a public page up to about a minute late.
-- **No rate limiting until phase 6** except for public status pages. Emails can be requested in bulk, and an account whose address is known can be
-  locked for 15 minutes at a time.
+- Rate limits are per client address as the API sees it (ADR 0019). Behind a reverse proxy all visitors share the address of
+  the proxy until trusted forwarded headers are configured (phase 6, part B). When Redis is down each API instance limits on
+  its own, so with N instances a client can make up to N times the limit.
+- Resuming or deleting a monitor shows on a public status page only after the cache lifetime (30 seconds); incidents and
+  pauses show at once (ADR 0016).
+- An account whose address is known can be locked for 15 minutes at a time.
 - A monitor that was already down before phase 4 recovers without an incident and without a message.
 - Alerts are sent at least once and in no guaranteed order. One organization with slow webhooks can delay those of others.
 - Charts of a monitor read raw results only for short and recent periods; longer ones and the Overview read rollups, which are

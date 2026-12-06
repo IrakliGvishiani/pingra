@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Pingra.Application.Common;
 using Pingra.Application.StatusPages;
 using Pingra.Domain.Analytics;
@@ -92,24 +91,6 @@ internal sealed class PublicStatusReader(PingraDbContext db, ICurrentTenant tena
     }
 
     private static string Name(PublicState state) => state.ToString().ToLowerInvariant();
-}
-
-/// <summary>Read models for a short time (ADR 0016). The key contains the version, so a change of the page is a miss.</summary>
-internal sealed class PublicStatusCache(IMemoryCache cache, Microsoft.Extensions.Options.IOptions<PublicStatusOptions> options)
-    : IPublicStatusCache
-{
-    public async Task<PublicStatusPageDto> GetOrAddAsync(PublishedPage page, Func<Task<PublicStatusPageDto>> read)
-    {
-        var key = $"public-status:{page.Id}:{page.Version}";
-        if (cache.TryGetValue(key, out PublicStatusPageDto? cached) && cached is not null)
-        {
-            return cached;
-        }
-
-        var model = await read();
-        cache.Set(key, model, TimeSpan.FromSeconds(options.Value.CacheSeconds));
-        return model;
-    }
 }
 
 public sealed class PublicStatusOptions

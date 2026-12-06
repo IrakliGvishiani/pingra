@@ -1,6 +1,7 @@
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Alerts;
 using Pingra.Infrastructure.Checks;
+using Pingra.Infrastructure.Redis;
 using Pingra.Infrastructure.Security;
 using Pingra.Worker;
 using Serilog;
@@ -10,6 +11,8 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddPingraWorker(builder.Configuration);
 builder.Services.AddPingraSecrets(builder.Configuration);
 builder.Services.AddPingraPersistence(builder.Configuration);
+builder.Services.AddPingraRedis(builder.Configuration);
+builder.Services.AddPingraStatusPageSignals();
 builder.Services.AddPingraChecks(builder.Configuration);
 builder.Services.AddPingraCheckStores();
 builder.Services.AddPingraAlertStores();

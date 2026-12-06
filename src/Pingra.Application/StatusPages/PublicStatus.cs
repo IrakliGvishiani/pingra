@@ -35,10 +35,20 @@ public interface IPublicStatusReader
     Task<PublicStatusPageDto> ReadAsync(PublishedPage page, CancellationToken ct);
 }
 
-/// <summary>A short-lived cache of read models, keyed by page and version, so that a change of the page is seen at once.</summary>
+/// <summary>A short-lived cache of read models, keyed by page version and organization version, so that changes are seen at once.</summary>
 public interface IPublicStatusCache
 {
     Task<PublicStatusPageDto> GetOrAddAsync(PublishedPage page, Func<Task<PublicStatusPageDto>> read);
+}
+
+/// <summary>
+/// Tells the public status pages of an organization that what they show has changed: an incident opened or closed, a monitor
+/// was paused (ADR 0016). Call it after the transaction is committed, so that a page read after the signal sees the change.
+/// Best effort: it does not fail when the signal cannot be sent; the short cache lifetime is the safety net.
+/// </summary>
+public interface IStatusPageChanges
+{
+    Task OrganizationChangedAsync(Guid organizationId, CancellationToken ct);
 }
 
 public sealed class GetPublicStatusPage(IPublicStatusReader reader, IPublicStatusCache cache)

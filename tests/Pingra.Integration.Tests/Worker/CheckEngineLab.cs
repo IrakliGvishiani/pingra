@@ -8,6 +8,7 @@ using Npgsql;
 using Pingra.Application.Checks;
 using Pingra.Application.Common;
 using Pingra.Application.Security;
+using Pingra.Application.StatusPages;
 using Pingra.Domain.Checks;
 using Pingra.Domain.Monitors;
 using Pingra.Domain.Organizations;
@@ -57,6 +58,25 @@ public sealed class ScriptedExecutor : ICheckExecutor
     }
 }
 
+/// <summary>Records which organizations were signalled, and can look at the database at that moment.</summary>
+public sealed class RecordingStatusPageChanges : IStatusPageChanges
+{
+    private readonly ConcurrentQueue<Guid> _organizations = new();
+
+    public Func<Guid, Task>? Observe { get; set; }
+
+    public IReadOnlyCollection<Guid> Organizations => _organizations;
+
+    public async Task OrganizationChangedAsync(Guid organizationId, CancellationToken ct)
+    {
+        _organizations.Enqueue(organizationId);
+        if (Observe is { } observe)
+        {
+            await observe(organizationId);
+        }
+    }
+}
+
 public sealed class NoJitter : IJitterSource
 {
     public double Next() => 0;
@@ -102,6 +122,7 @@ public sealed class WorkerNode : IAsyncDisposable
             services.AddSingleton<ICheckExecutor>(executor);
         }
 
+        services.AddSingleton<IStatusPageChanges>(StatusPages);
         configure?.Invoke(services);
         services.AddSingleton<IJitterSource, NoJitter>();
         services.AddSingleton(protector ?? new FakeSecretProtector());
@@ -114,6 +135,8 @@ public sealed class WorkerNode : IAsyncDisposable
     }
 
     public ServiceProvider Services { get; }
+
+    public RecordingStatusPageChanges StatusPages { get; } = new();
 
     public string Id => Services.GetRequiredService<WorkerIdentity>().Id;
 

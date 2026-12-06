@@ -1,6 +1,6 @@
 # ADR 0016: Caching and abuse protection of public status pages
 
-- Status: Accepted
+- Status: Accepted, cache and rate limit amended in phase 6 (2026-12-06, see the end and ADR 0019)
 - Date: 2026-12-04
 
 ## Context
@@ -50,3 +50,33 @@ API sends `X-Robots-Tag: noindex`, and the web page adds `<meta name="robots" co
 - Tests: `PublicStatusSecurityTests` (cache, ETag, 304, no-store 404, headers, no cookies, no CORS) and `PublicStatusRateLimitTests`
   (429, Retry-After, one window per address, other endpoints not limited). Mutation checks: a cache key without the version and one
   window for everybody are both caught.
+
+## Amendment (phase 6, 2026-12-06): Redis cache, invalidation by the Worker, rate limit in Redis
+
+The two alternatives above that were postponed are now taken, because API keys and several API instances made them necessary.
+
+**Cache in Redis.** `RedisPublicStatusCache` keeps the read model as JSON under
+`<Redis:KeyPrefix>status:page:{pageId}:{pageVersion}:{organizationVersion}`, shared by all API instances. The page version works
+as before. The **organization version** (`status:org:{organizationId}`, an integer) is incremented:
+
+- by the Worker after the transaction that opened or closed an incident has been committed (`CompleteCheck`), and
+- by the API after a monitor was paused (a pause closes the incident and turns the monitor unknown).
+
+The next read after the signal is a miss, so a visitor sees an incident as soon as the signal is sent, plus at most the browser
+cache (`max-age=30`). The Worker never touches API memory; it only writes one integer to Redis. Signalling after the commit
+matters: a read between the commit and the signal caches the new state under the old version, which nobody asks for any more;
+signalling before the commit could cache the old state under the new version.
+
+**Safety net.** Each entry carries its end (`PublicStatus:CacheSeconds`, 30), checked against the `TimeProvider`, and Redis drops
+it at the same time. A lost signal (Redis down while the Worker signals) is therefore visible for at most 30 seconds, as before.
+Resume, deletion and other monitor changes are not signalled; they also show after at most 30 seconds.
+
+**Without Redis.** The cache is skipped (every visit reads the database) and signals are dropped, with one warning per outage. Redis
+is a cache here and never stops the page.
+
+**Rate limit.** Moved to the shared token bucket in Redis (ADR 0019): still per client address, `RateLimiting:PublicStatusPerMinute`
+(120); `PublicStatus:RequestsPerMinute` is gone. The in-process `IMemoryCache` and `AddRateLimiter` are removed.
+
+**Tests:** `PublicStatusCacheTests` (signal shows at once and not before, a signal of another organization changes nothing, the
+lifetime with a frozen clock, a pause, two API instances share the cache, Redis unreachable) and `StatusPageSignalTests` in the
+Worker (signals exactly when an incident opened or closed, and the change is visible in the database when the signal arrives).

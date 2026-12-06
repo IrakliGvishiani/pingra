@@ -107,23 +107,27 @@ public sealed class AccountsFixture : IAsyncLifetime
     {
         await _containers.InitializeAsync();
         var database = await _containers.Postgres.CreateDatabaseAsync(CancellationToken.None);
-        Factory = await _containers.CreateFactoryAsync(
-            configureServices: services =>
-            {
-                services.RemoveAll<IEmailSender>();
-                services.AddSingleton<IEmailSender>(Emails);
-                services.RemoveAll<TimeProvider>();
-                services.AddSingleton<TimeProvider>(Time);
-            },
-            databaseConnectionString: database);
+        Factory = await _containers.CreateFactoryAsync(configureServices: Configure, databaseConnectionString: database);
         Http = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
     }
+
+    /// <summary>Another API host on the same database and Redis, as behind a load balancer. The caller disposes it.</summary>
+    public Task<PingraApiFactory> CreateSecondInstanceAsync() =>
+        _containers.CreateFactoryAsync(configureServices: Configure, databaseConnectionString: Factory.DatabaseConnectionString, applyMigrations: false);
 
     public async ValueTask DisposeAsync()
     {
         Http.Dispose();
         await Factory.DisposeAsync();
         await _containers.DisposeAsync();
+    }
+
+    private void Configure(IServiceCollection services)
+    {
+        services.RemoveAll<IEmailSender>();
+        services.AddSingleton<IEmailSender>(Emails);
+        services.RemoveAll<TimeProvider>();
+        services.AddSingleton<TimeProvider>(Time);
     }
 }
 

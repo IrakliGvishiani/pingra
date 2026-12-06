@@ -4,6 +4,7 @@ using Pingra.Application.Common;
 using Pingra.Application.Incidents;
 using Pingra.Application.Monitors;
 using Pingra.Application.Organizations;
+using Pingra.Application.StatusPages;
 using Pingra.Domain.Auditing;
 using Pingra.Domain.Alerts;
 using Pingra.Domain.Common;
@@ -240,6 +241,17 @@ public sealed class MonitorUseCaseTests
     }
 
     [Fact]
+    public async Task A_pause_tells_the_status_pages_of_the_organization_once()
+    {
+        var id = (await _world.Create().ExecuteAsync(Valid(), Ct)).Id;
+
+        await _world.Pause().ExecuteAsync(id, Ct);
+        await _world.Pause().ExecuteAsync(id, Ct);
+
+        Assert.Equal([_world.OrganizationId], _world.StatusPageSignals);
+    }
+
+    [Fact]
     public async Task Unknown_monitors_are_not_found()
     {
         var id = Guid.CreateVersion7();
@@ -271,7 +283,8 @@ public sealed class MonitorUseCaseTests
         new(true, [new MonitorHeaderInput(name, value, true)]);
 
     /// <summary>One organization on the Free plan with its owner, kept in memory.</summary>
-    private sealed class World : IMonitors, IPlans, IOrganizations, IUnitOfWork, IAuditLog, ICurrentUser, IMonitorLock, IIncidents, IAlertOutbox, IAlertAudience, ICurrentApiKey
+    private sealed class World : IMonitors, IPlans, IOrganizations, IUnitOfWork, IAuditLog, ICurrentUser, IMonitorLock, IIncidents, IAlertOutbox, IAlertAudience, ICurrentApiKey,
+        IStatusPageChanges
     {
         private readonly Guid _userId = Guid.CreateVersion7();
         private readonly CurrentTenant _tenant = new();
@@ -300,6 +313,16 @@ public sealed class MonitorUseCaseTests
 
         public ApiKeyCaller? Caller { get; set; }
 
+        public Guid OrganizationId => _organization.Id;
+
+        public List<Guid> StatusPageSignals { get; } = [];
+
+        Task IStatusPageChanges.OrganizationChangedAsync(Guid organizationId, CancellationToken ct)
+        {
+            StatusPageSignals.Add(organizationId);
+            return Task.CompletedTask;
+        }
+
         public string? NormalizedEmail => null;
 
         public CreateMonitor Create() => new(Signed(_mutation), this, this, _reader, _trail, Clock);
@@ -307,7 +330,7 @@ public sealed class MonitorUseCaseTests
         public UpdateMonitor Update() => new(Signed(_mutation), this, this, _reader, _trail, new MonitorPresenter(this), Clock);
 
         public PauseMonitor Pause() => new(
-            Signed(_mutation), this, this, new IncidentTracker(this, new AlertEnqueuer(this, this)), _trail, new MonitorPresenter(this), Clock);
+            Signed(_mutation), this, this, new IncidentTracker(this, new AlertEnqueuer(this, this)), this, _trail, new MonitorPresenter(this), Clock);
 
         public ResumeMonitor Resume() => new(Signed(_mutation), this, _trail, new MonitorPresenter(this), Clock);
 

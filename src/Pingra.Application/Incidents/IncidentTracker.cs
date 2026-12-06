@@ -12,7 +12,8 @@ namespace Pingra.Application.Incidents;
 /// </summary>
 public sealed class IncidentTracker(IIncidents incidents, AlertEnqueuer alerts)
 {
-    public async Task ApplyAsync(Monitor monitor, CheckCompletion completion, CheckOutcome outcome, DateTimeOffset now, CancellationToken ct)
+    /// <summary>True when an incident opened or closed, which visitors of status pages see.</summary>
+    public async Task<bool> ApplyAsync(Monitor monitor, CheckCompletion completion, CheckOutcome outcome, DateTimeOffset now, CancellationToken ct)
     {
         if (completion.SecretsBecameUnreadable)
         {
@@ -21,25 +22,26 @@ public sealed class IncidentTracker(IIncidents incidents, AlertEnqueuer alerts)
 
         if (!outcome.AffectsState)
         {
-            return;
+            return false;
         }
 
         var open = await incidents.FindOpenAsync(monitor.Id, ct);
         switch (completion.Transition)
         {
             case StateTransition.WentDown:
+                var opened = open is null;
                 open = OpenOrExtend(open, monitor, outcome, now);
                 await alerts.EnqueueAsync(open, monitor, AlertEvent.Opened, now, ct);
-                break;
+                return opened;
 
             case StateTransition.Recovered when open is not null:
                 open.Resolve(ResolvedReason.Recovered, now);
                 await alerts.EnqueueAsync(open, monitor, AlertEvent.Resolved, now, ct);
-                break;
+                return true;
 
             default:
                 open?.RecordFailedCheck(outcome);
-                break;
+                return false;
         }
     }
 

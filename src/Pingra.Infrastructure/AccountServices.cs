@@ -11,6 +11,7 @@ using Pingra.Application.Organizations;
 using Pingra.Infrastructure.Email;
 using Pingra.Infrastructure.Identity;
 using Pingra.Infrastructure.Persistence;
+using Pingra.Infrastructure.Redis;
 using Pingra.Infrastructure.Security;
 
 namespace Pingra.Infrastructure;
@@ -77,8 +78,7 @@ public static class AccountServices
         services.AddSingleton<Application.ApiKeys.IRandomBytes, Security.RandomBytes>();
         services.AddScoped<Application.StatusPages.IMonitorNames, MonitorNameStore>();
         services.AddScoped<Application.StatusPages.IPublicStatusReader, PublicStatusReader>();
-        services.AddSingleton<Application.StatusPages.IPublicStatusCache, PublicStatusCache>();
-        services.AddMemoryCache();
+        services.AddPingraStatusPageCache();
         services.AddOptions<PublicStatusOptions>().Bind(configuration.GetSection(PublicStatusOptions.Section)).Validate(o => o.CacheSeconds is >= 0 and <= 300, "PublicStatus settings are out of range.").ValidateOnStart();
         services.AddScoped<Application.Analytics.IChartSource, ChartStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
