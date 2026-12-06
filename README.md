@@ -163,7 +163,7 @@ dotnet test                          # all .NET tests; needs Docker for Testcont
 cd web && npm test                   # Angular unit tests in headless Chromium
 cd web && npm run build              # production build
 node scripts/check-docs.mjs          # links, ADR index, diagrams
-bash scripts/check-secrets.sh --all  # no secrets in tracked files
+bash scripts/check-secrets.sh --all  # no secrets in tracked files (--history: in every commit)
 ```
 
 - **Integration tests:** they run against real PostgreSQL and Redis containers.

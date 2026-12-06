@@ -4,6 +4,7 @@
 #   scripts/check-secrets.sh            scan files staged for commit (used by the pre-commit hook)
 #   scripts/check-secrets.sh --staged   same as above
 #   scripts/check-secrets.sh --all      scan every tracked file (used by CI)
+#   scripts/check-secrets.sh --history  scan every version of every file in every commit of every branch, and .env paths in them
 #
 # Exits non-zero when a potential secret is found. Matched values are never printed.
 #
@@ -20,30 +21,42 @@ set -euo pipefail
 
 mode="${1:---staged}"
 case "$mode" in
-  --staged|--all) ;;
-  *) echo "usage: $0 [--staged|--all]" >&2; exit 2 ;;
+  --staged|--all|--history) ;;
+  *) echo "usage: $0 [--staged|--all|--history]" >&2; exit 2 ;;
 esac
 
 cd "$(git rev-parse --show-toplevel)"
 
 status=0
 
-# 1. No .env file may be tracked (the index includes staged additions).
-env_files="$(git ls-files | grep -E '(^|/)\.env(\.[^/]+)?$' | grep -Ev '(^|/)\.env\.(example|sample|template)$' || true)"
+# 1. No .env file may be tracked (the index includes staged additions); with --history, in no commit of any branch.
+if [ "$mode" = "--history" ]; then
+  tracked_paths="$(git log --all --name-only --format= | sort -u)"
+else
+  tracked_paths="$(git ls-files)"
+fi
+env_files="$(printf '%s\n' "$tracked_paths" | grep -E '(^|/)\.env(\.[^/]+)?$' | grep -Ev '(^|/)\.env\.(example|sample|template)$' || true)"
 if [ -n "$env_files" ]; then
   echo "secret-check: tracked .env file(s) are not allowed:" >&2
   printf '  %s\n' $env_files >&2
   status=1
 fi
 
-# 2. Scan file contents as they are in the index (what would be committed).
-if [ "$mode" = "--staged" ]; then
-  list_cmd=(git diff --cached --name-only --diff-filter=ACMR -z)
-else
-  list_cmd=(git ls-files -z)
-fi
+# 2. Scan file contents: as they are in the index (what would be committed), or, with --history, every version of a file that
+#    any commit of any branch added or changed. Each entry is a revision spec for git show: ":path" or "commit:path".
+list_specs() {
+  case "$mode" in
+    --staged) git diff --cached --name-only --diff-filter=ACMR -z | perl -0 -ne 'chomp; print ":$_\0" if length' ;;
+    --all) git ls-files -z | perl -0 -ne 'chomp; print ":$_\0" if length' ;;
+    --history)
+      git rev-list --all | while read -r commit; do
+        git diff-tree --root --no-commit-id --name-only -r --diff-filter=ACMR -z "$commit" \
+          | COMMIT="$commit" perl -0 -ne 'chomp; print "$ENV{COMMIT}:$_\0" if length'
+      done ;;
+  esac
+}
 
-if ! "${list_cmd[@]}" | perl -e '
+if ! list_specs | perl -e '
 use strict;
 use warnings;
 
@@ -83,8 +96,10 @@ sub is_placeholder {
 sub has_letter_and_digit { my ($v) = @_; return ($v =~ /[A-Za-z]/ && $v =~ /[0-9]/); }
 
 my $found = 0;
-for my $file (@files) {
-  open(my $fh, "-|", "git", "show", ":$file") or next;
+for my $spec (@files) {
+  my ($rev, $file) = split /:/, $spec, 2;
+  my $where = length($rev) ? substr($rev, 0, 12) . ":$file" : $file;
+  open(my $fh, "-|", "git", "show", $spec) or next;
   binmode $fh;
   local $/;
   my $content = <$fh>;
@@ -119,7 +134,7 @@ for my $file (@files) {
 
     if (@hits) {
       my %seen; my @u = grep { !$seen{$_}++ } @hits;
-      print STDERR "secret-check: $file:$n: " . join(", ", @u) . "\n";
+      print STDERR "secret-check: $where:$n: " . join(", ", @u) . "\n";
       $found = 1;
     }
   }

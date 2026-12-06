@@ -25,8 +25,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history, for --history
+
+      - name: Tests of the secret check
+        run: bash scripts/test-check-secrets.sh
+
       - name: Scan tracked files for secrets
         run: bash scripts/check-secrets.sh --all
+
+      - name: Scan every commit of every branch for secrets
+        run: bash scripts/check-secrets.sh --history
 
       # Relative links, the ADR index and a Mermaid diagram for every view of the C4 model. Node of the runner, no packages.
       - name: Docs check
