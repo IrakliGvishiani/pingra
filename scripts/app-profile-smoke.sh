@@ -15,12 +15,13 @@ export API_ENVIRONMENT=Production WORKER_ENVIRONMENT=Production
 
 # Made for this run, only kept in the memory of this process and its containers.
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
+PINGRA_APP_DB_PASSWORD=$(openssl rand -hex 24) # the login of the API and the Worker (ADR 0020)
 JWT_SIGNING_KEY=$(openssl rand -hex 32)
 Secrets__Encryption__Keys__k1=$(openssl rand -base64 32)
-export POSTGRES_PASSWORD JWT_SIGNING_KEY Secrets__Encryption__Keys__k1
+export POSTGRES_PASSWORD PINGRA_APP_DB_PASSWORD JWT_SIGNING_KEY Secrets__Encryption__Keys__k1
 export Secrets__Encryption__ActiveKeyId=k1
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
-  for value in "$POSTGRES_PASSWORD" "$JWT_SIGNING_KEY" "$Secrets__Encryption__Keys__k1"; do echo "::add-mask::$value"; done
+  for value in "$POSTGRES_PASSWORD" "$PINGRA_APP_DB_PASSWORD" "$JWT_SIGNING_KEY" "$Secrets__Encryption__Keys__k1"; do echo "::add-mask::$value"; done
 fi
 
 compose() { docker compose --profile app "$@"; }
