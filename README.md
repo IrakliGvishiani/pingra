@@ -89,6 +89,7 @@ account, open the link in Mailpit, and sign in. `/api-status` shows whether the 
 
 ```bash
 docker compose --profile app up -d --build   # infrastructure + api, worker, demo-target
+docker compose --profile app --profile web up -d --build   # also the built web client behind nginx: http://localhost:8088
 docker compose --profile app down            # stop everything (add -v to delete data volumes)
 ```
 
@@ -269,7 +270,10 @@ policies.
 - **Rate limits** ([ADR 0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)): `RateLimiting:AuthPerMinute` (20 per address for
   sign-in, registration, token and invitation endpoints, and for failed API keys), `RateLimiting:PublicStatusPerMinute` (120 per
   address), `RateLimiting:ApiKeyPerMinute` (120 per key); all keys of an organization also share the plan limit (Free 60, Pro 600
-  per minute). `RateLimiting:KeyPrefix` (`pingra:rl:`).
+  per minute). Every other signed-in request: `RateLimiting:UserPerMinute` (600 per user). `RateLimiting:KeyPrefix` (`pingra:rl:`).
+- **Web client in production** ([ADR 0021](docs/adr/0021-web-security-headers-and-same-origin.md)): `docker/web.Dockerfile` serves the
+  built client with nginx and a strict Content Security Policy, and passes `/api/` to the API (`PINGRA_API_UPSTREAM`), so there is one
+  origin and no CORS. Behind TLS, add HSTS at the edge. Check the headers: `cd web && WEB_URL=http://127.0.0.1:8088 node e2e/headers.mjs`.
 - **Reverse proxy** (off by default): `ReverseProxy:Enabled`, `ReverseProxy:TrustedProxies`, `ReverseProxy:TrustedNetworks` (CIDR, never
   `/0`), `ReverseProxy:Hops` (1). Only `X-Forwarded-For` from those proxies is believed ([ADR 0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)).
 - **Rollups and retention**: the Worker rolls up results every minute (`Worker:Rollups:Interval`) and deletes old rows every hour

@@ -81,6 +81,18 @@ jobs:
       - name: Production build
         run: npm run build
 
+      # The built client behind nginx with the configuration of the image (docker/nginx), checked in headless Chromium.
+      - name: Security headers and Content Security Policy
+        run: |
+          docker run -d --rm --name web-headers -p 127.0.0.1:8088:8080 -e PINGRA_API_UPSTREAM=http://127.0.0.1:9 \
+            -v "$PWD/dist/pingra-web/browser:/usr/share/nginx/html:ro" \
+            -v "$GITHUB_WORKSPACE/docker/nginx/web.conf.template:/etc/nginx/templates/default.conf.template:ro" \
+            -v "$GITHUB_WORKSPACE/docker/nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" \
+            nginxinc/nginx-unprivileged:1.29-alpine
+          for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8088/ && break; sleep 1; done
+          node e2e/headers.mjs
+          docker stop web-headers
+
   docker:
     name: Docker image (${{ matrix.service }})
     runs-on: ubuntu-latest
@@ -88,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api, worker, demo-target]
+        service: [api, worker, demo-target, web]
     steps:
       - uses: actions/checkout@v7
 
@@ -117,7 +129,8 @@ jobs:
         run: bash scripts/app-profile-smoke.sh
 
   # Started by hand only. The smoke flow in headless Chromium against the compose stack (Development settings, so that the
-  # placeholder keys of the repository are enough) and the development server of the web client.
+  # placeholder keys of the repository are enough) and the built web client behind nginx, so that every page runs under its
+  # Content Security Policy: a violation is a console error, and the flow fails on console errors (ADR 0021).
   e2e-smoke:
     name: End-to-end smoke flow (manual)
     if: github.event_name == 'workflow_dispatch'
@@ -133,6 +146,8 @@ jobs:
         "UPDATE organizations SET plan_id = (SELECT id FROM plans WHERE name = 'Pro') WHERE slug = '{slug}'"
       # With the signing secret of the test run in SINK_SECRET, which only exists in the memory of this job.
       SINK_SECRET_COMMAND: docker compose --profile app up -d --no-deps demo-target
+      WEB_URL: http://localhost:8088
+      WEB_BASE_URL: http://localhost:8088
     steps:
       - uses: actions/checkout@v7
 
@@ -142,8 +157,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Start the stack
-        run: docker compose --profile app up -d --build
+      - name: Start the stack with the web client
+        run: docker compose --profile app --profile web up -d --build
 
       - name: Install the web client and Chromium
         working-directory: web
@@ -151,12 +166,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      - name: Start the web client
-        working-directory: web
+      - name: Wait for the web client and the API
         run: |
-          nohup npm start > "$RUNNER_TEMP/web.log" 2>&1 &
           for _ in $(seq 1 90); do
-            if curl -sf -o /dev/null http://localhost:4200/ && curl -sf -o /dev/null http://127.0.0.1:5080/health/ready; then exit 0; fi
+            if curl -sf -o /dev/null http://localhost:8088/ && curl -sf -o /dev/null http://127.0.0.1:5080/health/ready; then exit 0; fi
             sleep 2
           done
           echo "The web client or the API did not start."
@@ -169,9 +182,8 @@ jobs:
       - name: Logs
         if: failure()
         run: |
-          docker compose --profile app ps --all
-          docker compose --profile app logs --no-color --timestamps
-          cat "$RUNNER_TEMP/web.log" || true
+          docker compose --profile app --profile web ps --all
+          docker compose --profile app --profile web logs --no-color --timestamps
 
       - name: Screenshots
         if: always()
@@ -183,4 +195,4 @@ jobs:
 
       - name: Stop the stack
         if: always()
-        run: docker compose --profile app down --volumes --remove-orphans
+        run: docker compose --profile app --profile web down --volumes --remove-orphans

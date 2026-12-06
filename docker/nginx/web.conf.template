@@ -1,0 +1,48 @@
+# The web client and the way to the API, from one origin (ADR 0021). ${PINGRA_API_UPSTREAM} is filled in when the container starts
+# (for example http://api:8080). The API is behind this proxy: give it ReverseProxy settings (ADR 0019) so that rate limits see
+# the address of the visitor and not this one.
+server_tokens off;
+
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    client_max_body_size 1m;
+
+    # The application document: a new nonce for every answer, so it is never stored.
+    location = /index.html {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        sub_filter_once off;
+        sub_filter_types text/html;
+        sub_filter "PINGRA_CSP_NONCE" "$request_id";
+    }
+
+    # Files with a content hash in their name never change.
+    location ~* "-[A-Z0-9]{8,}\.(?:js|css|woff2?)$" {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Other files (favicon, licenses): briefly. A missing file is 404, not the application.
+    location ~* "\.[a-z0-9]+$" {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=3600" always;
+        try_files $uri =404;
+    }
+
+    # The API sets its own headers (SecurityHeadersMiddleware). Only the address of the visitor is passed on.
+    location /api/ {
+        proxy_pass ${PINGRA_API_UPSTREAM};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_http_version 1.1;
+    }
+
+    # Everything else is a route of the application.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -8,6 +8,7 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
 </head>
 <body>
-  <app-root></app-root>
+  <!-- The server puts the nonce of its Content Security Policy here (docker/nginx, ADR 0021). -->
+  <app-root ngCspNonce="PINGRA_CSP_NONCE"></app-root>
 </body>
 </html>

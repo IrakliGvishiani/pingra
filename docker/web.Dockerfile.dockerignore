@@ -1,0 +1,8 @@
+# Only for docker/web.Dockerfile (the root .dockerignore leaves out web/ for the .NET images).
+**
+!web/
+!docker/nginx/
+web/node_modules/
+web/dist/
+web/.angular/
+web/e2e/screenshots/
