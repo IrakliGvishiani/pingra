@@ -133,6 +133,16 @@ public sealed class ForwardedHeadersTests(ApiFixture fixture) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task No_more_hops_are_followed_than_configured_even_when_the_client_is_in_a_trusted_network()
+    {
+        await StartAsync(Trusting(proxy: null, network: "10.0.0.0/8"));
+
+        // An internal client 10.5.5.5 writes an address of its choice; the one proxy appends 10.5.5.5.
+        Assert.Equal(HttpStatusCode.Unauthorized, await LoginAsync(Proxy, "203.0.113.40, 10.5.5.5"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await LoginAsync(Proxy, "203.0.113.41, 10.5.5.5"));
+    }
+
+    [Fact]
     public async Task Two_trusted_hops_are_followed_when_configured()
     {
         await StartAsync(Trusting(proxy: null, network: "10.0.0.0/8", hops: 2));
