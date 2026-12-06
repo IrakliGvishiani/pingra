@@ -1,0 +1,69 @@
+# ADR 0019: Rate limiting with GCRA on Redis, open to an in-process fallback
+
+- Status: Accepted
+- Date: 2026-12-06
+
+## Context
+
+Several API instances must share one limit per client. Sign-in and registration are the abuse surface for people (password
+guessing, mail bombing through "resend" and "forgot password"); API keys are the surface for programs; the public status page is
+the only endpoint anybody can call (ADR 0016 limited it in process). Limits must be exact enough to test at their boundaries,
+cheap per request, and must not turn a Redis outage into an API outage.
+
+## Decision
+
+**Algorithm: a token bucket, implemented as GCRA.** A bucket of `capacity` requests per `period` refills continuously; a full
+bucket allows a burst of all of them, then one request per `period / capacity`. The generic cell rate algorithm stores this as one
+number per bucket, the theoretical arrival time. Times are integers in units of 1/capacity milliseconds counted from 2026-01-01,
+so one request costs exactly `period` units: there is no rounding at the boundaries (a token is back after exactly 20 seconds at
+3 per minute, not 19.999 or 20.001), and Lua's doubles stay exact below 2^53, which limits a bucket to 10,000 requests per period.
+
+- *Fixed window*: allows twice the limit around a window boundary.
+- *Sliding log*: exact, but one sorted-set entry per request.
+- *Sliding window counter*: an approximation of the above.
+
+GCRA is exact, O(1) in time and memory, and its burst is explicit.
+
+**Atomic in Redis.** One Lua script per request checks every bucket of the request and takes from all of them or from none
+(per key *and* per organization). Keys are `<prefix><policy>:<subject>` and expire when the bucket would be full again. The time
+comes from the API's `TimeProvider` and is passed in. Tests can therefore set the time, and instances need synchronised clocks;
+a clock that goes back adds nothing.
+
+**Policies (one class each).**
+
+| Policy | Subject | Default | Applies to |
+|---|---|---|---|
+| `auth` | client address | 20 per minute | register, confirm-email, resend-confirmation, login, refresh, forgot-password, reset-password, invitation preview and accept, and every request whose API key failed |
+| `public-status` | client address | 120 per minute | `GET /public/status/{slug}` |
+| `api-key` | key, and organization | 120 per minute per key; the plan's `api_requests_per_minute` for all keys of an organization (Free 60, Pro 600) | every request authenticated by a key |
+
+Signed-in web traffic is not limited: the abuse surface for people is signing in, and the web client makes short bursts. The
+client address is the connection's address; behind a reverse proxy it is the proxy's until trusted forwarded headers are
+configured (phase 6, part B).
+
+**Answers.** Every limited request gets `X-RateLimit-Limit` (capacity of the tightest bucket), `X-RateLimit-Remaining` and
+`X-RateLimit-Reset` (seconds until that bucket is full). A refusal is `429` problem+json with the code `rate_limited` and
+`Retry-After` in whole seconds, rounded up, so a client that waits that long is accepted. When several buckets refuse, the
+answer waits for the slowest.
+
+**When Redis is down: fail open to a bucket in process.** Each instance then decides with the same algorithm and limits in memory
+(`InMemoryRateLimitStore`, which passes the same contract tests as the Redis store). The API stays available and limits stay
+in place per instance, so with N instances a client can get up to N times the limit during the outage. While disconnected the
+Redis store fails at once instead of waiting for a timeout. The fallback is counted (`pingra.rate_limit.store_fallbacks`) and
+logged once per outage. Cancellations and programming errors are not treated as an outage.
+
+Fail closed was rejected: a Redis outage would then stop sign-in and the public status page, the page people open exactly when
+something is broken. The limits protect against abuse, they are not a security boundary: passwords are stored with a slow hash
+and keys have 256 random bits. Failing open with no limit was rejected as well, because an outage would remove all protection
+from sign-in.
+
+**Metric.** `pingra.rate_limit.rejections` (tag `policy`) on the meter `Pingra.RateLimiting`, ready for the exporter of part C.
+
+## Consequences
+
+- The in-process limiter of ADR 0016 is gone; the public status limit is now a token bucket in Redis, still per address
+  (`RateLimiting:PublicStatusPerMinute`, formerly `PublicStatus:RequestsPerMinute`).
+- Settings: `RateLimiting:KeyPrefix`, `AuthPerMinute`, `PublicStatusPerMinute`, `ApiKeyPerMinute` (1 to 10,000).
+- Tests: one contract for both stores at exact boundaries (refill, capacity, clock going back, buckets taken together or not at
+  all, parallel requests in Redis); API tests per address, per key, per organization by plan, keys and addresses counted apart,
+  failed keys counted against the address, and Redis unreachable. The clock is frozen and moved only by the tests.

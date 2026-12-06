@@ -10,7 +10,12 @@ namespace Pingra.Application.ApiKeys;
 /// every reason, so a client learns nothing about keys it does not hold.
 /// </summary>
 public sealed class AuthenticateApiKey(
-    IApiKeyDirectory directory, ICurrentTenant tenant, IAuditLog auditLog, IUnitOfWork unitOfWork, TimeProvider timeProvider)
+    IApiKeyDirectory directory,
+    IApiRequestLimit requestLimit,
+    ICurrentTenant tenant,
+    IAuditLog auditLog,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider)
 {
     public async Task<ApiKeyCaller?> ExecuteAsync(string presented, CancellationToken ct)
     {
@@ -45,6 +50,6 @@ public sealed class AuthenticateApiKey(
             await unitOfWork.SaveAsync(ct);
         }
 
-        return new ApiKeyCaller(key.Id, key.OrganizationId, key.Scopes);
+        return new ApiKeyCaller(key.Id, key.OrganizationId, key.Scopes, await requestLimit.PerMinuteAsync(ct));
     }
 }

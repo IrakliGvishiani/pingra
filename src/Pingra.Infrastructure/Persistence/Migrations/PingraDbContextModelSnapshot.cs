@@ -1044,6 +1044,10 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("ApiRequestsPerMinute")
+                        .HasColumnType("integer")
+                        .HasColumnName("api_requests_per_minute");
+
                     b.Property<int>("MaxApiKeys")
                         .HasColumnType("integer")
                         .HasColumnName("max_api_keys");
@@ -1087,6 +1091,7 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("019ad0a8-0000-7000-8000-000000000101"),
+                            ApiRequestsPerMinute = 60,
                             MaxApiKeys = 1,
                             MaxChannels = 1,
                             MaxMonitors = 5,
@@ -1098,6 +1103,7 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("019ad0a8-0000-7000-8000-000000000102"),
+                            ApiRequestsPerMinute = 600,
                             MaxApiKeys = 10,
                             MaxChannels = 10,
                             MaxMonitors = 50,

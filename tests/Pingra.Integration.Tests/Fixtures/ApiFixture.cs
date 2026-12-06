@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pingra.Api;
+using Pingra.Infrastructure.RateLimiting;
 using Testcontainers.Redis;
 
 namespace Pingra.Integration.Tests.Fixtures;
@@ -37,10 +39,12 @@ public sealed class ApiFixture : IAsyncLifetime
         string? jwtSigningKey = null,
         string? databaseConnectionString = null,
         bool? applyMigrations = null,
-        Dictionary<string, string?>? settings = null)
+        Dictionary<string, string?>? settings = null,
+        bool realRateLimits = false)
     {
         var database = databaseConnectionString ?? await Postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
-        return new PingraApiFactory(environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey(), applyMigrations, settings);
+        return new PingraApiFactory(
+            environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey(), applyMigrations, settings, realRateLimits);
     }
 }
 
@@ -51,7 +55,8 @@ public sealed class PingraApiFactory(
     Action<IServiceCollection>? configureServices,
     string jwtSigningKey,
     bool? applyMigrations,
-    Dictionary<string, string?>? settings) : WebApplicationFactory<ApiAssembly>
+    Dictionary<string, string?>? settings,
+    bool realRateLimits = false) : WebApplicationFactory<ApiAssembly>
 {
     public string DatabaseConnectionString => databaseConnectionString;
 
@@ -67,6 +72,11 @@ public sealed class PingraApiFactory(
             ["Secrets:Encryption:Keys:test"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             ["Email:Host"] = "127.0.0.1",
             ["Email:FromAddress"] = "no-reply@pingra.localhost",
+            // Hosts share one Redis: each keeps its own buckets.
+            ["RateLimiting:KeyPrefix"] = $"test:{Guid.NewGuid():N}:rl:",
+            ["RateLimiting:AuthPerMinute"] = "10000",
+            ["RateLimiting:PublicStatusPerMinute"] = "10000",
+            ["RateLimiting:ApiKeyPerMinute"] = "10000",
         }));
 
         if (settings is not null)
@@ -80,6 +90,18 @@ public sealed class PingraApiFactory(
                 new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = apply.ToString() }));
         }
 
+        // Tests that are not about limits move and freeze the shared clock, which would leave buckets empty in their time.
+        // They get a store that allows everything; the middleware and its headers still run. Limits are tested with the real
+        // stores (RateLimiting tests).
+        if (!realRateLimits)
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IRateLimitStore>();
+                services.AddSingleton<IRateLimitStore, UnlimitedRateLimitStore>();
+            });
+        }
+
         if (configureServices is not null)
         {
             builder.ConfigureServices(configureServices);
@@ -91,4 +113,11 @@ public sealed class PingraApiFactory(
 public sealed class ApiCollection : ICollectionFixture<ApiFixture>
 {
     public const string Name = "Api";
+}
+
+/// <summary>Allows every request and reports a full bucket. Only for tests that are not about rate limits.</summary>
+public sealed class UnlimitedRateLimitStore : IRateLimitStore
+{
+    public Task<RateLimitDecision> TakeAsync(IReadOnlyList<RateLimitBucket> buckets, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult(new RateLimitDecision(true, buckets[0].Capacity, buckets[0].Capacity, TimeSpan.Zero, TimeSpan.Zero));
 }

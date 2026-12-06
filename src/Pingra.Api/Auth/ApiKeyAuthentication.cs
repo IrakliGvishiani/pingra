@@ -76,6 +76,7 @@ internal sealed class ApiKeyAuthenticationHandler(
             [
                 new Claim(ApiKeyClaims.KeyId, caller.Id.ToString()),
                 new Claim(ApiKeyClaims.OrganizationId, caller.OrganizationId.ToString()),
+                new Claim(ApiKeyClaims.RequestsPerMinute, caller.OrganizationRequestsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 .. caller.Scopes.Select(s => new Claim(ApiKeyClaims.Scope, s.ToString())),
             ],
             SchemeName);
@@ -107,6 +108,7 @@ internal static class ApiKeyClaims
     public const string KeyId = "pingra_api_key";
     public const string OrganizationId = "pingra_org";
     public const string Scope = "pingra_scope";
+    public const string RequestsPerMinute = "pingra_org_rpm";
 }
 
 internal sealed class HttpCurrentApiKey(IHttpContextAccessor accessor) : ICurrentApiKey
@@ -118,12 +120,14 @@ internal sealed class HttpCurrentApiKey(IHttpContextAccessor accessor) : ICurren
             var user = accessor.HttpContext?.User;
             if (user?.Identity is not { IsAuthenticated: true, AuthenticationType: ApiKeyAuthenticationHandler.SchemeName }
                 || !Guid.TryParse(user.FindFirst(ApiKeyClaims.KeyId)?.Value, out var id)
-                || !Guid.TryParse(user.FindFirst(ApiKeyClaims.OrganizationId)?.Value, out var organizationId))
+                || !Guid.TryParse(user.FindFirst(ApiKeyClaims.OrganizationId)?.Value, out var organizationId)
+                || !int.TryParse(user.FindFirst(ApiKeyClaims.RequestsPerMinute)?.Value, System.Globalization.CultureInfo.InvariantCulture, out var perMinute))
             {
                 return null;
             }
 
-            return new ApiKeyCaller(id, organizationId, [.. user.FindAll(ApiKeyClaims.Scope).Select(c => Enum.Parse<ApiKeyScope>(c.Value))]);
+            return new ApiKeyCaller(
+                id, organizationId, [.. user.FindAll(ApiKeyClaims.Scope).Select(c => Enum.Parse<ApiKeyScope>(c.Value))], perMinute);
         }
     }
 }

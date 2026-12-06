@@ -7,6 +7,7 @@ using Pingra.Api.Health;
 using Pingra.Api.Incidents;
 using Pingra.Api.Monitors;
 using Pingra.Api.Organizations;
+using Pingra.Api.RateLimiting;
 using Pingra.Api.StatusPages;
 using Pingra.Application;
 using Pingra.Infrastructure;
@@ -42,7 +43,7 @@ builder.Services.AddPingraAccounts(builder.Configuration);
 builder.Services.AddPingraEmail(builder.Configuration);
 builder.Services.AddPingraAuthentication();
 builder.Services.AddOrganizationAuthorization();
-builder.Services.AddPublicStatusRateLimit();
+builder.Services.AddPingraRateLimiting(builder.Configuration);
 builder.Services.AddHealthChecks().AddPingraReadinessChecks();
 
 var app = builder.Build();
@@ -56,8 +57,8 @@ app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevels.ForR
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseAuthentication();
+app.UseMiddleware<RateLimitMiddleware>();
 app.UseAuthorization();
-app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {

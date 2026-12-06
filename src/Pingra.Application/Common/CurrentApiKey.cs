@@ -10,7 +10,8 @@ public interface ICurrentApiKey
 }
 
 /// <summary>A verified key: it acts in exactly one organization and only with its scopes.</summary>
-public sealed record ApiKeyCaller(Guid Id, Guid OrganizationId, IReadOnlyList<ApiKeyScope> Scopes)
+/// <param name="OrganizationRequestsPerMinute">The plan limit that all keys of the organization share (ADR 0019).</param>
+public sealed record ApiKeyCaller(Guid Id, Guid OrganizationId, IReadOnlyList<ApiKeyScope> Scopes, int OrganizationRequestsPerMinute)
 {
     public bool Allows(ApiKeyScope scope) => Scopes.Contains(scope);
 

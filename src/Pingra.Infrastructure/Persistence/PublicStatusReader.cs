@@ -118,7 +118,4 @@ public sealed class PublicStatusOptions
 
     /// <summary>How long the server keeps a read model, and how long browsers may keep it.</summary>
     public int CacheSeconds { get; set; } = 30;
-
-    /// <summary>Requests to the public endpoint for each client address and minute.</summary>
-    public int RequestsPerMinute { get; set; } = 120;
 }

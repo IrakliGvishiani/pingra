@@ -64,8 +64,8 @@ public sealed class OrganizationSlugTests
 public sealed class PlanTests
 {
     private static Plan Define(
-        string name = "X", int monitors = 1, int interval = 1, int retention = 1, int channels = 0, int keys = 0, int pages = 0) =>
-        Plan.Define(Guid.NewGuid(), name, monitors, interval, retention, channels, keys, pages);
+        string name = "X", int monitors = 1, int interval = 1, int retention = 1, int channels = 0, int keys = 0, int pages = 0, int apiRequests = 1) =>
+        Plan.Define(Guid.NewGuid(), name, monitors, interval, retention, channels, keys, pages, apiRequests);
 
     [Fact]
     public void Smallest_allowed_limits()
@@ -86,7 +86,9 @@ public sealed class PlanTests
         Assert.ThrowsAny<ArgumentException>(() => Define(channels: -1));
         Assert.ThrowsAny<ArgumentException>(() => Define(keys: -1));
         Assert.ThrowsAny<ArgumentException>(() => Define(pages: -1));
-        Assert.ThrowsAny<ArgumentException>(() => Plan.Define(Guid.Empty, "X", 1, 1, 1, 1, 1, 1));
+        Assert.ThrowsAny<ArgumentException>(() => Define(apiRequests: 0));
+        Assert.ThrowsAny<ArgumentException>(() => Define(apiRequests: Plan.MaxApiRequestsPerMinute + 1));
+        Assert.ThrowsAny<ArgumentException>(() => Plan.Define(Guid.Empty, "X", 1, 1, 1, 1, 1, 1, 1));
     }
 
     [Fact]
@@ -94,9 +96,9 @@ public sealed class PlanTests
 
     [Fact]
     public void The_seeded_plans_have_the_agreed_limits() => Assert.Equal(
-        [("Free", 5, 300, 7, 1, 1, 1), ("Pro", 50, 30, 30, 10, 10, 5)],
+        [("Free", 5, 300, 7, 1, 1, 1, 60), ("Pro", 50, 30, 30, 10, 10, 5, 600)],
         Plan.Seed.Select(p => (
-            p.Name, p.MaxMonitors, p.MinIntervalSeconds, p.RawRetentionDays, p.MaxChannels, p.MaxApiKeys, p.MaxStatusPages)));
+            p.Name, p.MaxMonitors, p.MinIntervalSeconds, p.RawRetentionDays, p.MaxChannels, p.MaxApiKeys, p.MaxStatusPages, p.ApiRequestsPerMinute)));
 }
 
 internal static class Immutability

@@ -25,6 +25,12 @@ public interface IApiKeyDirectory
     Task<ApiKey?> FindByPrefixAsync(string prefix, CancellationToken ct);
 }
 
+/// <summary>The API request limit of the current organization's plan.</summary>
+public interface IApiRequestLimit
+{
+    Task<int> PerMinuteAsync(CancellationToken ct);
+}
+
 /// <summary>Cryptographically strong random bytes.</summary>
 public interface IRandomBytes
 {

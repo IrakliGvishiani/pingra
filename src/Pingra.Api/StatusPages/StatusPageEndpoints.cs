@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Pingra.Api.Diagnostics;
 using Pingra.Api.Organizations;
+using Pingra.Api.RateLimiting;
 using Pingra.Application.StatusPages;
 using Pingra.Domain.Organizations;
 using Pingra.Infrastructure.Persistence;
@@ -14,8 +14,6 @@ namespace Pingra.Api.StatusPages;
 
 public static class StatusPageEndpoints
 {
-    public const string RateLimitPolicy = "public-status";
-
     public static void MapStatusPageEndpoints(this RouteGroupBuilder api)
     {
         var group = api.MapGroup(OrganizationEndpoints.TenantPrefix + "/status-pages").WithTags("Status pages");
@@ -76,36 +74,13 @@ public static class StatusPageEndpoints
 
         api.MapGet("/public/status/{slug}", ReadPublicAsync)
             .AllowAnonymous()
-            .RequireRateLimiting(RateLimitPolicy)
+            .RateLimited(RateLimitPolicies.PublicStatus)
             .WithTags("Public status pages")
             .WithSummary("A published status page, for anyone. Unknown and unpublished slugs are the same 404. Cached briefly, with an ETag.")
             .Produces<PublicStatusPageDto>()
             .Produces(StatusCodes.Status304NotModified)
             .WithProblems(404, 429);
     }
-
-    /// <summary>Per client address, a fixed window of one minute (ADR 0016).</summary>
-    public static IServiceCollection AddPublicStatusRateLimit(this IServiceCollection services) => services.AddRateLimiter(options =>
-    {
-        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        options.AddPolicy(RateLimitPolicy, context =>
-        {
-            var perMinute = context.RequestServices.GetRequiredService<IOptions<PublicStatusOptions>>().Value.RequestsPerMinute;
-            return RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
-        });
-        options.OnRejected = async (context, ct) =>
-        {
-            var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : TimeSpan.FromMinutes(1);
-            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            await context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = context.HttpContext,
-                ProblemDetails = { Status = StatusCodes.Status429TooManyRequests, Title = "Too many requests.", Detail = "Try again later." },
-            });
-        };
-    });
 
     private static async Task<IResult> ReadPublicAsync(
         string slug, GetPublicStatusPage useCase, HttpContext context, IOptions<JsonOptions> json, IOptions<PublicStatusOptions> options, CancellationToken ct)

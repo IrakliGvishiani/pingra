@@ -156,6 +156,12 @@ public sealed class RedisRateLimitStore(IConnectionMultiplexer redis, string pre
     public async Task<RateLimitDecision> TakeAsync(IReadOnlyList<RateLimitBucket> buckets, DateTimeOffset now, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfZero(buckets.Count);
+        if (!redis.IsConnected)
+        {
+            // Fail at once instead of waiting in the command backlog until the timeout.
+            throw new RedisConnectionException(ConnectionFailureType.UnableToConnect, CommandFlags.None, "Redis is not connected.", null, CommandStatus.Unknown);
+        }
+
         var nows = buckets.Select(b => Gcra.Now(now, b.Capacity)).ToArray();
         var arguments = buckets
             .SelectMany((b, i) => new RedisValue[] { nows[i], Gcra.Interval(b), b.Capacity })

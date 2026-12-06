@@ -212,7 +212,7 @@ public sealed class MonitorHeaderTests
 
 public sealed class MonitorPlanPolicyTests
 {
-    private static readonly Plan _plan = Plan.Define(Guid.NewGuid(), "P", 3, 300, 7, 1, 1, 1);
+    private static readonly Plan _plan = Plan.Define(Guid.NewGuid(), "P", 3, 300, 7, 1, 1, 1, 60);
 
     [Theory]
     [InlineData(0)]

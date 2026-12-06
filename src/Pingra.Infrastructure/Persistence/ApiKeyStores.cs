@@ -25,3 +25,10 @@ internal sealed class ApiKeyDirectory(PingraDbContext db) : IApiKeyDirectory
     public Task<ApiKey?> FindByPrefixAsync(string prefix, CancellationToken ct) =>
         db.ApiKeys.IgnoreQueryFilters().SingleOrDefaultAsync(k => k.Prefix == prefix, ct);
 }
+
+/// <summary>Inside the tenant of a verified key: the organization filter applies.</summary>
+internal sealed class ApiRequestLimit(PingraDbContext db) : IApiRequestLimit
+{
+    public Task<int> PerMinuteAsync(CancellationToken ct) =>
+        db.Organizations.Join(db.Plans, o => o.PlanId, p => p.Id, (_, p) => p.ApiRequestsPerMinute).SingleAsync(ct);
+}

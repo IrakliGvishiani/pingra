@@ -6,6 +6,8 @@ namespace Pingra.Domain.Organizations;
 /// <summary>Limits of a subscription plan. Plans are global reference data, not tenant data.</summary>
 public sealed class Plan
 {
+    public const int MaxApiRequestsPerMinute = 10_000;
+
     public const int NameMaxLength = 50;
 
     public static readonly Guid FreeId = new("019ad0a8-0000-7000-8000-000000000101");
@@ -17,8 +19,8 @@ public sealed class Plan
 
     public static IReadOnlyList<Plan> Seed =>
     [
-        Define(FreeId, "Free", maxMonitors: 5, minIntervalSeconds: 300, rawRetentionDays: 7, maxChannels: 1, maxApiKeys: 1, maxStatusPages: 1),
-        Define(ProId, "Pro", maxMonitors: 50, minIntervalSeconds: 30, rawRetentionDays: 30, maxChannels: 10, maxApiKeys: 10, maxStatusPages: 5),
+        Define(FreeId, "Free", maxMonitors: 5, minIntervalSeconds: 300, rawRetentionDays: 7, maxChannels: 1, maxApiKeys: 1, maxStatusPages: 1, apiRequestsPerMinute: 60),
+        Define(ProId, "Pro", maxMonitors: 50, minIntervalSeconds: 30, rawRetentionDays: 30, maxChannels: 10, maxApiKeys: 10, maxStatusPages: 5, apiRequestsPerMinute: 600),
     ];
 
     public Guid Id { get; private set; }
@@ -34,6 +36,9 @@ public sealed class Plan
     public int MaxChannels { get; private set; }
 
     public int MaxApiKeys { get; private set; }
+
+    /// <summary>Requests per minute for all API keys of an organization together (ADR 0019).</summary>
+    public int ApiRequestsPerMinute { get; private set; }
 
     public int MaxStatusPages { get; private set; }
 
@@ -63,7 +68,8 @@ public sealed class Plan
         int rawRetentionDays,
         int maxChannels,
         int maxApiKeys,
-        int maxStatusPages)
+        int maxStatusPages,
+        int apiRequestsPerMinute)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, NameMaxLength, nameof(name));
@@ -74,6 +80,8 @@ public sealed class Plan
         ArgumentOutOfRangeException.ThrowIfNegative(maxChannels);
         ArgumentOutOfRangeException.ThrowIfNegative(maxApiKeys);
         ArgumentOutOfRangeException.ThrowIfNegative(maxStatusPages);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(apiRequestsPerMinute);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(apiRequestsPerMinute, MaxApiRequestsPerMinute);
 
         return new Plan
         {
@@ -85,6 +93,7 @@ public sealed class Plan
             MaxChannels = maxChannels,
             MaxApiKeys = maxApiKeys,
             MaxStatusPages = maxStatusPages,
+            ApiRequestsPerMinute = apiRequestsPerMinute,
         };
     }
 

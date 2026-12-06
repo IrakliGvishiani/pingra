@@ -1,3 +1,4 @@
+using Pingra.Api.RateLimiting;
 using Pingra.Api.Diagnostics;
 using Pingra.Application.Auth;
 using Pingra.Application.Common;
@@ -38,6 +39,7 @@ public static class AuthEndpoints
                 await useCase.ExecuteAsync(request.Email, request.Password, request.DisplayName, ct);
                 return Results.Accepted(value: _accepted);
             })
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Create an account. The answer is the same whether or not the address is registered.")
             .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
             .WithProblems(400);
@@ -47,6 +49,7 @@ public static class AuthEndpoints
                 await useCase.ExecuteAsync(request.Token, ct);
                 return Results.NoContent();
             })
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Confirm an email address with the token from the email.")
             .Produces(StatusCodes.Status204NoContent)
             .WithProblems(400);
@@ -56,12 +59,14 @@ public static class AuthEndpoints
                 useCase.Execute(request.Email);
                 return Results.Accepted(value: _accepted);
             })
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Send a new confirmation link. Generic answer.")
             .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
             .WithProblems(400);
 
         auth.MapPost("/login", async (LoginRequest request, HttpContext context, SignIn useCase, CancellationToken ct) =>
                 Session(context, await useCase.ExecuteAsync(request.Email, request.Password, Client(context), ct)))
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Sign in. Sets the refresh cookie and returns the access token.")
             .Produces<SessionResponse>()
             .WithProblems(400, 401, 403);
@@ -69,6 +74,7 @@ public static class AuthEndpoints
         auth.MapPost("/refresh", async (HttpContext context, RefreshSession useCase, CancellationToken ct) =>
                 Session(context, await useCase.ExecuteAsync(RefreshCookie.Read(context), Client(context), ct)))
             .AddEndpointFilter<CsrfGuardFilter>()
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Rotate the refresh cookie. Needs X-Pingra-Client: web and a JSON content type.")
             .Produces<SessionResponse>()
             .WithProblems(400, 401, 415);
@@ -100,6 +106,7 @@ public static class AuthEndpoints
                 useCase.Execute(request.Email);
                 return Results.Accepted(value: _accepted);
             })
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Send a password reset link. Generic answer.")
             .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
             .WithProblems(400);
@@ -109,6 +116,7 @@ public static class AuthEndpoints
                 await useCase.ExecuteAsync(request.Token, request.NewPassword, ct);
                 return Results.NoContent();
             })
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Set a new password with the token from the email. Ends all sessions.")
             .Produces(StatusCodes.Status204NoContent)
             .WithProblems(400);

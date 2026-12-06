@@ -1,3 +1,4 @@
+using Pingra.Api.RateLimiting;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Pingra.Api.Auth;
@@ -41,6 +42,7 @@ public static class OrganizationEndpoints
                 Results.Ok(await useCase.ExecuteAsync(request.Token, ct)))
             .RequireAuthorization()
             .WithTags("Invitations")
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("Accept an invitation. The signed-in email address must be the invited one.")
             .Produces<OrganizationDto>()
             .WithProblems(400, 401, 404, 409);
@@ -51,6 +53,7 @@ public static class OrganizationEndpoints
                 Results.Ok(await useCase.ExecuteAsync(request.Token, ct)))
             .AddEndpointFilter<NoStoreFilter>()
             .WithTags("Invitations")
+            .RateLimited(RateLimitPolicies.Auth)
             .WithSummary("What an invitation is about. Anonymous: possession of the token is the authorization.")
             .Produces<InvitationPreviewDto>()
             .WithProblems(400, 404);
