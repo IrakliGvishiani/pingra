@@ -28,6 +28,10 @@ jobs:
       - name: Scan tracked files for secrets
         run: bash scripts/check-secrets.sh --all
 
+      # Relative links, the ADR index and a Mermaid diagram for every view of the C4 model. Node of the runner, no packages.
+      - name: Docs check
+        run: node scripts/check-docs.mjs
+
   dotnet:
     name: .NET build and test
     runs-on: ubuntu-latest

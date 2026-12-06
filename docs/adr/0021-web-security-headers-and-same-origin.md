@@ -46,5 +46,5 @@ address or network of nginx (ADR 0019); Compose leaves it off, its rate limits t
 - An injected script cannot run, and the application cannot be framed.
 - New inline scripts or event handlers in `index.html`, or a library that inserts styles without the nonce, fail the check.
 - `upgrade-insecure-requests` and HSTS are not set: the image is plain HTTP for local use. A deployment with TLS adds them at its
-  edge (README).
+  edge (docs/operations.md).
 - Building the web image takes minutes, so Compose has it in a profile of its own (`--profile web`).

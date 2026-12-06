@@ -41,7 +41,7 @@ by its slug (`PublicStatusReader`). Everything else of the Worker runs inside a 
 
 **Migrations.** `MigratePingraDatabaseAsync` uses `Database:MigrationConnectionString` (falls back to `ConnectionString`, which
 then must be the owner). The migration creates `pingra_app` if it is missing; the login with its password is created by the
-deployment (`deploy/postgres/10-app-role.sh` in Compose, a command in the README for existing databases), so no password is in a
+deployment (`deploy/postgres/10-app-role.sh` in Compose, a command in docs/operations.md for existing databases), so no password is in a
 migration.
 
 **The EF filters stay.** They give readable queries, a clear error for writes outside the tenant (`EnforceTenant`) and the
@@ -53,7 +53,7 @@ architecture tests. RLS is the second line: if both disagree, RLS wins and the r
 - A new tenant table needs a policy in its migration. `RowLevelSecurityTests` fails when a table with `organization_id` has none,
   and `pingra_app` can use it at once (default privileges).
 - Deployments need two logins. With only the owner's connection string everything still works, without the protection; the
-  README says how to create the login.
+  docs/operations.md says how to create the login.
 - Cost: see "Measurements" below.
 
 ## Measurements

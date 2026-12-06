@@ -1,365 +1,252 @@
 # Pingra
 
-Pingra is an uptime and API monitoring platform ("UptimeRobot with developer features"). Teams register HTTP
-endpoints, Pingra checks them on a schedule from background workers, tracks response times and uptime, opens
-incidents when something breaks, sends alerts (email, signed webhooks) and can publish a public status page.
+Pingra monitors HTTP endpoints.
+- Teams register their endpoints, and background workers check them on a schedule.
+- Pingra records response times and uptime and opens an incident when an endpoint fails.
+- It alerts by email or signed webhook, and can publish a public status page.
 
-This is a portfolio project that shows production-style backend engineering: background workers, scheduling
-with database leases, a transactional outbox, multi-tenancy, time-series data, API keys and rate limiting, and
-SSRF-safe outbound requests. The full specification is in [docs/spec.md](docs/spec.md).
+Pingra is a portfolio project. Its point is the backend under the product: scheduling with database leases across any number
+of workers, a transactional outbox, multi-tenancy with row level security, time-series rollups, outbound requests that cannot
+be turned against the internal network, API keys and rate limiting. The Angular client exists so the whole thing can be used
+and demonstrated.
 
-> **Status: phase 4.** Monitors check themselves and open incidents, and the Worker sends alerts by email and signed webhook
-> ([docs/webhooks.md](docs/webhooks.md)). Rollups, retention and status pages follow.
+It runs locally with Docker Compose and is not hosted anywhere. The specification is in [docs/spec.md](docs/spec.md).
+
+## What it does
+
+- **Accounts and organizations:**
+  - registration with email confirmation;
+  - sign-in with a 15-minute access token and a rotating refresh token in an HttpOnly cookie;
+  - password reset, and a lockout after 5 failed attempts;
+  - organizations with the roles Owner, Admin, Member and Viewer, and invitations by email;
+  - two plans (Free and Pro), with limits on monitors, interval, channels, keys, status pages and data retention.
+- **Monitors:**
+  - `GET`, `HEAD` or `POST`, with headers;
+  - secret headers, encrypted at rest and never returned;
+  - expected status codes (`200-299, 301`), an optional body text and an optional response-time limit;
+  - how many failures make the monitor down, and how many successes make it up again;
+  - an interval from 30 s (Pro) or 300 s (Free).
+- **Checks:** run by background workers. Any number of workers can run and none checks a monitor twice at once. Outbound
+  requests go only to public addresses.
+- **Incidents and alerts:**
+  - a state machine opens an incident after the configured failures and resolves it after the configured successes;
+  - alerts go by email or by HMAC-signed webhook, at least once, retried for up to about 7 hours;
+  - a monitor whose stored secret cannot be decrypted gets one message, and an all-clear when it works again.
+- **Analytics:**
+  - response-time charts with failures marked, and a table of recent checks;
+  - uptime and p50/p95/p99 for 1 hour to 90 days, from raw results or hourly and daily rollups;
+  - old data is deleted according to the plan.
+- **Public status pages:** 90 daily bars per monitor and ongoing incidents. No sign-in needed; cached by the server and the
+  browser.
+- **API keys:**
+  - scoped keys for programs (`monitors:read`, `monitors:write`, `results:read`, `incidents:read`);
+  - rate limits per key and per organization, with `429` and `Retry-After`;
+  - an OpenAPI contract pinned by a test.
+- **Operations:**
+  - health endpoints, a Worker heartbeat, OpenTelemetry metrics for Prometheus, optional traces over OTLP, JSON logs;
+  - a Compose profile with Prometheus and a Grafana dashboard.
+
+## Architecture
+
+```
+browser ── web client (Angular, nginx, strict CSP) ──/api/──┐
+programs (API key) ─────────────────────────────────────────┴── API (.NET 10) ──┬── PostgreSQL 19 (row level security)
+                                                                                 ├── Redis 8 (status page cache, rate limits)
+targets, webhook receivers, SMTP ◄── Worker (.NET 10, any number of instances) ──┘
+```
+
+The API and the Worker are two hosts of one modular monolith (Domain, Application, Infrastructure;
+[ADR 0005](docs/adr/0005-modular-monolith.md)). They share the database and talk to each other only through it, plus one signal
+through Redis. C4 diagrams (context, containers, components of the Worker): [docs/architecture](docs/architecture/README.md).
+
+Key decisions, each with an ADR ([index](docs/adr/README.md)):
+
+| Problem | Decision |
+| --- | --- |
+| Many workers, no double checks, no scheduler process | Due monitors are claimed with `FOR UPDATE SKIP LOCKED` and a lease that ends after the check's timeout plus a margin. A crashed worker's monitors come free when the lease ends. A late result of a lost lease is discarded. The time is a parameter, so tests control it ([0003](docs/adr/0003-scheduling-with-database-leases.md)) |
+| An alert must not be lost or sent for a rolled-back incident | Transactional outbox: result, state change, incident and one row per alert in one transaction. A dispatcher claims rows with a lease and sends at least once, with a stable delivery id ([0004](docs/adr/0004-outbox-for-alerts.md), [0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md)) |
+| Customers choose the URLs the server requests (SSRF) | The connector resolves the name itself and classifies every address when it connects. It refuses private, loopback, link-local and similar ranges and blocked ports, and never follows redirects. Remaining risks: [docs/ssrf.md](docs/ssrf.md) ([0012](docs/adr/0012-check-execution.md)) |
+| Secret headers and webhook secrets in the database | AES-256-GCM with a key id in every value. A new key can be made active while values under the old one stay readable; there is no job yet that re-encrypts old values ([0010](docs/adr/0010-secret-encryption.md)) |
+| Percentiles over 90 days without scanning raw rows | Hourly and daily rollups with a fixed latency histogram, which can be merged across buckets and monitors. A watermark makes them idempotent and safe with several workers ([0014](docs/adr/0014-rollups-with-a-fixed-latency-histogram.md)) |
+| One query filter forgotten = data of another tenant | EF Core query filters, and below them PostgreSQL row level security. The application logs in as a role that owns nothing. The few cross-tenant reads are named, and a test pins the list ([0006](docs/adr/0006-multi-tenancy.md), [0020](docs/adr/0020-row-level-security.md)) |
+| Public status pages under load, without exposing tenant data | A read model of only what is public, cached in Redis and by the browser with ETags. The Worker bumps a version when an incident changes. One narrow, tested bypass of the tenant filter finds a page by its slug ([0016](docs/adr/0016-caching-and-abuse-protection-of-public-status-pages.md), [0017](docs/adr/0017-public-status-read-model-and-narrow-tenant-bypass.md)) |
+| Abuse of sign-in, status pages and the API | GCRA token buckets in Redis per address, key, organization and user. If Redis is down, an in-process bucket with the same limits ([0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)) |
+| Script injection and clickjacking in the browser | nginx serves the client with `script-src 'self'`, a per-request nonce for styles and `frame-ancestors 'none'`. One origin, so no CORS ([0021](docs/adr/0021-web-security-headers-and-same-origin.md)) |
+| Health and metrics without exposing internals | Public health says only the status. Details and `/metrics` are on a management port that is never published ([0022](docs/adr/0022-observability-and-the-management-port.md), [docs/observability.md](docs/observability.md)) |
 
 ## Tech stack
 
 | Area | Technology |
-|---|---|
-| Backend | .NET 10, ASP.NET Core minimal APIs, EF Core 10 with Npgsql, Serilog |
+| --- | --- |
+| Backend | .NET 10, ASP.NET Core minimal APIs, EF Core 10 with Npgsql, Serilog, OpenTelemetry |
 | Data | PostgreSQL 19, Redis 8 |
-| Web | Angular 22 (standalone components, signals, zoneless), Angular Material 3, SCSS, Vitest in headless Chromium |
-| Local infrastructure | Docker Compose, Mailpit (SMTP catch-all) |
-| Tests | xUnit v3 on Microsoft.Testing.Platform, Testcontainers, WebApplicationFactory |
+| Web | Angular 22 (standalone components, signals, zoneless), Angular Material 3, Vitest in headless Chromium, nginx |
+| Tests | xUnit v3 on Microsoft.Testing.Platform, Testcontainers (real PostgreSQL and Redis), WebApplicationFactory, Playwright |
+| Local infrastructure | Docker Compose, Mailpit (catches all mail), Prometheus and Grafana (optional) |
 
-## Prerequisites
+## Run it
 
-- [.NET SDK 10.0.302](https://dotnet.microsoft.com/download) or a later 10.0 feature band (see `global.json`)
-- [Node.js](https://nodejs.org/) 22.22.3+ or 24.15+ (required by Angular CLI 22)
-  (`.nvmrc` pins the major version; `engines` in `web/package.json` states the supported range. Node 22 reaches end of
-  life in April 2027)
-- Docker (Docker Desktop on Windows/macOS)
+You need:
+- the [.NET SDK](https://dotnet.microsoft.com/download) 10.0.302 or a later 10.0 feature band (`global.json`);
+- [Node.js](https://nodejs.org/) 22.22.3+ or 24.15+;
+- Docker.
 
-After cloning, install the local secret-check hook once:
+After cloning, install the secret-check hook once: `bash scripts/install-hooks.sh`.
 
-```bash
-bash scripts/install-hooks.sh
-```
-
-## Run locally
-
-### 1. Infrastructure (PostgreSQL, Redis, Mailpit)
+**Everything in Docker:**
 
 ```bash
-docker compose up -d        # starts only the infrastructure
-docker compose ps           # all three should become "healthy"
+docker compose --profile app --profile web up -d --build   # http://localhost:8088
+docker compose --profile app --profile web down            # add -v to delete the data
 ```
 
-Defaults work out of the box. To change ports or credentials, copy `.env.example` to `.env` (git-ignored).
+This starts:
+- PostgreSQL, Redis and Mailpit (<http://127.0.0.1:8025>, where all mail goes);
+- the API on <http://localhost:5080>, the Worker and the demo target;
+- the built web client on port 8088.
 
-| Service | Address (127.0.0.1 only) |
-|---|---|
-| PostgreSQL | `127.0.0.1:5433`, database/user `pingra` |
-| Redis | `127.0.0.1:6380` |
-| Mailpit SMTP / web UI | `127.0.0.1:1025` / <http://127.0.0.1:8025> |
+All ports are bound to 127.0.0.1. Defaults work without configuration. To change ports or passwords, copy `.env.example` to
+`.env`. Add `--profile observability` for Prometheus (port 9090) and Grafana (port 3000).
 
-### 2. API and Worker with `dotnet run`
+**For development** (hot reload, Swagger UI at `/swagger`):
 
 ```bash
-dotnet run --project src/Pingra.Api        # http://localhost:5080
-dotnet run --project src/Pingra.Worker     # checks due monitors (needs the database of step 1, migrated by the API)
-dotnet run --project src/Pingra.DemoTarget # http://localhost:5090 (optional)
+docker compose up -d                          # PostgreSQL, Redis, Mailpit only
+dotnet run --project src/Pingra.Api           # http://localhost:5080, applies migrations in Development
+dotnet run --project src/Pingra.Worker        # health on http://localhost:5081/health/ready
+dotnet run --project src/Pingra.DemoTarget    # http://localhost:5090, an endpoint that fails on demand
+cd web && npm ci && npm start                 # http://localhost:4200, proxies /api to port 5080
 ```
 
-The API applies pending migrations at startup when `Database:ApplyMigrationsOnStartup` is true (set in the
-Development settings and in the compose "app" profile, off everywhere else). Useful URLs:
+Register an account, open the confirmation link in Mailpit, and sign in.
 
-- <http://localhost:5080/health/live>: process is up
-- <http://localhost:5080/health/ready>: PostgreSQL and Redis are reachable
-- <http://localhost:5080/swagger>: Swagger UI (Development only)
+With an existing `pingra` volume from before phase 6, create the application login once (see
+[Database roles](docs/operations.md#database-roles)).
 
-The Development settings (`src/Pingra.Api/appsettings.Development.json`) match the compose defaults. If you
-changed `POSTGRES_PASSWORD` in `.env`, set the connection string with user secrets instead of editing files:
+Configuration, secrets, migrations and database roles: [docs/operations.md](docs/operations.md).
 
-```bash
-dotnet user-secrets --project src/Pingra.Api set Database:ConnectionString "Host=127.0.0.1;Port=5433;Database=pingra;Username=pingra;Password=<your-password>"
-```
+## Demo
 
-### 3. Web client
+`Pingra.DemoTarget` is a small API that fails on demand. It has no authentication, so never expose it. With the stack running:
 
-```bash
-cd web
-npm ci
-npm start                    # http://localhost:4200
-```
+1. Create a monitor for `http://localhost:5090/ok`, or `http://demo-target:8080/ok` in Docker, with 2 failures until down and
+   2 successes until up. It becomes **Up** within seconds.
+2. `curl -X POST http://localhost:5090/control/fail` and press **Check now** twice, ten seconds apart. The monitor goes
+   **Down**, an incident opens, and the alert email is in Mailpit.
+3. `curl -X POST http://localhost:5090/control/recover` and check twice again. The incident resolves and the second email
+   arrives.
 
-The dev server proxies `/health` and `/api` to the API on port 5080 (`web/proxy.conf.json`). Register an
-account, open the link in Mailpit, and sign in. `/api-status` shows whether the API can be reached.
-
-### Everything in Docker
-
-```bash
-docker compose --profile app up -d --build   # infrastructure + api, worker, demo-target
-docker compose --profile app --profile web up -d --build   # also the built web client behind nginx: http://localhost:8088
-docker compose --profile app down            # stop everything (add -v to delete data volumes)
-```
-
-The containers use the same ports as `dotnet run` (API 5080, DemoTarget 5090), so run one or the other.
-
-### Demo target
-
-> [!WARNING]
-> **The control endpoints of DemoTarget are unauthenticated. Never expose DemoTarget publicly.** Anyone who can
-> reach it can switch it to failing or keep connections busy with `/slow`. Compose binds it to 127.0.0.1 only.
-
-`Pingra.DemoTarget` is a tiny API with controllable failures for demos and tests. It never calls other hosts.
-
-| Endpoint | Behaviour |
-|---|---|
-| `GET /ok`, `GET /health` | 200 |
-| `GET /slow?ms=1500` | waits, then 200 (0 to 30000 ms) |
-| `GET /flaky?rate=0.3` | 500 with the given probability |
-| `GET /status/{code}` | answers with that status code (200 to 599) |
-| `POST /control/fail` / `POST /control/recover` | switch all endpoints above to 503 and back |
-| `GET /control/state` | current switch state |
-| `POST /webhook-sink` | receives webhooks: 204 with a valid signature, 401 without (`Sink:Secret`, tolerance 5 minutes) |
-| `GET /webhook-sink` | the last 50 received webhooks, the newest first, with `signatureValid` and the answer |
-| `POST /control/sink-fail?count=N` | the next N webhooks are answered with 500 (0 ends it) |
-
-### Demo: watch a monitor fail and recover
-
-With `dotnet run` (infrastructure, API, Worker, DemoTarget on port 5090, and `npm start`), or with everything in Docker:
-
-1. Create a monitor with the URL `http://localhost:5090/ok` (in Docker: `http://demo-target:8080/ok`), under Advanced 2 failures
-   until down and 2 successes until up. It becomes **Up** within a few seconds.
-2. Break the target: `curl -X POST http://localhost:5090/control/fail`
-3. Press **Check now** twice, at least ten seconds apart (or wait for the interval). The first failed check changes nothing, the
-   second one takes the monitor **Down**. The chart marks both, and the table shows status 503.
-4. Repair it: `curl -X POST http://localhost:5090/control/recover`, and check twice again. The monitor is **Up**.
-
-### Demo: an incident from start to end
-
-Works the same with `dotnet run` (DemoTarget is `http://localhost:5090`) and in Docker (for the Worker it is `http://demo-target:8080`).
-
-1. **Plan.** The Free plan has one channel. For two, move your organization to the Pro plan:
-   `docker compose exec postgres psql -U pingra -d pingra -c "UPDATE organizations SET plan_id = (SELECT id FROM plans WHERE name = 'Pro') WHERE slug = '<slug>'"`
-2. **Email channel.** Channels, New channel, type Email, your own member address.
-3. **Webhook channel.** Type Webhook, URL `http://localhost:5090/webhook-sink` (in Docker `http://demo-target:8080/webhook-sink`). Copy
-   the signing secret: it is shown only once.
-4. **Give the secret to the receiver** and restart it:
-   set the environment variable `Sink__Secret` and start DemoTarget again (PowerShell: `$env:Sink__Secret = "<secret>"`), or in Docker set
-   `SINK_SECRET` and run `docker compose --profile app up -d --no-deps demo-target`. With a wrong secret it answers 401, and the message is tried again later.
-   Press **Send test**: the channel shows "Delivered", and `curl http://localhost:5090/webhook-sink` shows the message with
-   `"signatureValid": true`.
-5. **Monitor.** Create one for `http://localhost:5090/ok` (in Docker `http://demo-target:8080/ok`) with 2 failures until down and 2
-   successes until up. It becomes Up.
-6. **Break it:** `curl -X POST http://localhost:5090/control/fail`. Press Check now twice, ten seconds apart. The monitor shows a red banner with
-   a link to the incident, the email is in Mailpit (<http://127.0.0.1:8025>), and the webhook is in the sink.
-7. **Make the receiver fail:** `curl -X POST "http://localhost:5090/control/sink-fail?count=2"`
-8. **Repair the target:** `curl -X POST http://localhost:5090/control/recover`, and check twice. The incident resolves and the second email arrives. The
-   webhook is answered with 500, and the incident page says when it is tried again: after 30 seconds, then after 2 minutes. Then it arrives,
-   with the same delivery id and a new signature.
-
-Checks reach private addresses only for `localhost` and `demo-target`, and only in Development. In compose the Worker may reach
-`demo-target` and nothing else.
-
-### Demo: publish a status page and open it logged out
-
-1. Create a monitor for `http://localhost:5090/ok` (in Docker `http://demo-target:8080/ok`) and wait until it is Up.
-2. **Status pages**, **New status page**: address `acme-demo`, a title, tick the monitor and give it a public name such as
-   "Website". Save, open it again with **Edit**, and press **Publish**.
-3. **Open the public page** opens `http://localhost:4200/status/acme-demo` in a new tab. To see it as a visitor, open the same
-   address in a private window: no sign-in, no application menu, and no call to `/api/v1/auth/refresh` in the network tab.
-   The page shows "All systems operational", the monitor under its public name and 90 daily bars (hover or focus a bar).
-4. Break the target (`curl -X POST http://localhost:5090/control/fail`, then Check now twice). As soon as the incident opens,
-   the Worker tells the API cache (in Redis), so the next request gets the new state; a reload of the browser shows "Some systems
-   are down" and an ongoing incident at most 30 seconds later (browser cache). Without that signal, for example when Redis was
-   down for a moment, the server cache expires after 30 seconds (ADR 0016).
-5. The API side: `curl -i http://localhost:5080/api/v1/public/status/acme-demo` shows `Cache-Control: public, max-age=30`, an
-   `ETag`, no `Set-Cookie`; the same request with `-H 'If-None-Match: <etag>'` answers `304`.
-6. **Unpublish**: the public address answers 404 at once, exactly like `http://localhost:5080/api/v1/public/status/no-such-page`.
+[docs/demo.md](docs/demo.md) has three longer walkthroughs:
+- a webhook with a valid signature, a receiver that fails, and the retries;
+- a status page that changes as soon as an incident opens;
+- the caching headers of the public endpoint.
 
 ## Using Pingra from code
 
-Programs (CI pipelines, deploy scripts) use **API keys** of an organization. An Owner or Admin creates one on the **API keys** page
-(or with `POST /api/v1/organizations/{orgId}/api-keys`), picks its scopes (`monitors:read`, `monitors:write`, `results:read`,
-`incidents:read`) and an optional expiry, and copies the key, which is shown once. Then:
+An Owner or Admin creates an API key on the **API keys** page, chooses its scopes and an optional expiry, and copies the key,
+which is shown once:
 
 ```bash
 curl -s http://localhost:5080/api/v1/organizations/$ORG/monitors -H "Authorization: Bearer $KEY"   # or -H "X-Api-Key: $KEY"
 ```
 
-Keys work only on monitors, results, charts and incidents; never on accounts, members, invitations, keys, channels or status
-pages. Each key may make 120 requests per minute, and all keys of an organization share the plan limit (Free 60, Pro 600); beyond
-that the API answers `429` with `Retry-After`. Walkthrough with curl examples: [docs/api.md](docs/api.md). Contract (OpenAPI):
-[docs/openapi/public-v1.json](docs/openapi/public-v1.json), pinned by a snapshot test.
+Keys work only on monitors, results, charts and incidents.
+- Each key may make 120 requests per minute.
+- All keys of an organization share the limit of its plan (Free 60, Pro 600 per minute).
+- Walkthrough: [docs/api.md](docs/api.md). Contract: [docs/openapi/public-v1.json](docs/openapi/public-v1.json).
+- Webhook format and signature checking, with tested examples: [docs/webhooks.md](docs/webhooks.md).
 
 ## Tests
 
 ```bash
-dotnet test                       # all .NET tests; needs Docker for the Testcontainers tests
-cd web && npm test                # Angular unit tests in headless Chromium
-cd web && npm run build           # production build
-cd web && npm run smoke           # scripted flow in Chromium; needs infrastructure, API, Worker, DemoTarget and `npm start`, see the top of the file
-node scripts/check-webhook-docs.mjs # the Node example of docs/webhooks.md with the shared signature vectors
-bash scripts/app-profile-smoke.sh   # the app profile in Production with throwaway keys; own compose project and ports
+dotnet test                          # all .NET tests; needs Docker for Testcontainers
+cd web && npm test                   # Angular unit tests in headless Chromium
+cd web && npm run build              # production build
+node scripts/check-docs.mjs          # links, ADR index, diagrams
+bash scripts/check-secrets.sh --all  # no secrets in tracked files
 ```
 
-`tests/shared` holds what both sides use: the test vectors of the expected-status grammar are read by the .NET and the web
-tests, so the two parsers cannot drift apart. The signature vectors of webhooks are read by the .NET tests and by both examples in
-[docs/webhooks.md](docs/webhooks.md).
+- **Integration tests:** they run against real PostgreSQL and Redis containers.
+  - The application connects as the restricted role, under row level security, as in production.
+  - Concurrency is tested on the real database: parallel claims of monitors and deliveries, parallel sign-ups and password
+    resets.
+  - Shared test vectors keep the .NET and TypeScript parsers of the expected-status grammar in step, and the webhook signature
+    examples in the docs are run against the same vectors.
+- **Mutation checks:** many behaviours were checked by hand by breaking the code on purpose and seeing a test fail. This is not
+  an automated mutation-testing run.
+- **More, by hand:**
+  - `npm run smoke` in `web/` runs a scripted flow in Chromium against the running stack;
+  - `node e2e/headers.mjs` checks the CSP of the served client;
+  - `bash scripts/app-profile-smoke.sh` starts the stack in Production with throwaway keys;
+  - [docs/scale-check.md](docs/scale-check.md) measures the main queries on 360,000 results.
 
-At the end of phase 4: 745 domain, 155 application and 1194 integration tests (.NET, 2094 together) and 629 web tests.
+The first web test run needs Chromium: `cd web && npx playwright install chromium`.
 
-The first web test run needs Playwright's Chromium: `cd web && npx playwright install chromium`.
-`global.json` switches `dotnet test` to Microsoft.Testing.Platform; run one project with
-`dotnet test --project tests/Pingra.Integration.Tests`.
-
-## Database migrations
-
-Migrations live in `src/Pingra.Infrastructure/Persistence/Migrations` and are created with the local
-`dotnet-ef` tool (`.config/dotnet-tools.json`).
-
-```bash
-dotnet tool restore
-
-# Create a migration (no database needed)
-dotnet ef migrations add <Name> \
-  --project src/Pingra.Infrastructure --startup-project src/Pingra.Api \
-  --output-dir Persistence/Migrations
-
-# Apply migrations (the API also does this when Database:ApplyMigrationsOnStartup is true)
-export Database__ConnectionString="Host=127.0.0.1;Port=5433;Database=pingra;Username=pingra;Password=pingra_dev_change_me"
-dotnet ef database update --project src/Pingra.Infrastructure --startup-project src/Pingra.Api
-
-# List migrations and whether they are applied
-dotnet ef migrations list --project src/Pingra.Infrastructure --startup-project src/Pingra.Api
-```
-
-With `Database:ApplyMigrationsOnStartup` off (the default), run `database update` (or a migration bundle)
-as an explicit deployment step. A test fails if the model has changes without a migration.
-
-### Database roles
-
-The API and the Worker connect as a login in the role `pingra_app`, which owns nothing, so row level security keeps every
-query inside its tenant ([ADR 0020](docs/adr/0020-row-level-security.md)). Migrations run as the owner of the tables:
-
-- `Database:ConnectionString`: the application login (Compose: `PINGRA_APP_DB_USER` / `PINGRA_APP_DB_PASSWORD`).
-- `Database:MigrationConnectionString`: the owner (Compose: `POSTGRES_USER`). Empty: migrations use `ConnectionString`.
-
-Compose creates the login when the PostgreSQL volume is new (`deploy/postgres/10-app-role.sh`). For a volume that already
-exists, create it once (the migration creates `pingra_app` and its privileges):
-
-```bash
-docker compose exec postgres psql -U pingra -d pingra -c "CREATE ROLE pingra_app NOLOGIN" # skip if it exists
-docker compose exec postgres psql -U pingra -d pingra \n  -c "CREATE ROLE pingra_app_user LOGIN IN ROLE pingra_app PASSWORD '<the value of PINGRA_APP_DB_PASSWORD>'"
-```
-
-`dotnet run` with `appsettings.Development.json` still connects as the owner: it works, without the protection of the
-policies.
-
-## Configuration and secrets
-
-- Options classes bind the `Database`, `Redis`, `Jwt`, `Auth`, `Email`, `Web`, `Checks`, `Alerts`, `Worker`, `PublicStatus` and `RateLimiting` sections and are validated at startup.
-- Environment variables override files (for example `Database__ConnectionString`).
-- `.env.example` is committed, `.env` is ignored. No real secrets are stored in the repository; local
-  defaults are obvious placeholders containing `change_me`.
-- **Placeholders are for local use only.** Outside the Development environment the API and the Worker refuse to
-  start while any value in the `Database`, `Redis`, `Jwt`, `Email`, `Secrets` or `ConnectionStrings` sections contains a
-  placeholder (`change_me`, `change-me`, `changeme`). `Jwt:SigningKey` must be at least 32 bytes everywhere.
-- **Encryption of stored secrets** ([ADR 0010](docs/adr/0010-secret-encryption.md)): API and Worker both need
-  `Secrets__Encryption__ActiveKeyId` and `Secrets__Encryption__Keys__<id>` (base64 of 32 random bytes, for example from
-  `openssl rand -base64 32`). Compose passes `k1` and `k2` on (see `.env.example`). Losing the key loses the stored secrets.
-  Development has a committed placeholder key.
-- **Alerts**: the Worker needs the same `Email` settings as the API, and `Web:BaseUrl` for the links. `Alerts:PollInterval` (1 s),
-  `Alerts:MaxConcurrency` (10 per process), `Alerts:SendTimeout` (20 s), `Alerts:LeaseMargin` (30 s), `Alerts:WebhookTimeout` (10 s),
-  `Alerts:ShutdownGracePeriod` (20 s), `Alerts:RetryDelays` (30 s, 2 min, 10 min, 1 h, 6 h; there is one attempt more than delays).
-  Delivery is at least once ([ADR 0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md)).
-- **Redis**: API and Worker both need `Redis:ConnectionString`; `Redis:KeyPrefix` (`pingra:`) separates deployments that share one
-  Redis. The Worker uses Redis only to tell status pages that an incident opened or closed. In Redis there is nothing that
-  cannot be lost: the cache and rate limits fall back when it is down (ADR 0016, ADR 0019).
-- **Rate limits** ([ADR 0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)): `RateLimiting:AuthPerMinute` (20 per address for
-  sign-in, registration, token and invitation endpoints, and for failed API keys), `RateLimiting:PublicStatusPerMinute` (120 per
-  address), `RateLimiting:ApiKeyPerMinute` (120 per key); all keys of an organization also share the plan limit (Free 60, Pro 600
-  per minute). Every other signed-in request: `RateLimiting:UserPerMinute` (600 per user). `RateLimiting:KeyPrefix` (`pingra:rl:`).
-- **Web client in production** ([ADR 0021](docs/adr/0021-web-security-headers-and-same-origin.md)): `docker/web.Dockerfile` serves the
-  built client with nginx and a strict Content Security Policy, and passes `/api/` to the API (`PINGRA_API_UPSTREAM`), so there is one
-  origin and no CORS. Behind TLS, add HSTS at the edge. Check the headers: `cd web && WEB_URL=http://127.0.0.1:8088 node e2e/headers.mjs`.
-- **Reverse proxy** (off by default): `ReverseProxy:Enabled`, `ReverseProxy:TrustedProxies`, `ReverseProxy:TrustedNetworks` (CIDR, never
-  `/0`), `ReverseProxy:Hops` (1). Only `X-Forwarded-For` from those proxies is believed ([ADR 0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)).
-- **Rollups and retention**: the Worker rolls up results every minute (`Worker:Rollups:Interval`) and deletes old rows every hour
-  (`Worker:Retention:Interval`). Ages, batch sizes and a dry run: [docs/retention.md](docs/retention.md).
-- **Check runner**: `Checks:PollInterval` (1 s), `Checks:MaxConcurrency` (10 per process), `Checks:ShutdownGracePeriod` (20 s),
-  `Checks:AddressConnectTimeout` (5 s). Any number of workers can run; their clocks must differ by less than 10 s
-  ([ADR 0003](docs/adr/0003-scheduling-with-database-leases.md)).
-- **Private hosts.** Checks connect to public addresses only, and not to ports of mail, database and similar
-  services (`Checks:BlockedPorts`). `Checks:AllowedPrivateHosts` names the exceptions for the demo
-  (Development: `localhost` and `demo-target`). Outside Development API and Worker refuse to start with anything but `demo-target`.
-  What the guard does and does not protect: [docs/ssrf.md](docs/ssrf.md).
-- **Stored secret headers belong to an origin.** When the scheme, host or port of a monitor's URL changes, every secret
-  header needs its value again, otherwise the API answers 400 with `secret_header_value_required` (also when `headers` is
-  not sent). A `headers` list without the secret deletes it, which is allowed. Changing only the path or the query keeps
-  stored secrets.
-- `scripts/check-secrets.sh` blocks commits containing passwords, connection-string passwords, JWTs, API keys,
-  private keys or a tracked `.env` file (pre-commit hook locally, `--all` in CI).
+**CI** ([.github/workflows](.github/workflows)) runs:
+- the build and all tests;
+- the web tests, build and header check;
+- the Docker images;
+- the secret check;
+- vulnerable-package checks, Dependabot and CodeQL ([docs/supply-chain.md](docs/supply-chain.md)).
 
 ## Known limitations
 
-- Rate limits are per client address (ADR 0019). Behind a reverse proxy, set `ReverseProxy__Enabled=true` and the proxy in
-  `ReverseProxy__TrustedProxies__0` (or a network in `ReverseProxy__TrustedNetworks__0`); otherwise all visitors share the
-  proxy's address. When Redis is down each API instance limits on its own, so with N instances a client can make up to N times
-  the limit.
-- Resuming or deleting a monitor shows on a public status page only after the cache lifetime (30 seconds); incidents and
-  pauses show at once (ADR 0016).
-- An account whose address is known can be locked for 15 minutes at a time.
-- A monitor that was already down before phase 4 recovers without an incident and without a message.
-- Alerts are sent at least once and in no guaranteed order. One organization with slow webhooks can delay those of others.
-- Charts of a monitor read raw results only for short and recent periods; longer ones and the Overview read rollups, which are
-  up to one rollup run behind (docs/spec.md, 6.5). Percentiles from rollups are estimates (ADR 0014).
-- Faults of Pingra (`InternalError`, and `ConfigurationError` when a stored secret cannot be read) are listed as failed results, but they
-  change no state and are not part of the uptime. A monitor that cannot be checked therefore keeps its last state.
-- A check on request that arrives while the monitor is being checked does not lead to a second check.
-- Only the pages of a monitor and of an incident refresh themselves. The lists and the overview are as old as their last load.
-- Test messages to a channel are kept until the channel or the organization is deleted. Only the newest one is shown.
-- The smoke flow needs a command that moves its organization to the Pro plan, because plans cannot be changed through the API.
-- Auth emails are queued in memory and lost when the process crashes. Alerts use the outbox, auth
-  emails do not.
-- Unconfirmed accounts are not purged yet.
-- `POST /api/v1/invitations/preview` is anonymous: whoever holds an invitation link sees the organization name, the role
-  and a masked address.
-- The URL of a monitor is checked for its syntax only when it is saved. The SSRF guard works when a connection is opened. Any
-  public address and port can be checked; residual risks are listed in [docs/ssrf.md](docs/ssrf.md).
-- All residual risks of the session design are listed in [ADR 0008](docs/adr/0008-refresh-token-cookie.md).
+- **Not hosted, not load-tested.** The scale check measures queries on 360,000 rows. It does not measure throughput with
+  real traffic.
+- **No demo seeder.** A new organization has empty charts until checks have run.
+- **Rate limits behind a proxy:** they are per client address. Behind a reverse proxy, set `ReverseProxy__Enabled=true` and the
+  proxy's address, or all visitors share one bucket.
+- **Rate limits without Redis:** each API instance limits on its own, so N instances allow up to N times the limit
+  ([ADR 0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)).
+- **Lockout as a weapon:** anyone who knows an address can lock that account for 15 minutes with 5 wrong passwords.
+- **Alert order and isolation:** alerts are sent at least once and in no guaranteed order. One organization with slow webhooks
+  can delay the alerts of others.
+- **Estimates:** percentiles from rollups are estimates from a fixed histogram. Long charts are up to one rollup run
+  behind ([ADR 0014](docs/adr/0014-rollups-with-a-fixed-latency-histogram.md)).
+- **Status page delays:** resuming or deleting a monitor shows on a public status page only after the cache lifetime (30 s).
+  Incidents and pauses show at once.
+- **Faults of Pingra** (an internal error, a secret that cannot be decrypted) are recorded but change no state. A monitor that
+  cannot be checked keeps its last state.
+- **Auth emails** are queued in memory and lost if the API crashes. Alerts use the outbox.
+- **Refresh:** only the pages of a monitor and of an incident refresh themselves.
+- **Plans** cannot be changed through the API or the UI. The demo changes them with SQL.
+- **The Worker heartbeat** shows that a worker runs and reaches the database, not that every loop makes progress. The metrics
+  show that ([docs/observability.md](docs/observability.md)).
+- **Session design:** its remaining risks are listed in [ADR 0008](docs/adr/0008-refresh-token-cookie.md). SSRF risks:
+  [docs/ssrf.md](docs/ssrf.md).
+
+## What I would do next
+
+1. **A load test** with real traffic against the Compose stack, for example with k6: checks per second per worker, outbox
+   throughput, API latency under the rate limits. Then size the defaults (concurrency, poll intervals, pool sizes) from the
+   results instead of from reasoning.
+2. **A demo seeder:** one organization, a month of synthetic history, a few incidents and a status page, so a demo starts with
+   full charts.
+3. **Fairness in the outbox:** limit deliveries per organization in a round, so one tenant's slow webhooks cannot hold up the
+   others.
+4. **Time partitions for `check_results`**, once retention by batched deletes stops keeping up
+   ([ADR 0015](docs/adr/0015-retention-with-batched-deletes.md) says when).
+5. **Live updates** of monitor pages over SignalR instead of polling, and Playwright end-to-end tests in CI on every change.
+6. **Alert rules in Prometheus** for the metrics that already exist (outbox age, check start delay, rollup lag, missing
+   heartbeat).
 
 ## Project layout
 
 ```
 src/
-  Pingra.Domain/           entities and rules (no dependencies)
-  Pingra.Application/      one class per use case, and the interfaces they need (depends on Domain)
-  Pingra.Infrastructure/   EF Core/Npgsql, Redis, health checks (depends on Application)
-  Pingra.Api/              REST API host
-  Pingra.Worker/           background host: CheckRunner, AlertDispatcher, Rollups, Retention
-  Pingra.DemoTarget/       standalone demo API with controllable failures
-tests/
-  Pingra.Domain.Tests/  Pingra.Application.Tests/  Pingra.Integration.Tests/
-web/                       Angular application
-docs/                      specification and ADRs (docs/adr)
-docker/                    Dockerfiles
-scripts/                   secret check and hook installer
-docker-compose.yml  Pingra.sln  Directory.Build.props  Directory.Packages.props  global.json
+  Pingra.Domain/          entities, value objects and rules; no dependencies
+  Pingra.Application/     one class per use case and the interfaces it needs
+  Pingra.Infrastructure/  EF Core and PostgreSQL, Redis, email, HTTP checks, health, telemetry
+  Pingra.Api/             REST API host
+  Pingra.Worker/          background host: checks, alerts, rollups, retention, heartbeat
+  Pingra.DemoTarget/      demo API that fails on demand
+tests/                    Domain, Application and Integration tests; shared test vectors
+web/                      Angular client; e2e/ holds the smoke flow and the header check
+docs/                     specification, ADRs, architecture, operations, observability, API, webhooks, SSRF
+deploy/                   PostgreSQL init script, Prometheus and Grafana configuration
+docker/                   Dockerfiles and the nginx configuration of the web client
+scripts/                  secret, dependency and docs checks; smoke test of the app profile
 ```
 
-## Architecture decisions
-
-| ADR | Decision |
-|---|---|
-| [0001](docs/adr/0001-monorepo.md) | Monorepo |
-| [0002](docs/adr/0002-postgresql.md) | PostgreSQL |
-| [0003](docs/adr/0003-scheduling-with-database-leases.md) | Scheduling with database leases and `SKIP LOCKED` |
-| [0004](docs/adr/0004-outbox-for-alerts.md) | Transactional outbox for alerts |
-| [0005](docs/adr/0005-modular-monolith.md) | Modular monolith |
-| [0006](docs/adr/0006-multi-tenancy.md) | Multi-tenancy with a shared schema |
-| [0007](docs/adr/0007-uuidv7-and-timestamptz.md) | UUIDv7 ids and `timestamptz` |
-| [0008](docs/adr/0008-refresh-token-cookie.md) | Rotating refresh token in an HttpOnly cookie |
-| [0009](docs/adr/0009-engineering-standards.md) | Engineering standards: pragmatic OOP and SOLID |
-| [0010](docs/adr/0010-secret-encryption.md) | Single-layer AES-256-GCM with versioned keys for stored secrets |
-| [0011](docs/adr/0011-one-class-per-use-case.md) | One class per use case, no mediator |
-| [0012](docs/adr/0012-check-execution.md) | Check execution and the SSRF defense |
-| [0013](docs/adr/0013-outbox-delivery-and-webhook-signing.md) | Outbox delivery semantics and webhook signing |
-| [0014](docs/adr/0014-rollups-with-a-fixed-latency-histogram.md) | Rollups with a fixed latency histogram |
-| [0015](docs/adr/0015-retention-with-batched-deletes.md) | Retention with batched deletes, not time partitions |
-| [0016](docs/adr/0016-caching-and-abuse-protection-of-public-status-pages.md) | Caching and abuse protection of public status pages |
-| [0017](docs/adr/0017-public-status-read-model-and-narrow-tenant-bypass.md) | A public read model for status pages and one narrow tenant bypass |
-
-Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md).
-Engineering standards: [docs/engineering-standards.md](docs/engineering-standards.md).
+Roles and permissions: [docs/role-matrix.md](docs/role-matrix.md). Engineering standards:
+[docs/engineering-standards.md](docs/engineering-standards.md).
