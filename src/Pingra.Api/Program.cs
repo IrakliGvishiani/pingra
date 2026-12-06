@@ -44,6 +44,7 @@ builder.Services.AddPingraEmail(builder.Configuration);
 builder.Services.AddPingraAuthentication();
 builder.Services.AddOrganizationAuthorization();
 builder.Services.AddPingraRateLimiting(builder.Configuration);
+builder.Services.AddPingraReverseProxy(builder.Configuration);
 builder.Services.AddHealthChecks().AddPingraReadinessChecks();
 
 var app = builder.Build();
@@ -51,6 +52,7 @@ var app = builder.Build();
 app.EnsureNoDevelopmentPlaceholders();
 app.EnsureSafeOutboundHosts();
 
+app.UsePingraReverseProxy();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevels.ForRequest);

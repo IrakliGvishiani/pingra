@@ -76,7 +76,8 @@ the counter `pingra.status_pages.signal_failures` (meter `Pingra.StatusPages`, t
 cache here and never stops the page. The bump runs after the commit and never throws for Redis errors, so incidents open, close and
 are committed exactly as without Redis; `StatusPageSignalFailureTests` prove it for an unreachable Redis and for an error answer.
 
-**Rate limit.** Moved to the shared token bucket in Redis (ADR 0019): still per client address, `RateLimiting:PublicStatusPerMinute`
+**Rate limit.** Moved to the shared token bucket in Redis (ADR 0019): still per client address (behind a reverse proxy: the address
+that a trusted proxy reports, `ReverseProxy:*`, see ADR 0019), `RateLimiting:PublicStatusPerMinute`
 (120); `PublicStatus:RequestsPerMinute` is gone. The in-process `IMemoryCache` and `AddRateLimiter` are removed.
 
 **Tests:** `PublicStatusCacheTests` (signal shows at once and not before, a signal of another organization changes nothing, the

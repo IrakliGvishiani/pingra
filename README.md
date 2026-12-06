@@ -251,6 +251,8 @@ as an explicit deployment step. A test fails if the model has changes without a 
   sign-in, registration, token and invitation endpoints, and for failed API keys), `RateLimiting:PublicStatusPerMinute` (120 per
   address), `RateLimiting:ApiKeyPerMinute` (120 per key); all keys of an organization also share the plan limit (Free 60, Pro 600
   per minute). `RateLimiting:KeyPrefix` (`pingra:rl:`).
+- **Reverse proxy** (off by default): `ReverseProxy:Enabled`, `ReverseProxy:TrustedProxies`, `ReverseProxy:TrustedNetworks` (CIDR, never
+  `/0`), `ReverseProxy:Hops` (1). Only `X-Forwarded-For` from those proxies is believed ([ADR 0019](docs/adr/0019-rate-limiting-with-gcra-on-redis.md)).
 - **Rollups and retention**: the Worker rolls up results every minute (`Worker:Rollups:Interval`) and deletes old rows every hour
   (`Worker:Retention:Interval`). Ages, batch sizes and a dry run: [docs/retention.md](docs/retention.md).
 - **Check runner**: `Checks:PollInterval` (1 s), `Checks:MaxConcurrency` (10 per process), `Checks:ShutdownGracePeriod` (20 s),
@@ -269,9 +271,10 @@ as an explicit deployment step. A test fails if the model has changes without a 
 
 ## Known limitations
 
-- Rate limits are per client address as the API sees it (ADR 0019). Behind a reverse proxy all visitors share the address of
-  the proxy until trusted forwarded headers are configured (phase 6, part B). When Redis is down each API instance limits on
-  its own, so with N instances a client can make up to N times the limit.
+- Rate limits are per client address (ADR 0019). Behind a reverse proxy, set `ReverseProxy__Enabled=true` and the proxy in
+  `ReverseProxy__TrustedProxies__0` (or a network in `ReverseProxy__TrustedNetworks__0`); otherwise all visitors share the
+  proxy's address. When Redis is down each API instance limits on its own, so with N instances a client can make up to N times
+  the limit.
 - Resuming or deleting a monitor shows on a public status page only after the cache lifetime (30 seconds); incidents and
   pauses show at once (ADR 0016).
 - An account whose address is known can be locked for 15 minutes at a time.

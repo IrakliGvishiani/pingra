@@ -37,9 +37,22 @@ a clock that goes back adds nothing.
 | `public-status` | client address | 120 per minute | `GET /public/status/{slug}` |
 | `api-key` | key, and organization | 120 per minute per key; the plan's `api_requests_per_minute` for all keys of an organization (Free 60, Pro 600) | every request authenticated by a key |
 
-Signed-in web traffic is not limited: the abuse surface for people is signing in, and the web client makes short bursts. The
-client address is the connection's address; behind a reverse proxy it is the proxy's until trusted forwarded headers are
-configured (phase 6, part B).
+Signed-in web traffic is not limited: the abuse surface for people is signing in, and the web client makes short bursts.
+
+**Which client address.** By default the address of the TCP connection; `X-Forwarded-For` is ignored, so a client cannot pick
+its own bucket by sending the header. Behind a reverse proxy every visitor would then share the proxy's bucket, so
+`ReverseProxy:Enabled` switches on ASP.NET's forwarded headers with a precise trust list:
+
+- `ReverseProxy:TrustedProxies` (addresses) and `ReverseProxy:TrustedNetworks` (CIDR); at least one entry, no `/0` network, every
+  entry valid, otherwise the API does not start. The built-in default that trusts loopback is removed.
+- `ReverseProxy:Hops` (1): the header is read from the right, one entry per trusted proxy. With one proxy the address is the last
+  entry, the one the proxy appended; whatever the client wrote before it is never used. With two proxies (`Hops=2`) the inner
+  proxy must be trusted and the edge proxy must be in a trusted network as well.
+- Only `X-Forwarded-For` is read; scheme and host are not taken from headers (cookies are always `Secure`).
+- The middleware runs first, so logs, sessions (`client address` of a refresh token) and every rate limit see the same address.
+
+Tests: `ForwardedHeadersTests` (off by default, a trusted proxy, a client sending the header itself, entries written by the client
+before the proxy's, two hops, and five settings that stop the start).
 
 **Answers.** Every limited request gets `X-RateLimit-Limit` (capacity of the tightest bucket), `X-RateLimit-Remaining` and
 `X-RateLimit-Reset` (seconds until that bucket is full). A refusal is `429` problem+json with the code `rate_limited` and
