@@ -392,3 +392,31 @@ export interface StatusPageInput {
   readonly noIndex: boolean;
   readonly monitors: readonly { readonly monitorId: string; readonly displayName: string }[];
 }
+
+/** docs/api.md. Scopes do not include each other. */
+export const API_KEY_SCOPES = ['monitors:read', 'monitors:write', 'results:read', 'incidents:read'] as const;
+
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
+/** A key as it is listed: never the secret, which only CreatedApiKeyDto carries, once. */
+export interface ApiKeyDto {
+  readonly id: string;
+  readonly name: string;
+  readonly prefix: string;
+  readonly scopes: readonly ApiKeyScope[];
+  readonly createdAt: string;
+  readonly expiresAt: string | null;
+  readonly lastUsedAt: string | null;
+  readonly revokedAt: string | null;
+}
+
+export interface CreatedApiKeyDto {
+  readonly apiKey: ApiKeyDto;
+  readonly key: string;
+}
+
+export interface CreateApiKeyInput {
+  readonly name: string;
+  readonly scopes: readonly ApiKeyScope[];
+  readonly expiresAt: string | null;
+}

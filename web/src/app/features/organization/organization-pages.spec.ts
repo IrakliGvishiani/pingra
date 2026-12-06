@@ -81,8 +81,8 @@ describe('Organization pages', () => {
 
   describe('navigation', () => {
     const expected: Record<Role, string[]> = {
-      Owner: ['Overview', 'Monitors', 'Incidents', 'Channels', 'Status pages', 'Members', 'Invitations', 'Settings'],
-      Admin: ['Overview', 'Monitors', 'Incidents', 'Channels', 'Status pages', 'Members', 'Invitations'],
+      Owner: ['Overview', 'Monitors', 'Incidents', 'Channels', 'Status pages', 'API keys', 'Members', 'Invitations', 'Settings'],
+      Admin: ['Overview', 'Monitors', 'Incidents', 'Channels', 'Status pages', 'API keys', 'Members', 'Invitations'],
       Member: ['Overview', 'Monitors', 'Incidents', 'Channels', 'Status pages', 'Members'],
       Viewer: ['Overview', 'Monitors', 'Incidents', 'Channels', 'Status pages', 'Members'],
     };

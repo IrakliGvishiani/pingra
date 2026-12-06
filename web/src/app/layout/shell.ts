@@ -30,6 +30,7 @@ const NAVIGATION: readonly NavItem[] = [
   { path: 'incidents', label: 'Incidents', icon: 'incidents' },
   { path: 'channels', label: 'Channels', icon: 'channels' },
   { path: 'status-pages', label: 'Status pages', icon: 'status' },
+  { path: 'api-keys', label: 'API keys', icon: 'key', needs: 'manage-api-keys' },
   { path: 'members', label: 'Members', icon: 'members' },
   { path: 'invitations', label: 'Invitations', icon: 'invitations', needs: 'view-invitations' },
   { path: 'settings', label: 'Settings', icon: 'settings', needs: 'update' },

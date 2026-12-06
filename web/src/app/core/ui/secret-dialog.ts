@@ -4,24 +4,28 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/d
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
-import { CLIPBOARD } from '../../core/platform/tokens';
+import { CLIPBOARD } from '../platform/tokens';
 
 export interface SecretDialogData {
   readonly name: string;
   readonly secret: string;
+  /** Defaults describe the signing secret of a webhook. */
+  readonly title?: string;
+  readonly label?: string;
+  readonly warning?: string;
 }
 
-/** The only place where a signing secret is shown. It lives as long as the dialog and is kept nowhere else. */
+/** The only place where a secret (signing secret, API key) is shown. It lives as long as the dialog and is kept nowhere else. */
 @Component({
   imports: [MatDialogModule, MatButton, MatFormField, MatLabel, MatInput],
   template: `
-    <h2 mat-dialog-title>Signing secret of {{ data.name }}</h2>
+    <h2 mat-dialog-title>{{ data.title ?? 'Signing secret of ' + data.name }}</h2>
     <mat-dialog-content>
       <p class="warning" role="alert">
-        This secret is shown only once. Store it now in your receiver: Pingra cannot show it again, only replace it.
+        {{ data.warning ?? 'This secret is shown only once. Store it now in your receiver: Pingra cannot show it again, only replace it.' }}
       </p>
       <mat-form-field class="wide">
-        <mat-label>Signing secret</mat-label>
+        <mat-label>{{ data.label ?? 'Signing secret' }}</mat-label>
         <input matInput readonly autocomplete="off" spellcheck="false" [value]="data.secret" />
       </mat-form-field>
       <p role="status">{{ message() }}</p>

@@ -15,7 +15,7 @@ import { Submission } from '../../core/ui/submission';
 import { ToastService } from '../../core/ui/toast.service';
 import { ChannelDialogService } from './channel-dialog';
 import { ChannelList } from './channel-list';
-import { SecretDialogService } from './secret-dialog';
+import { SecretDialogService } from '../../core/ui/secret-dialog';
 
 const TEST_REFRESH_MS = 2_000;
 const TEST_REFRESHES = 8;
