@@ -45,3 +45,13 @@ internal sealed class WorkerJobConfiguration : IEntityTypeConfiguration<WorkerJo
         builder.HasData(new WorkerJob { Name = "rollups" }, new WorkerJob { Name = "retention" });
     }
 }
+
+internal sealed class WorkerHeartbeatConfiguration : IEntityTypeConfiguration<WorkerHeartbeat>
+{
+    public void Configure(EntityTypeBuilder<WorkerHeartbeat> builder)
+    {
+        builder.ToTable("worker_heartbeats");
+        builder.HasKey(h => h.WorkerId);
+        builder.Property(h => h.WorkerId).HasMaxLength(64);
+    }
+}

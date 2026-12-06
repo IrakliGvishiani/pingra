@@ -15,3 +15,16 @@ public sealed class RetentionService(
 
     protected override Task RunIterationAsync(CancellationToken cancellationToken) => run.ExecuteAsync(cancellationToken);
 }
+
+/// <summary>The heartbeat of this worker ("Worker:Heartbeat", every 15 seconds).</summary>
+public sealed class HeartbeatService(
+    HeartbeatRun run,
+    IOptionsMonitor<LoopOptions> options, SchemaGate gate, WorkerIdentity identity, TimeProvider timeProvider, ILogger<HeartbeatService> logger)
+    : IntervalLoopService(options, gate, identity, timeProvider, logger)
+{
+    public const string Name = "Heartbeat";
+
+    public override string LoopName => Name;
+
+    protected override Task RunIterationAsync(CancellationToken cancellationToken) => run.ExecuteAsync(cancellationToken);
+}

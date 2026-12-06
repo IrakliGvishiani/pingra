@@ -1,3 +1,4 @@
+using Pingra.Infrastructure.Health;
 using Microsoft.Extensions.Options;
 using Pingra.Domain.Analytics;
 using Pingra.Infrastructure.Alerts;
@@ -20,7 +21,7 @@ public static class WorkerServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        foreach (var loop in new[] { RetentionService.Name, RollupService.Name })
+        foreach (var loop in new[] { RetentionService.Name, RollupService.Name, HeartbeatService.Name })
         {
             services.AddOptions<LoopOptions>(loop)
                 .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{loop}"))
@@ -44,6 +45,8 @@ public static class WorkerServiceCollectionExtensions
         });
         services.AddSingleton<RollupRun>();
         services.AddSingleton<RetentionRun>();
+        services.AddSingleton<OwnHeartbeat>();
+        services.AddSingleton<HeartbeatRun>();
 
         services.AddOptions<CheckRunnerOptions>()
             .Bind(configuration.GetSection(CheckRunnerOptions.SectionName))
@@ -76,6 +79,7 @@ public static class WorkerServiceCollectionExtensions
         services.AddHostedService<AlertDispatcherService>();
         services.AddHostedService<RollupService>();
         services.AddHostedService<RetentionService>();
+        services.AddHostedService<HeartbeatService>();
 
         return services;
     }

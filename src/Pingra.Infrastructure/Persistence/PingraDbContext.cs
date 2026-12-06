@@ -57,6 +57,8 @@ public sealed class PingraDbContext(
 
     public DbSet<WorkerJob> WorkerJobs => Set<WorkerJob>();
 
+    public DbSet<WorkerHeartbeat> WorkerHeartbeats => Set<WorkerHeartbeat>();
+
     public DbSet<StatusPage> StatusPages => Set<StatusPage>();
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
