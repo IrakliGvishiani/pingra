@@ -226,7 +226,9 @@ public sealed class RateLimitApiTests(ApiFixture fixture) : IAsyncDisposable
     {
         await StartAsync(new() { ["RateLimiting:ApiKeyPerMinute"] = "2" });
         var (token, org) = await NewOwnerAsync();
+        await SqlAsync("UPDATE plans SET max_api_keys = 5 WHERE name = 'Free'");
         var key = await NewKeyAsync(token, org, A);
+        var sibling = await NewKeyAsync(token, org, A);
         var (otherToken, otherOrg) = await NewOwnerAsync();
         var otherKey = await NewKeyAsync(otherToken, otherOrg, A);
         var monitors = $"/api/v1/organizations/{org}/monitors";
@@ -237,6 +239,9 @@ public sealed class RateLimitApiTests(ApiFixture fixture) : IAsyncDisposable
         Assert.Equal(("2", "0"), (Header(second, "X-RateLimit-Limit"), Header(second, "X-RateLimit-Remaining")));
 
         await AssertLimitedAsync(await SendAsync(HttpMethod.Get, monitors, A, apiKey: key), limit: 2, retryAfterSeconds: 30);
+
+        // Another key of the same organization, and a key of another organization, have buckets of their own.
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, monitors, A, apiKey: sibling)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/organizations/{otherOrg}/monitors", A, apiKey: otherKey)).StatusCode);
     }
 
