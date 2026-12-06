@@ -66,6 +66,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint("/openapi/v1.json", "Pingra API v1");
+        options.SwaggerEndpoint($"/openapi/{OpenApiSetup.PublicDocument}.json", "Pingra API for programs");
         options.RoutePrefix = "swagger";
     });
 }

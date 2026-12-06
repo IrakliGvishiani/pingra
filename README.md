@@ -167,6 +167,21 @@ Checks reach private addresses only for `localhost` and `demo-target`, and only 
    `ETag`, no `Set-Cookie`; the same request with `-H 'If-None-Match: <etag>'` answers `304`.
 6. **Unpublish**: the public address answers 404 at once, exactly like `http://localhost:5080/api/v1/public/status/no-such-page`.
 
+## Using Pingra from code
+
+Programs (CI pipelines, deploy scripts) use **API keys** of an organization. An Owner or Admin creates one on the **API keys** page
+(or with `POST /api/v1/organizations/{orgId}/api-keys`), picks its scopes (`monitors:read`, `monitors:write`, `results:read`,
+`incidents:read`) and an optional expiry, and copies the key, which is shown once. Then:
+
+```bash
+curl -s http://localhost:5080/api/v1/organizations/$ORG/monitors -H "Authorization: Bearer $KEY"   # or -H "X-Api-Key: $KEY"
+```
+
+Keys work only on monitors, results, charts and incidents; never on accounts, members, invitations, keys, channels or status
+pages. Each key may make 120 requests per minute, and all keys of an organization share the plan limit (Free 60, Pro 600); beyond
+that the API answers `429` with `Retry-After`. Walkthrough with curl examples: [docs/api.md](docs/api.md). Contract (OpenAPI):
+[docs/openapi/public-v1.json](docs/openapi/public-v1.json), pinned by a snapshot test.
+
 ## Tests
 
 ```bash
