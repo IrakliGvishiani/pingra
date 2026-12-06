@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -13,7 +14,8 @@ namespace Pingra.Infrastructure.Redis;
 /// paused; cached status pages of the organization are then stale at once (ADR 0016). Redis is only a cache here: when it
 /// cannot be reached, the signal is dropped with one warning per outage, and the cache lifetime takes over.
 /// </summary>
-public sealed class RedisStatusPageVersions(IConnectionMultiplexer redis, IOptions<RedisOptions> options, ILogger<RedisStatusPageVersions> logger)
+public sealed class RedisStatusPageVersions(
+    IConnectionMultiplexer redis, IOptions<RedisOptions> options, StatusPageSignalMetrics metrics, ILogger<RedisStatusPageVersions> logger)
     : IStatusPageChanges
 {
     /// <summary>Far longer than any cached page, so that a version never goes back while a page cached under it lives.</summary>
@@ -26,6 +28,7 @@ public sealed class RedisStatusPageVersions(IConnectionMultiplexer redis, IOptio
         ct.ThrowIfCancellationRequested();
         if (!redis.IsConnected)
         {
+            metrics.SignalFailed("unreachable");
             _outage.Failed(null);
             return;
         }
@@ -40,6 +43,7 @@ public sealed class RedisStatusPageVersions(IConnectionMultiplexer redis, IOptio
         }
         catch (Exception e) when (e is RedisException or TimeoutException)
         {
+            metrics.SignalFailed(e is RedisConnectionException or TimeoutException ? "unreachable" : "error");
             _outage.Failed(e);
         }
     }
@@ -120,6 +124,20 @@ public sealed class RedisPublicStatusCache(
     private sealed record Entry(DateTimeOffset ExpiresAt, PublicStatusPageDto Page);
 }
 
+/// <summary>Meter "Pingra.StatusPages": signals to status pages that were dropped (tag reason: unreachable, error).</summary>
+public sealed class StatusPageSignalMetrics
+{
+    public const string MeterName = "Pingra.StatusPages";
+
+    private readonly Counter<long> _signalFailures;
+
+    public StatusPageSignalMetrics(IMeterFactory meters) =>
+        _signalFailures = meters.Create(MeterName).CreateCounter<long>(
+            "pingra.status_pages.signal_failures", description: "Status page version bumps that were skipped because Redis failed.");
+
+    public void SignalFailed(string reason) => _signalFailures.Add(1, new KeyValuePair<string, object?>("reason", reason));
+}
+
 /// <summary>One warning when Redis starts failing, one information when it works again.</summary>
 internal sealed class RedisOutage(ILogger logger, string what)
 {
@@ -147,6 +165,7 @@ public static class StatusPageCacheServices
     /// <summary>The signal that status pages changed; needs Redis (AddPingraRedis). Used by both hosts.</summary>
     public static IServiceCollection AddPingraStatusPageSignals(this IServiceCollection services)
     {
+        services.AddSingleton<StatusPageSignalMetrics>();
         services.AddSingleton<RedisStatusPageVersions>();
         services.AddSingleton<IStatusPageChanges>(sp => sp.GetRequiredService<RedisStatusPageVersions>());
         return services;

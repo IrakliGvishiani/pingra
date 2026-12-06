@@ -71,8 +71,10 @@ signalling before the commit could cache the old state under the new version.
 it at the same time. A lost signal (Redis down while the Worker signals) is therefore visible for at most 30 seconds, as before.
 Resume, deletion and other monitor changes are not signalled; they also show after at most 30 seconds.
 
-**Without Redis.** The cache is skipped (every visit reads the database) and signals are dropped, with one warning per outage. Redis
-is a cache here and never stops the page.
+**Without Redis.** The cache is skipped (every visit reads the database) and signals are dropped, with one warning per outage and
+the counter `pingra.status_pages.signal_failures` (meter `Pingra.StatusPages`, tag `reason`: `unreachable` or `error`). Redis is a
+cache here and never stops the page. The bump runs after the commit and never throws for Redis errors, so incidents open, close and
+are committed exactly as without Redis; `StatusPageSignalFailureTests` prove it for an unreachable Redis and for an error answer.
 
 **Rate limit.** Moved to the shared token bucket in Redis (ADR 0019): still per client address, `RateLimiting:PublicStatusPerMinute`
 (120); `PublicStatus:RequestsPerMinute` is gone. The in-process `IMemoryCache` and `AddRateLimiter` are removed.

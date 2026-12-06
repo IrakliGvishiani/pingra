@@ -119,18 +119,24 @@ public sealed class PublicStatusCacheWithoutRedisTests : IAsyncLifetime
 {
     private ConnectionMultiplexer _redis = null!;
 
+    private readonly Pingra.Integration.Tests.RateLimiting.TestMeterFactory _meters = new();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() =>
         _redis = await ConnectionMultiplexer.ConnectAsync("127.0.0.1:1,abortConnect=false,connectTimeout=200,connectRetry=0");
 
-    public async ValueTask DisposeAsync() => await _redis.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _redis.DisposeAsync();
+        _meters.Dispose();
+    }
 
     [Fact]
     public async Task The_page_is_read_from_the_database_and_signals_do_not_fail()
     {
         var options = Options.Create(new RedisOptions { ConnectionString = "unused", KeyPrefix = "test:" });
-        var versions = new RedisStatusPageVersions(_redis, options, NullLogger<RedisStatusPageVersions>.Instance);
+        var versions = new RedisStatusPageVersions(_redis, options, new StatusPageSignalMetrics(_meters), NullLogger<RedisStatusPageVersions>.Instance);
         var cache = new RedisPublicStatusCache(
             _redis, versions, options, Options.Create(new PublicStatusOptions()), new FakeTimeProvider(), NullLogger<RedisPublicStatusCache>.Instance);
         var model = new PublicStatusPageDto("Title", null, false, "operational", DateTimeOffset.UnixEpoch, [], []);
