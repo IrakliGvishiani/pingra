@@ -124,6 +124,26 @@ public sealed class RowSecuritySessionTests(PostgresFixture postgres) : IAsyncLi
     }
 
     [Fact]
+    public async Task A_rollback_that_brings_back_older_settings_does_not_leave_the_system_access_open()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PingraDbContext>();
+        await db.Database.OpenConnectionAsync(Ct);
+        using (scope.ServiceProvider.GetRequiredService<SystemAccess>().Open())
+        {
+            Assert.Equal(2, await CountMonitorsAsync(scope)); // "on", outside a transaction
+        }
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            Assert.Equal(0, await CountMonitorsAsync(scope)); // "off", inside the transaction
+            await transaction.RollbackAsync(Ct); // PostgreSQL takes "off" back: "on" again
+        }
+
+        Assert.Equal(0, await CountMonitorsAsync(scope));
+    }
+
+    [Fact]
     public async Task Settings_are_sent_once_per_change_not_before_every_command()
     {
         await using var scope = _services.CreateAsyncScope();
