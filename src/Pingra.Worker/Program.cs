@@ -22,6 +22,7 @@ builder.Services.AddPingraAlertStores();
 builder.Services.AddPingraAlertSending(builder.Configuration);
 builder.Services.AddPingraAnalytics();
 builder.Services.AddPingraManagement();
+builder.Services.AddPingraTelemetry(builder.Configuration, "pingra-worker");
 builder.Services.AddHealthChecks().AddPingraReadinessChecks().AddOwnHeartbeatCheck();
 
 // Kestrel listens on the management port and nowhere else.

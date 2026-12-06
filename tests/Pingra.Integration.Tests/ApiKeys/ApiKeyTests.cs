@@ -1,9 +1,12 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Pingra.Integration.Tests.Fixtures;
 using Pingra.Integration.Tests.Monitors;
+using Pingra.Integration.Tests.RateLimiting;
 
 namespace Pingra.Integration.Tests.ApiKeys;
 
@@ -202,9 +205,11 @@ public sealed class ApiKeyAuthenticationTests(AccountsFixture fixture) : ApiKeys
         await CreateAsync(org, owner);
         var key = await CreateKeyAsync(org, owner);
 
+        using var log = new MeasurementLog(Fixture.Factory.Services.GetRequiredService<IMeterFactory>());
         var response = await WithKeyAsync(HttpMethod.Get, Root(org), key.Key, header: header);
 
         Assert.Equal(HttpStatusCode.OK, response.Status);
+        Assert.Equal(1, log.Sum("pingra.api_keys.authentications", "outcome=success"));
         Assert.Equal(1, response.Json.GetProperty("totalCount").GetInt32());
     }
 
@@ -221,10 +226,12 @@ public sealed class ApiKeyAuthenticationTests(AccountsFixture fixture) : ApiKeys
     {
         var owner = await NewUserAsync();
         var org = await NewOrganizationAsync(owner);
+        using var log = new MeasurementLog(Fixture.Factory.Services.GetRequiredService<IMeterFactory>());
 
         // A bearer value that is not a key is taken for an access token.
         AssertProblem(await GetWithKeyAsync(Root(org), value), HttpStatusCode.Unauthorized, value.StartsWith("pgr_", StringComparison.Ordinal) ? "invalid_api_key" : "unauthorized");
         AssertProblem(await WithKeyAsync(HttpMethod.Get, Root(org), value, header: true), HttpStatusCode.Unauthorized, "invalid_api_key");
+        Assert.Equal(value.StartsWith("pgr_", StringComparison.Ordinal) ? 2 : 1, log.Sum("pingra.api_keys.authentications", "outcome=invalid"));
     }
 
     [Fact]

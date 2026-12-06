@@ -87,10 +87,15 @@ public sealed class WorkerHealthTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task Other_ports_and_paths_get_nothing()
+    public async Task Metrics_on_the_management_port_and_nothing_else()
     {
         await using var factory = new WorkerFactory(await fixture.Postgres.CreateDatabaseAsync(Ct), fixture.RedisConnectionString, TimeProvider.System);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(factory, "/health/live", port: 5000)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(factory, "/anything")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(factory, "/metrics", port: 5000)).StatusCode);
+
+        var metrics = await GetAsync(factory, "/metrics");
+        Assert.Equal(HttpStatusCode.OK, metrics.StatusCode);
+        Assert.Equal("text/plain", metrics.Content.Headers.ContentType?.MediaType);
     }
 }

@@ -25,6 +25,7 @@ public sealed class MeasurementLog : IDisposable
 {
     private readonly MeterListener _listener = new();
     private readonly List<(string Name, long Value, string Tags)> _measurements = [];
+    private readonly List<(string Name, double Value, string Tags)> _doubles = [];
 
     public MeasurementLog(IMeterFactory factory)
     {
@@ -42,6 +43,13 @@ public sealed class MeasurementLog : IDisposable
                 _measurements.Add((instrument.Name, value, string.Join(',', tags.ToArray().Select(t => $"{t.Key}={t.Value}"))));
             }
         });
+        _listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+        {
+            lock (_measurements)
+            {
+                _doubles.Add((instrument.Name, value, string.Join(',', tags.ToArray().Select(t => $"{t.Key}={t.Value}"))));
+            }
+        });
         _listener.Start();
     }
 
@@ -52,6 +60,18 @@ public sealed class MeasurementLog : IDisposable
             return _measurements.Where(m => m.Name == name && m.Tags == tags).Sum(m => m.Value);
         }
     }
+
+    /// <summary>The values of an instrument with doubles (histograms, gauges), in the order they came.</summary>
+    public IReadOnlyList<double> Values(string name, string tags = "")
+    {
+        lock (_measurements)
+        {
+            return [.. _doubles.Where(m => m.Name == name && m.Tags == tags).Select(m => m.Value)];
+        }
+    }
+
+    /// <summary>Asks the observable instruments (gauges) for their values now.</summary>
+    public void Observe() => _listener.RecordObservableInstruments();
 
     public void Dispose() => _listener.Dispose();
 }

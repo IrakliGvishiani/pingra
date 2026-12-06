@@ -44,8 +44,8 @@ public static class Management
     }
 
     /// <summary>
-    /// Requests that arrive on the management port get a pipeline of their own, before anything else: health details, then
-    /// whatever <paramref name="configure"/> adds, then 404. Plain middleware, no routing: endpoints mapped in a branch would land
+    /// Requests that arrive on the management port get a pipeline of their own, before anything else: health details, metrics
+    /// (/metrics), then whatever <paramref name="configure"/> adds, then 404. Plain middleware, no routing: endpoints mapped in a branch would land
     /// in the routes of the public pipeline as well. Nothing of the public API is reachable on this port.
     /// </summary>
     public static IApplicationBuilder UsePingraManagementPort(this IApplicationBuilder app, Action<IApplicationBuilder>? configure = null)
@@ -58,6 +58,7 @@ public static class Management
         return app.MapWhen(context => context.Connection.LocalPort == port, branch =>
         {
             branch.UseHealthChecks("/health/details", new HealthCheckOptions { Predicate = IsReadiness, ResponseWriter = WriteDetailsAsync });
+            branch.UseOpenTelemetryPrometheusScrapingEndpoint();
             configure?.Invoke(branch);
             branch.Run(context =>
             {

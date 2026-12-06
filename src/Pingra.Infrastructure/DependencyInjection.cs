@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.TryAddScoped<SystemAccess>();
         services.TryAddScoped<RowSecuritySession>();
         services.TryAddScoped<Health.WorkerHeartbeats>();
+        services.TryAddScoped<OperationalReadings>();
         services.AddDbContext<PingraDbContext>((sp, options) => options
             .UsePingraPostgres(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString)
             .AddInterceptors(sp.GetRequiredService<RowSecuritySession>()));

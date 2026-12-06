@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using Pingra.Application.Analytics;
 using Pingra.Application.Common;
 using Pingra.Domain.Analytics;
+using Pingra.Worker.Observability;
 
 namespace Pingra.Worker.Analytics;
 
@@ -13,6 +14,7 @@ public sealed partial class RetentionRun(
     IServiceScopeFactory scopes,
     RollupSchedule schedule,
     IOptions<RetentionOptions> options,
+    RetentionMetrics metrics,
     WorkerIdentity worker,
     TimeProvider time,
     ILogger<RetentionRun> logger)
@@ -72,6 +74,10 @@ public sealed partial class RetentionRun(
         foreach (var (target, count) in counts)
         {
             LogCount(logger, target, count, settings.DryRun ? "would be deleted" : "deleted", worker.Id);
+            if (!settings.DryRun)
+            {
+                metrics.Deleted(target, count);
+            }
         }
 
         return counts;

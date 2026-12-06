@@ -20,7 +20,7 @@ public sealed partial class TenantModelTests
     // Production code that may bypass the filters. Worker code paths are added here by name when they exist.
     // TenantDirectory: ids and times across tenants for the jobs of the Worker, and whether an unconfirmed user belongs anywhere.
     // ApiKeyStores: the lookup of a presented key by its prefix, before its organization is known (ADR 0018).
-    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs", "PublicStatusReader.cs", "ApiKeyStores.cs"];
+    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs", "PublicStatusReader.cs", "ApiKeyStores.cs", "OperationalReadings.cs"];
 
     // Who may act in a tenant without a user. Abstractions.cs defines it, the jobs of the Worker use it.
     private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs", "PublicStatusReader.cs", "AuthenticateApiKey.cs"];
@@ -32,7 +32,7 @@ public sealed partial class TenantModelTests
 
     // The way past row level security (ADR 0020): the same cross-tenant reads that skip the query filters, and nothing else.
     private static readonly string[] _systemAccessAllowed =
-        ["SystemAccess.cs", "RowSecuritySession.cs", "DependencyInjection.cs", "ApiKeyStores.cs", "PublicStatusReader.cs", "TenantDirectory.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs"];
+        ["SystemAccess.cs", "RowSecuritySession.cs", "DependencyInjection.cs", "ApiKeyStores.cs", "PublicStatusReader.cs", "TenantDirectory.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs", "OperationalReadings.cs"];
 
     private static PingraDbContext CreateContext()
     {

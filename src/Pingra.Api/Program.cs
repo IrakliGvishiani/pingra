@@ -48,6 +48,7 @@ builder.Services.AddOrganizationAuthorization();
 builder.Services.AddPingraRateLimiting(builder.Configuration);
 builder.Services.AddPingraReverseProxy(builder.Configuration);
 builder.Services.AddPingraManagement();
+builder.Services.AddPingraTelemetry(builder.Configuration, "pingra-api");
 builder.Services.AddHealthChecks().AddPingraReadinessChecks().AddWorkerHeartbeatCheck();
 
 var app = builder.Build();

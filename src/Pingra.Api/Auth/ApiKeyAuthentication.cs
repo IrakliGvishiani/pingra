@@ -29,7 +29,7 @@ public static class ApiKeyAccessExtensions
 /// presented key is refused before the database is asked. The key is never logged (ADR 0018).
 /// </summary>
 internal sealed class ApiKeyAuthenticationHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, AuthenticateApiKey authenticate)
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, AuthenticateApiKey authenticate, ApiKeyMetrics metrics)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "ApiKey";
@@ -63,15 +63,18 @@ internal sealed class ApiKeyAuthenticationHandler(
         if (Context.GetEndpoint()?.Metadata.GetMetadata<ApiKeyAccess>() is null)
         {
             Context.Items[FailureItem] = ErrorCodes.ApiKeyNotAccepted;
+            metrics.Authenticated("not_accepted");
             return AuthenticateResult.Fail("API keys are not accepted by this endpoint.");
         }
 
         if (await authenticate.ExecuteAsync(presented, Context.RequestAborted) is not { } caller)
         {
             Context.Items[FailureItem] = ErrorCodes.InvalidApiKey;
+            metrics.Authenticated("invalid");
             return AuthenticateResult.Fail("The API key is not valid.");
         }
 
+        metrics.Authenticated("success");
         var identity = new ClaimsIdentity(
             [
                 new Claim(ApiKeyClaims.KeyId, caller.Id.ToString()),

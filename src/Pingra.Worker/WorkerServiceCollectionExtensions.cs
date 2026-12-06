@@ -6,6 +6,7 @@ using Pingra.Worker.Alerts;
 using Pingra.Worker.Analytics;
 using Pingra.Worker.Checks;
 using Pingra.Worker.Loops;
+using Pingra.Worker.Observability;
 
 namespace Pingra.Worker;
 
@@ -21,7 +22,7 @@ public static class WorkerServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        foreach (var loop in new[] { RetentionService.Name, RollupService.Name, HeartbeatService.Name })
+        foreach (var loop in new[] { RetentionService.Name, RollupService.Name, HeartbeatService.Name, GaugeService.Name })
         {
             services.AddOptions<LoopOptions>(loop)
                 .Bind(configuration.GetSection($"{WorkerOptions.SectionName}:{loop}"))
@@ -47,6 +48,13 @@ public static class WorkerServiceCollectionExtensions
         services.AddSingleton<RetentionRun>();
         services.AddSingleton<OwnHeartbeat>();
         services.AddSingleton<HeartbeatRun>();
+        services.AddSingleton<GaugeRun>();
+        services.AddMetrics();
+        services.AddSingleton<WorkerGauges>();
+        services.AddSingleton<OperationalMetrics>();
+        services.AddSingleton<CheckMetrics>();
+        services.AddSingleton<DeliveryMetrics>();
+        services.AddSingleton<RetentionMetrics>();
 
         services.AddOptions<CheckRunnerOptions>()
             .Bind(configuration.GetSection(CheckRunnerOptions.SectionName))
@@ -80,6 +88,7 @@ public static class WorkerServiceCollectionExtensions
         services.AddHostedService<RollupService>();
         services.AddHostedService<RetentionService>();
         services.AddHostedService<HeartbeatService>();
+        services.AddHostedService<GaugeService>();
 
         return services;
     }

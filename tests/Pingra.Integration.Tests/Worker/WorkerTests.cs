@@ -39,7 +39,7 @@ public sealed class WorkerTests
 
         var loops = services.GetServices<IHostedService>().Select(s => s.GetType()).ToList();
 
-        Assert.Equal([typeof(SchemaGateService), typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(RollupService), typeof(RetentionService), typeof(HeartbeatService)], loops);
+        Assert.Equal([typeof(SchemaGateService), typeof(CheckRunnerService), typeof(AlertDispatcherService), typeof(RollupService), typeof(RetentionService), typeof(HeartbeatService), typeof(GaugeService)], loops);
     }
 
     [Fact]

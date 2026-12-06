@@ -19,6 +19,7 @@ public static class AuthenticationSetup
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
         services.AddScoped<ICurrentApiKey, HttpCurrentApiKey>();
+        services.AddSingleton<ApiKeyMetrics>();
 
         // One entry scheme picks the real one: a presented API key goes to the key scheme, everything else to JWT. A request
         // never gets the rights of both (ADR 0018).

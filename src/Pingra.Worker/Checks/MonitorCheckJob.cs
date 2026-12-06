@@ -1,6 +1,8 @@
 using Pingra.Application.Checks;
 using Pingra.Application.Common;
 using Pingra.Domain.Checks;
+using Pingra.Infrastructure.Hosting;
+using Pingra.Worker.Observability;
 
 namespace Pingra.Worker.Checks;
 
@@ -13,6 +15,7 @@ public sealed partial class MonitorCheckJob(
     ICheckStore store,
     RunCheck run,
     CompleteCheck complete,
+    CheckMetrics metrics,
     WorkerIdentity worker,
     TimeProvider time,
     ILogger<MonitorCheckJob> logger)
@@ -22,6 +25,9 @@ public sealed partial class MonitorCheckJob(
 
     public async Task<CheckCompletion> ExecuteAsync(ClaimedMonitor claimed, CancellationToken ct)
     {
+        metrics.Started(time.GetUtcNow() - claimed.NextRunAt);
+        using var activity = PingraActivity.Source.StartActivity("check");
+        activity?.SetTag("pingra.monitor_id", claimed.Id);
         tenant.EnterAsSystem(claimed.OrganizationId);
         var monitor = await store.ReadAsync(claimed.Id, ct);
         if (monitor is null)
@@ -29,7 +35,9 @@ public sealed partial class MonitorCheckJob(
             return new CheckCompletion(CompletionStatus.MonitorGone);
         }
 
+        var started = time.GetTimestamp();
         var outcome = await CheckAsync(monitor, ct);
+        metrics.Completed(outcome, time.GetElapsedTime(started));
         return await complete.ExecuteAsync(monitor.Id, monitor.SettingsVersion, worker.Id, outcome, ct);
     }
 

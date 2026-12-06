@@ -28,3 +28,16 @@ public sealed class HeartbeatService(
 
     protected override Task RunIterationAsync(CancellationToken cancellationToken) => run.ExecuteAsync(cancellationToken);
 }
+
+/// <summary>Samples the gauges of this worker ("Worker:Gauges", every 15 seconds).</summary>
+public sealed class GaugeService(
+    GaugeRun run,
+    IOptionsMonitor<LoopOptions> options, SchemaGate gate, WorkerIdentity identity, TimeProvider timeProvider, ILogger<GaugeService> logger)
+    : IntervalLoopService(options, gate, identity, timeProvider, logger)
+{
+    public const string Name = "Gauges";
+
+    public override string LoopName => Name;
+
+    protected override Task RunIterationAsync(CancellationToken cancellationToken) => run.ExecuteAsync(cancellationToken);
+}

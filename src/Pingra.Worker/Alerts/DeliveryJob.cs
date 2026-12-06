@@ -2,6 +2,8 @@ using Microsoft.Extensions.Options;
 using Pingra.Application.Alerts;
 using Pingra.Application.Common;
 using Pingra.Domain.Alerts;
+using Pingra.Infrastructure.Hosting;
+using Pingra.Worker.Observability;
 
 namespace Pingra.Worker.Alerts;
 
@@ -13,6 +15,7 @@ public sealed partial class DeliveryJob(
     ICurrentTenant tenant,
     SendAlert send,
     CompleteDelivery complete,
+    DeliveryMetrics metrics,
     WorkerIdentity worker,
     IOptions<AlertDispatcherOptions> options,
     TimeProvider time,
@@ -22,9 +25,12 @@ public sealed partial class DeliveryJob(
 
     public async Task ExecuteAsync(ClaimedDelivery claimed, CancellationToken ct)
     {
+        using var activity = PingraActivity.Source.StartActivity("delivery");
+        activity?.SetTag("pingra.delivery_id", claimed.Id);
         tenant.EnterAsSystem(claimed.OrganizationId);
         if (await SendAsync(claimed, ct) is not { } result)
         {
+            metrics.Ended(DeliveryCompletion.Gone, null);
             LogDiscarded(logger, claimed.Id, worker.Id, DeliveryCompletion.Gone);
             return;
         }
@@ -32,6 +38,7 @@ public sealed partial class DeliveryJob(
         // Not the token of the shutdown: what was sent should be recorded, or it is sent again.
         using var timeout = new CancellationTokenSource(_completionTimeout, time);
         var completion = await complete.ExecuteAsync(claimed, worker.Id, result, timeout.Token);
+        metrics.Ended(completion, result.Reason);
         if (completion is DeliveryCompletion.Gone or DeliveryCompletion.LeaseLost)
         {
             LogDiscarded(logger, claimed.Id, worker.Id, completion);
