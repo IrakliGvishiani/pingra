@@ -114,6 +114,8 @@ services:
     image: pingra-worker:local
     environment:
       DOTNET_ENVIRONMENT: ${WORKER_ENVIRONMENT:-Development}
+      # The management port (health, metrics), as in the image. Development settings choose 5081 for dotnet run. Not published.
+      Management__Port: "8081"
       # The only private host that checks may reach, for the demo. Both settings of Development are overwritten.
       Checks__AllowedPrivateHosts__0: demo-target
       Checks__AllowedPrivateHosts__1: demo-target

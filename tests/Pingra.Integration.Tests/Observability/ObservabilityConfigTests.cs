@@ -25,6 +25,16 @@ public sealed partial class ObservabilityConfigTests
 
     private static string Read(params string[] path) => File.ReadAllText(Path.Combine([_root, .. path]));
 
+    /// <summary>The block of one service in docker-compose.yml: from "  name:" to the next line indented by two spaces.</summary>
+    private static string Service(string compose, string name)
+    {
+        var lines = compose.ReplaceLineEndings("\n").Split('\n');
+        var start = Array.FindIndex(lines, l => l == $"  {name}:");
+        Assert.True(start >= 0, $"Service {name} not found in docker-compose.yml.");
+        var end = Array.FindIndex(lines, start + 1, l => l.Length > 2 && l[0] == ' ' && l[1] == ' ' && l[2] != ' ' && l[2] != '#');
+        return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
+    }
+
     /// <summary>Instrument names in the source ("pingra.checks.completed"), in the form Prometheus shows them (dots to underscores).</summary>
     private static HashSet<string> Instruments() =>
     [
@@ -75,8 +85,14 @@ public sealed partial class ObservabilityConfigTests
         Assert.Contains("\"worker:8081\"", prometheus, StringComparison.Ordinal);
 
         var compose = Read("docker-compose.yml");
-        Assert.Contains("ASPNETCORE_HTTP_PORTS: \"8080;8081\"", compose, StringComparison.Ordinal);
-        Assert.Contains("Management__Port: \"8081\"", compose, StringComparison.Ordinal);
+        var api = Service(compose, "api");
+        Assert.Contains("ASPNETCORE_HTTP_PORTS: \"8080;8081\"", api, StringComparison.Ordinal);
+        Assert.Contains("Management__Port: \"8081\"", api, StringComparison.Ordinal);
+
+        // Compose runs the Worker in Development by default, whose appsettings choose another port (5081, next to dotnet run of the
+        // API): the service has to set the port itself, or Prometheus and the EXPOSE of the image point at a closed port.
+        Assert.Contains("Management__Port: \"8081\"", Service(compose, "worker"), StringComparison.Ordinal);
+        Assert.Contains("EXPOSE 8081", Read("docker", "worker.Dockerfile"), StringComparison.Ordinal);
         Assert.Contains("\"Port\": 8081", Read("src", "Pingra.Worker", "appsettings.json"), StringComparison.Ordinal);
 
         // The management ports are for Prometheus inside the network of compose, never published.
