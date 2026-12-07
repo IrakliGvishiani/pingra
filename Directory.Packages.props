@@ -29,12 +29,12 @@
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
   </ItemGroup>
 
-  <!-- C2. The Prometheus exporter is only published as a beta. -->
+  <!-- C2. The Prometheus exporter is only published as a beta: pinned exactly ([x]), so restore never picks another beta. See docs/operations.md. -->
   <ItemGroup Label="Telemetry">
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.21.0-beta.1" />
+    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="[1.21.0-beta.1]" />
     <PackageVersion Include="Npgsql.OpenTelemetry" Version="10.0.4" />
   </ItemGroup>
 

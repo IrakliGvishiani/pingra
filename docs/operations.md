@@ -47,7 +47,15 @@ Configuration, secrets, database migrations and roles. Health, metrics, traces a
   not sent). A `headers` list without the secret deletes it, which is allowed. Changing only the path or the query keeps
   stored secrets.
 - `scripts/check-secrets.sh` blocks commits containing passwords, connection-string passwords, JWTs, API keys,
-  private keys or a tracked `.env` file (pre-commit hook locally, `--all` in CI).
+  private keys or a tracked `.env` file (pre-commit hook locally, `--all` and `--history` in CI).
+
+## Pinned pre-release package
+
+`OpenTelemetry.Exporter.Prometheus.AspNetCore` (the `/metrics` endpoint on the management port) is only published as a beta.
+It is pinned to exactly `[1.21.0-beta.1]` in `Directory.Packages.props`, so a restore never moves to another pre-release on
+its own. Update it deliberately: read the release notes, change the pin, and run the Observability tests
+(`-namespace Pingra.Integration.Tests.Observability`), which scrape the endpoint. Move to a stable version once one is
+published ([ADR 0022](adr/0022-observability-and-the-management-port.md)).
 
 ## Database migrations
 
