@@ -4,6 +4,8 @@
 
 FROM node:22-alpine AS build
 WORKDIR /src/web
+# A bounded heap for the Angular build, as on small build machines.
+ENV NODE_OPTIONS=--max-old-space-size=1200
 
 # Install first (cached until the lock file changes). No browsers: they are for tests only.
 COPY web/package.json web/package-lock.json ./
