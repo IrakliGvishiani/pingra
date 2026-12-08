@@ -2,7 +2,7 @@
 # Build context: repository root. docker build -f docker/web.Dockerfile .
 # The web client, served by nginx with its security headers, and the way to the API from the same origin (ADR 0021).
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /src/web
 # A bounded heap for the Angular build, as on small build machines.
 ENV NODE_OPTIONS=--max-old-space-size=1200
