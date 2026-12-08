@@ -17,7 +17,7 @@ COPY src/ src/
 RUN dotnet publish src/Pingra.Worker/Pingra.Worker.csproj -c Release -o /app --no-restore -p:UseAppHost=false -m:1
 
 # The worker serves its management port (health, metrics) with Kestrel: the ASP.NET Core runtime image.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 COPY --from=build /app .
 EXPOSE 8081
