@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context: repository root. docker build -f docker/demo-target.Dockerfile .
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
