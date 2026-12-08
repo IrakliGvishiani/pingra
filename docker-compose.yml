@@ -161,7 +161,7 @@ services:
   # Their data is not kept: a demo, not a monitoring setup.
   prometheus:
     profiles: ["observability"]
-    image: prom/prometheus:v3.8.0
+    image: prom/prometheus:v3.16.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=2d
