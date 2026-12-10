@@ -57,7 +57,8 @@ targets, webhook receivers, SMTP ◄── Worker (.NET 10, any number of instan
 
 The API and the Worker are two hosts of one modular monolith (Domain, Application, Infrastructure;
 [ADR 0005](docs/adr/0005-modular-monolith.md)). They share the database and talk to each other only through it, plus one signal
-through Redis. C4 diagrams (context, containers, components of the Worker): [docs/architecture](docs/architecture/README.md).
+through Redis. C4 diagrams (context, containers, components of the Worker): [docs/architecture](docs/architecture/README.md). The database
+schema, one diagram per area: [data model](docs/architecture/data-model.md).
 
 Key decisions, each with an ADR ([index](docs/adr/README.md)):
 
@@ -162,7 +163,7 @@ Keys work only on monitors, results, charts and incidents.
 dotnet test                          # all .NET tests; needs Docker for Testcontainers
 cd web && npm test                   # Angular unit tests in headless Chromium
 cd web && npm run build              # production build
-node scripts/check-docs.mjs          # links, ADR index, diagrams
+node scripts/check-docs.mjs          # links, ADR index, diagrams, data model (tests: scripts/test-check-docs.mjs)
 bash scripts/check-secrets.sh --all  # no secrets in tracked files (--history: in every commit)
 ```
 

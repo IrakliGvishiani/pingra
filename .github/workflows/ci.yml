@@ -41,6 +41,9 @@ jobs:
       - name: Docs check
         run: node scripts/check-docs.mjs
 
+      - name: Tests of the docs check
+        run: node scripts/test-check-docs.mjs
+
   dotnet:
     name: .NET build and test
     runs-on: ubuntu-latest

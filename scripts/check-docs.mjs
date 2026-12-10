@@ -3,12 +3,17 @@
 //   - docs/adr/README.md lists every ADR, with a link and the status that the ADR itself states.
 //   - Every view of docs/architecture/workspace.dsl is rendered in docs/architecture/README.md as a Mermaid diagram, marked with
 //     <!-- view: key --> right before its ```mermaid block.
-// Usage: node scripts/check-docs.mjs (from anywhere; paths are relative to the repository).
+//   - docs/architecture/data-model.md draws every table of the EF Core model snapshot as an entity of an erDiagram, and no table
+//     that the snapshot does not have.
+// Usage: node scripts/check-docs.mjs [--root <dir>]   (paths are relative to the repository, or to <dir>; the tests use it)
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const rootArgument = process.argv.indexOf('--root');
+const root = rootArgument > 0 && process.argv[rootArgument + 1]
+  ? resolve(process.argv[rootArgument + 1])
+  : resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const problems = [];
 const problem = (message) => problems.push(message);
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -72,6 +77,40 @@ if (!existsSync(join(root, dsl))) {
   for (const view of views) {
     if (!new RegExp(`<!-- view: ${view} -->\\s*\\n\`\`\`mermaid\\n`).test(rendered)) {
       problem(`docs/architecture/README.md has no Mermaid diagram for the view "${view}"`);
+    }
+  }
+}
+
+// 4. The data model shows every table of the EF Core model snapshot, and only those. A table counts when it is drawn as an entity
+//    ("name {") inside a ```mermaid erDiagram block; a mention in the text does not.
+const migrations = 'src/Pingra.Infrastructure/Persistence/Migrations';
+const dataModel = 'docs/architecture/data-model.md';
+const snapshots = existsSync(join(root, migrations))
+  ? readdirSync(join(root, migrations)).filter((name) => name.endsWith('ModelSnapshot.cs'))
+  : [];
+if (snapshots.length !== 1) {
+  problem(`${migrations}: expected one EF Core model snapshot (*ModelSnapshot.cs), found ${snapshots.length}`);
+} else if (!existsSync(join(root, dataModel))) {
+  problem(`${dataModel} is missing`);
+} else {
+  const tables = new Set(
+    [...read(`${migrations}/${snapshots[0]}`).matchAll(/\bb\.ToTable\("([a-z0-9_]+)"/g)].map((m) => m[1]),
+  );
+  const diagrams = [...read(dataModel).matchAll(/```mermaid\n\s*erDiagram\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const drawn = new Set(diagrams.flatMap((d) => [...d.matchAll(/^\s*([a-z0-9_]+)\s*\{/gm)].map((m) => m[1])));
+  if (tables.size === 0) {
+    problem(`${migrations}/${snapshots[0]}: no tables found in the model snapshot`);
+  }
+
+  for (const table of [...tables].sort()) {
+    if (!drawn.has(table)) {
+      problem(`${dataModel} does not draw the table ${table} of the model snapshot`);
+    }
+  }
+
+  for (const entity of [...drawn].sort()) {
+    if (!tables.has(entity)) {
+      problem(`${dataModel} draws ${entity}, which is not a table of the model snapshot`);
     }
   }
 }

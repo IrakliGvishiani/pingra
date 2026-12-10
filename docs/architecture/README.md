@@ -4,7 +4,7 @@ The C4 model is in [workspace.dsl](workspace.dsl) (Structurizr DSL). The diagram
 Mermaid, so that GitHub shows them. `node scripts/check-docs.mjs` fails when a view of the DSL has no diagram here. When the model
 changes, change both.
 
-Decisions behind the diagrams: [ADR index](../adr/README.md).
+Decisions behind the diagrams: [ADR index](../adr/README.md). The database schema: [data model](data-model.md).
 
 ## System context
 
