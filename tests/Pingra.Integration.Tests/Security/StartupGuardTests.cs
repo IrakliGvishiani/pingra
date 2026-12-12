@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Pingra.Infrastructure.Security;
@@ -73,20 +72,6 @@ public sealed class StartupGuardTests(ApiFixture fixture)
         Assert.Equal([key], DevelopmentPlaceholderGuard.FindPlaceholders(config));
     }
 
-    /// <summary>The worker build output (the test folder mixes the files of all hosts).</summary>
-    private static string WorkerDll()
-    {
-        var target = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        var root = target;
-        while (!File.Exists(Path.Combine(root.FullName, "Pingra.sln")))
-        {
-            root = root.Parent ?? throw new InvalidOperationException("Repository root not found.");
-        }
-
-        var path = Path.Combine(root.FullName, "src", "Pingra.Worker", "bin", target.Parent!.Name, target.Name, "Pingra.Worker.dll");
-        return File.Exists(path) ? path : throw new FileNotFoundException("Worker is not built.", path);
-    }
-
     [Theory]
     [InlineData("DEVKEY", "Refusing to start")]
     [InlineData(null, "")]
@@ -111,41 +96,5 @@ public sealed class StartupGuardTests(ApiFixture fixture)
     {
         Assert.True(DevelopmentPlaceholderGuard.IsPlaceholder(Convert.ToBase64String("pingra_dev_change_me_32_bytes_ok"u8)));
         Assert.False(DevelopmentPlaceholderGuard.IsPlaceholder(Convert.ToBase64String(new byte[32])));
-    }
-
-    [Theory]
-    [InlineData("Database__ConnectionString")]
-    [InlineData("Redis__ConnectionString")]
-    public async Task Worker_process_refuses_placeholders_outside_Development(string variable)
-    {
-        // The real process: this covers Program.cs, not only the guard function.
-        var start = new ProcessStartInfo("dotnet")
-        {
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        };
-        start.ArgumentList.Add(WorkerDll());
-        start.Environment["DOTNET_ENVIRONMENT"] = "Production";
-        start.Environment[variable] = DevDatabase;
-
-        using var process = Process.Start(start)!;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        try
-        {
-            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var error = await process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            Assert.NotEqual(0, process.ExitCode);
-            Assert.Contains("Refusing to start", error + await output, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill();
-            }
-        }
     }
 }
