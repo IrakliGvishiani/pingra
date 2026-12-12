@@ -14,6 +14,9 @@ no payment in Pingra: a platform admin assigns plans (docs/role-matrix.md, docs/
 | API keys (revoked ones do not count, expired ones do until revoked) | `max_api_keys` | 1 | 10 | creating a key (`403 plan_limit_reached`) |
 | Status pages (unpublished ones count) | `max_status_pages` | 1 | 5 | creating a status page (`403 plan_limit_reached`) |
 | Requests per minute of all API keys together | `api_requests_per_minute` | 60 | 600 | every request with a key (`429 rate_limited`, ADR 0019) |
+| Request runner: runs per minute of all members together | `request_runs_per_minute` | 10 | 60 | every run (`429 rate_limited`, ADR 0023) |
+| Request runner: runs per day of all members together | `request_runs_per_day` | 100 | 2,000 | every run (`429 rate_limited`; a bucket that refills over 24 hours) |
+| Request runner: runs kept in the history | `request_history_size` | 20 | 200 | every run; older runs are deleted (docs/request-runner.md) |
 
 The values are seeded by a migration from `Plan.Seed` (`src/Pingra.Domain/Organizations/Plan.cs`); the ids are fixed, so
 `organizations.plan_id` can refer to them. A `403 plan_limit_reached` carries `limit` and `usage`. Hourly and daily rollups are
@@ -40,8 +43,8 @@ PATCH /api/v1/admin/organizations/{organizationId}/plan     # body: { "plan": "P
 ## A plan change applies to the next request
 
 Nothing caches a plan. Every check reads the plan of the organization from the database when it needs it: the creation of a
-monitor, channel, key or status page, an interval change, the request limit of every request with a key, and every run of the
-retention job. No restart and no sign-in is needed, and the tests check this for each of them.
+monitor, channel, key or status page, an interval change, the request limit of every request with a key, the limits and the history size of every run of the request runner, and every run
+of the retention job. No restart and no sign-in is needed, and the tests check this for each of them.
 
 The request limit of an organization is a token bucket in Redis (ADR 0019). Its stored state is only meaningful for the size it was
 written with, so each size has its own state: after a plan change the bucket of the new size starts full. A downgrade from 600
@@ -59,7 +62,8 @@ A downgrade can leave an organization above the limits of its new plan, for exam
   interval must meet the new minimum. It is deliberately not shortened or slowed down behind the user's back;
 - **applies the new retention from the next run**: raw results older than the new number of days are deleted by the retention job
   (rollups stay), which is the one way a downgrade removes data, and it is what the plan says;
-- **applies the new request limit from the next request** (see above).
+- **applies the new request limit from the next request** (see above), and the new runner limits from the next run. A smaller
+  history is trimmed to its new size by the next run of the request runner, and older runs are deleted by the retention job.
 
 An upgrade raises every limit at the next request.
 

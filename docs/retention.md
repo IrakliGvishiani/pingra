@@ -13,6 +13,7 @@ at a time holds the job (`worker_jobs`, lease `Retention:Lease`). Deletes run in
 | Test messages that were sent or are dead | 7 days | `Retention:TestDeliveryDays` |
 | Resolved incidents, with their messages | 400 days after they were resolved | `Retention:ResolvedIncidentDays` (at least 90) |
 | Open incidents, messages that wait | Always | |
+| Runs of the request runner (also limited to the newest N of the plan, docs/request-runner.md) | The days of the plan, as raw check results, without waiting for rollups | `plans.raw_retention_days` |
 | Expired refresh and one-time tokens | 1 day after they expired | `Retention:ExpiredTokenDays` |
 | Accounts that were never confirmed | 14 days after registration | `Retention:UnconfirmedAccountDays` |
 

@@ -42,6 +42,10 @@ never part of a token, so a change applies at once. The single definition in cod
 | List API keys | `GET /api-keys` | yes | yes | 403 | 403 | 404 |
 | Create an API key | `POST /api-keys` | yes ² | yes ² | 403 | 403 | 404 |
 | Revoke an API key | `DELETE /api-keys/{id}` | yes | yes | 403 | 403 | 404 |
+| Run a request (request runner) | `POST /requests/run` | yes ⁷ | yes ⁷ | yes ⁷ | 403 | 404 |
+| List, view the request history | `GET /requests/history`, `GET /requests/history/{id}` | yes | yes | yes | 403 | 404 |
+| Delete a run, clear the history | `DELETE /requests/history/{id}`, `DELETE /requests/history` | yes | yes | yes | 403 | 404 |
+| Create a monitor from a request | `POST /requests/monitor` | yes ² | yes ² | yes ² | 403 | 404 |
 
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
 
@@ -54,6 +58,8 @@ never part of a token, so a change applies at once. The single definition in cod
 ⁵ Once in ten seconds for each channel, otherwise `409 test_too_soon`. Disabled channels: `409 channel_disabled`.
 
 ⁶ A page needs at least one monitor to be published, and a published page cannot lose its last one: `409 status_page_empty`.
+
+⁷ Within the run limits of the member and of the plan, otherwise `429 rate_limited` with `Retry-After` (docs/request-runner.md).
 
 Every signed-in user can create organizations, list their own, and accept invitations sent to their own email address.
 `POST /api/v1/invitations/preview` needs no sign-in: possession of the token is the authorization.
@@ -75,6 +81,10 @@ Rules that the specification leaves open:
   the organization sees them, also drafts.
 - API keys act for the organization without a person, so only Owners and Admins see, create and revoke them. A key belongs to
   the organization, not to the member who created it: it keeps working when that member leaves, until somebody revokes it.
+- The request runner makes the server send a request of the member's choice, so it needs the same role as managing monitors.
+  Viewers only read, and the history contains URLs and request bodies of other members, so it is not shown to them either. The
+  history is shared within the organization: every member sees, deletes and clears the runs of every other member. Secret
+  values are never stored, so there is nothing of another member to reuse (ADR 0023).
 
 ## Platform admin
 
@@ -111,7 +121,8 @@ loses its scope (ADR 0018).
 | `GET /incidents`, `GET /incidents/{id}` | `incidents:read` |
 
 Never with a key, whatever its scopes: the account (`/auth/*`), organizations, members, invitations, API key management,
-plans and limits, alert channels and their secrets (also the channels of a monitor), and status page management. On these a
+plans and limits, alert channels and their secrets (also the channels of a monitor), status page management, and the
+request runner with its history (`/requests/*`, ADR 0023). On these a
 key is refused before anything is looked up: `401 api_key_not_accepted`.
 
 | Situation | Answer |

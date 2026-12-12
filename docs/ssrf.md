@@ -53,6 +53,32 @@ TLS holds for them, because it is the same client. In addition:
 What remains: the stored code tells whether a public port is open, like the error type of a check, and a failing webhook is sent up to
 six times. Another organization's public webhook can be addressed, but without its secret the signature is wrong.
 
+## The request runner
+
+Members send one request of their own choice from the API and see the answer (ADR 0023, docs/request-runner.md). This is the most
+open use of the client, so it gets no rules of its own: the same `GuardedHttp` and `GuardedConnector`, the same `Checks`
+options, and the same allow-list for private hosts as monitors. A host that monitors may reach, the runner may reach, and no other.
+In addition:
+
+| Attack | Defense |
+|---|---|
+| Loopback, private ranges, metadata, in any spelling or through DNS | The guard, at connect time, for the one address that is connected (`blocked_address`) |
+| Ports of other services (SSH, SMTP, databases, Redis, …) | Refused before DNS is asked (`blocked_port`) |
+| DNS rebinding | One resolution per connection; the address that was checked is the one connected |
+| A redirect into the internal network | Redirects are followed by Pingra, at most 5, and every hop passes the URL rules and the guard again. Every hop is reported |
+| A redirect to another scheme, to a URL with credentials, or to a URL that is not valid for a monitor | `redirect_blocked` |
+| A redirect that carries the member's secrets to another server | Secret and secret-like headers stay with the origin of the request; they are not sent to another origin and do not come back when the chain returns. A 307 or 308 with a body to another origin is refused |
+| Sending the caller's credentials to the target | Every request is built from scratch: no access token, refresh cookie or API key of Pingra is ever sent |
+| Header smuggling, fake origins | `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `Keep-Alive`, `TE`, `Trailer`, `Proxy-*`, `Sec-*`, `Accept-Encoding`, `Expect`, `Forwarded`, `X-Forwarded-*` and `X-Real-IP` are refused (400); values are printable ASCII |
+| Large or endless answers, compression bombs | 20 s in total, 10 s to connect; at most 1 MB of body after decompression is read, the rest is not; headers at most 32 KB |
+| An answer that attacks the browser of the member | Text is returned as a JSON string and shown as text; other types are described (type and size) and their bytes are not returned |
+| Using Pingra as a proxy for programs | API keys are refused on every runner route (`401 api_key_not_accepted`) |
+| Volume | Per member 30 a minute and 1,000 a day across organizations; per organization the plan's limits (Free 10/100, Pro 60/2,000) |
+| Reading secrets later in the history, the audit or logs | Secret values are not stored at all; the audit records method, host, outcome and time only; no log line names a request |
+
+What remains: the runner shows whole answers of public hosts, also of pages that only the API's address may see (IP allow-lists of
+third parties), and it tells which public ports are open. The API now needs the same egress firewall as the Worker.
+
 ## What is NOT protected
 
 - **Public addresses.** Any public host can be requested, on every port that is not blocked. Status, time and the difference between
@@ -73,6 +99,6 @@ six times. Another organization's public webhook can be addressed, but without i
 - **TLS.** Certificates are validated, revocation is not checked. Protocol versions are those of the operating system.
 - **Tunnels that look like public addresses.** ISATAP and other transition mechanisms with addresses inside `2000::/3` cannot be
   recognized.
-- **The demo host.** In Development, whoever can create monitors reaches loopback and private addresses of `localhost` and
+- **The demo host.** In Development, whoever can create monitors or run requests reaches loopback and private addresses of `localhost` and
   `demo-target`, every port, also the blocked ones. Development installations must not be exposed.
 - **A host name on the allow-list depends on DNS.** Whoever controls the resolver can point `demo-target` to a private address.

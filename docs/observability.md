@@ -59,6 +59,7 @@ as a beta. Names are as Prometheus shows them.
 | `pingra_rate_limit_rejections_total` | counter | `policy` | Requests answered with 429 |
 | `pingra_rate_limit_store_fallbacks_total` | counter | none | Rate-limit decisions made in process because Redis was down |
 | `pingra_api_keys_authentications_total` | counter | `outcome` (`success`, `invalid`, `not_accepted`) | Requests that presented an API key. Never the key or its prefix |
+| `pingra_request_runner_runs_total` | counter | `outcome` (`response`, an error code such as `blocked_address` or `timeout`, `invalid`, `rate_limited`) | Runs of the request runner (docs/request-runner.md). Never the host, URL or a header |
 | `pingra_status_pages_signal_failures_total` | counter | `reason` | Status page version bumps skipped because Redis failed |
 | `http_server_request_duration_seconds` | histogram | method, route, status | ASP.NET Core |
 | Npgsql metrics (`db_client_*`) | various | pool | Connection pool use |

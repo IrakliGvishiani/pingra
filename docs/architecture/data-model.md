@@ -30,11 +30,12 @@ Back to the [architecture overview](README.md).
 - **`organization_id` on every tenant table.** Every table whose rows belong to one organization has the column, even when the
   organization could be reached through a parent (`check_results` through `monitors`). Tenant queries then filter one column,
   and row level security can check each row on its own. Only `monitors`, `alert_channels`, `api_keys`, `status_pages`,
-  `organization_members` and `organization_invitations` have a foreign key to `organizations`. In the other tenant tables the
+  `request_runs`, `organization_members` and `organization_invitations` have a foreign key to `organizations`. In the other tenant tables the
   column is a copy of the parent's and is marked "tenant, no FK".
-- **Row level security** ([ADR 0020](../adr/0020-row-level-security.md)) is enabled on 14 tables:
-  - the 11 tenant tables `monitors`, `check_results`, `incidents`, `check_rollups`, `alert_channels`,
-    `monitor_alert_channels`, `alert_deliveries`, `status_pages`, `status_page_monitors`, `api_keys` and `audit_log`;
+- **Row level security** ([ADR 0020](../adr/0020-row-level-security.md)) is enabled on 15 tables:
+  - the 12 tenant tables `monitors`, `check_results`, `incidents`, `check_rollups`, `alert_channels`,
+    `monitor_alert_channels`, `alert_deliveries`, `status_pages`, `status_page_monitors`, `api_keys`, `audit_log` and
+    `request_runs`;
   - `organizations`, `organization_members` and `organization_invitations`.
 
   The policy `tenant` lets a row through when its `organization_id` equals the session setting `pingra.tenant_id`, or when the
@@ -370,3 +371,35 @@ erDiagram
 API keys, stored as a prefix and a hash, never the key itself ([ADR 0018](../adr/0018-api-keys.md)), and the audit log of changes
 in an organization with their actor. As the specification asks (section 5), the audit log has no foreign keys: deleting a user,
 a key or an organization neither removes nor blocks its entries.
+
+## Request runner
+
+```mermaid
+erDiagram
+    organizations {
+        uuid id PK "see Identity and organizations"
+    }
+    request_runs {
+        uuid id PK
+        uuid organization_id FK "index with ran_at"
+        uuid user_id "no FK; who ran it"
+        varchar(10) method
+        varchar(4096) url "secret-like query values replaced by ***"
+        jsonb headers "name and value; value null for secrets"
+        varchar(10) body_type
+        text body "secret-like fields replaced by ***; null when omitted"
+        boolean body_omitted
+        int status_code
+        varchar(50) error_code
+        int duration_ms
+        timestamptz ran_at
+    }
+
+    organizations ||--o{ request_runs : "history"
+```
+
+The history of the request runner ([ADR 0023](../adr/0023-request-runner.md), [request runner](../request-runner.md)): the newest
+runs of an organization, as many as its plan keeps (`plans.request_history_size`). Secret values are never stored, so the table
+holds nothing to decrypt. The answer of the target is not stored either. `user_id` has no foreign key, like the audit log: a run
+stays in the history of the organization when its member leaves or is deleted. The plan columns `request_runs_per_minute`,
+`request_runs_per_day` and `request_history_size` are in `plans` (docs/plans.md).

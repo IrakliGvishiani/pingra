@@ -18,7 +18,8 @@ Working name: **Pingra**. Repository: one monorepo (backend, worker, web client,
 
 **Non-goals**
 - Not a metrics/log collector (no agents, no Prometheus-style scraping). Pingra only checks from the outside.
-- Not a full Postman: no request collections, scripting or visual test builder.
+- Not a full Postman: no request collections, scripting, environments or visual test builder. A small request runner (one
+  request at a time, section 6.12) was added in the request-runner phase; it is the exception, not a step towards a Postman.
 - No real payment processing in the MVP. Plans are assigned by a platform admin.
 - Single region in the MVP (the data model keeps a `worker_id` so regions can be added later).
 
@@ -104,7 +105,7 @@ erDiagram
 |---|---|
 | `organizations` | id, name, slug (unique), plan_id, created_at |
 | `organization_members` | organization_id, user_id, role (Owner/Admin/Member/Viewer), PK (organization_id, user_id) |
-| `plans` | id, name, max_monitors, min_interval_seconds, raw_retention_days, max_channels, max_api_keys, max_status_pages, api_requests_per_minute (docs/plans.md) |
+| `plans` | id, name, max_monitors, min_interval_seconds, raw_retention_days, max_channels, max_api_keys, max_status_pages, api_requests_per_minute, request_runs_per_minute, request_runs_per_day, request_history_size (docs/plans.md) |
 | `monitors` | id, organization_id, name, url, method, headers (jsonb, secret values encrypted), body, expected_status (codes and ranges, see 6.10), max_response_ms, body_contains, interval_seconds, timeout_seconds, failure_threshold (default 3), recovery_threshold (default 2), is_paused, state (Unknown/Up/Down), consecutive_failures, consecutive_successes, last_checked_at, **next_run_at, lease_owner, lease_until** |
 | `check_results` | id (bigint), monitor_id, organization_id, checked_at, success, status_code, response_ms, error_type, error_message, worker_id |
 | `check_rollups` (one table with hourly and daily rows) | monitor_id, organization_id, granularity (Hour/Day), bucket_start, total, counted, successes, failures, errors (jsonb by error type), latency_count, latency_sum_ms, latency_min_ms, latency_max_ms, histogram (integer[], ADR 0014), updated_at; PK (monitor_id, granularity, bucket_start) |
@@ -116,6 +117,7 @@ erDiagram
 | `api_keys` | id, organization_id, name, key_prefix, key_hash (SHA-256), scopes, created_by, created_at, last_used_at, revoked_at |
 | `status_pages` / `status_page_monitors` | id, organization_id, slug (unique across organizations), title, description, no_index, is_published, published_at, version, created_at, updated_at; status_page_id, monitor_id, organization_id, display_name, position (PK status_page_id, monitor_id) |
 | `audit_log` | organization_id, user_id, action, entity, entity_id, details, created_at (no foreign keys, like FinCore) |
+| `request_runs` | id, organization_id, user_id, method, url (secret query values replaced), headers (jsonb, secret values not stored), body_type, body, body_omitted, status_code, error_code, duration_ms, ran_at (ADR 0023) |
 | `refresh_tokens` | user_id, family_id, previous_id, token_hash (SHA-256), created_at, expires_at, used_at, replaced_by, revoked_at, ip, user_agent |
 | `one_time_tokens` | user_id, purpose (ConfirmEmail/ResetPassword), token_hash, created_at, expires_at |
 | `organization_invitations` | organization_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at |
@@ -271,6 +273,18 @@ Details: ADR 0010 (AES-256-GCM, versioned keys).
 - Web: `/status/:slug` outside the application shell. It restores no session and sends no token, so it never calls the refresh
   endpoint. Light and dark follow the theme; a page can ask search engines not to index it.
 
+### 6.12 Request runner (request-runner phase notes)
+- Members and above send one request (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS) from the API and see status, headers, timings,
+  redirects and a text body. API keys are never accepted. Details: docs/request-runner.md, ADR 0023.
+- The same outbound client and SSRF guard as the check engine, with the same allow-list for private hosts; every redirect hop is
+  checked again (docs/ssrf.md).
+- Bounded: 20 s, 256 KB request body, 1 MB response body after decompression (then `truncated`), header count and size, URL length,
+  5 redirects. Binary answers are described, not returned. Answers are text, never HTML.
+- Rate limits per member (configuration) and per organization (plan), on the Redis limiter. Audit per run with method, host,
+  outcome and time only. Metric `pingra.request_runner.runs` by outcome.
+- A history of the newest runs (plan limit) without secret values. A run or a request can become a monitor under the monitor
+  rules (GET, HEAD and POST only); what cannot be converted is listed.
+
 ## 7. API surface (v1)
 
 - `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, email confirmation and password reset
@@ -324,6 +338,7 @@ Angular with standalone components and signals, lazy-loaded routes, Chart.js for
 | **5 Analytics and status page** | Rollups, retention, stats endpoints, graphs, public status page with cache | Uptime and p95 correct; old data cleaned; status page public |
 | **6 API keys and rate limits** | Keys, scopes, Redis rate limiter, usage page | 429 behaviour correct across two API instances |
 | **7 Hardening** | RLS, observability (Serilog, OpenTelemetry, metrics), load test, security review, ADRs, C4, README | Documented, measured, reviewed |
+| **Request runner** | One request from the server with the SSRF guard, limits, history without secrets, convert to monitor; web page | Every refusal has its specific code; no secret in history, audit or logs; API keys refused |
 | **8 Stretch** | SignalR live dashboard, partitioning, Playwright, simulated billing | Optional |
 
 Every phase ends with working, tested software and a short report. After phase 3 there is already a demo.
@@ -363,5 +378,6 @@ line endings normalized with `.gitattributes`, no real secrets anywhere in the r
 
 - Email in development: Mailpit in Compose. Real sending later needs an SMTP provider (outbound SMTP ports are often blocked on cloud hosts; see FinCore).
 - Volume: rollups and retention must exist before load tests, or tables grow quickly.
-- Scope creep: payments, multi-region and a visual request builder are explicitly out of scope until the MVP is done.
+- Scope creep: payments, multi-region and a visual request builder are explicitly out of scope until the MVP is done. The
+  request runner (6.12) is a deliberate, bounded exception: one request, no collections, no scripts.
 - Time: unknown. Phases are independent and each leaves a working product; stop at any phase boundary.

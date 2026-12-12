@@ -27,3 +27,4 @@ decision gets its own record.
 | [0020](0020-row-level-security.md) | Row level security below the query filters | Accepted |
 | [0021](0021-web-security-headers-and-same-origin.md) | Security headers of the web client, one origin, no CORS | Accepted |
 | [0022](0022-observability-and-the-management-port.md) | Observability behind a management port | Accepted |
+| [0023](0023-request-runner.md) | The request runner, and why its history keeps no secrets | Accepted |
