@@ -61,7 +61,8 @@ worker_logged() { [[ "$(compose logs --no-color worker 2>/dev/null)" == *"$1"* ]
 compose up -d --build
 
 wait_for "the API is ready (PostgreSQL and Redis are reachable)" 120 api_is_ready
-wait_for "the Worker runs in Production" 60 worker_logged "Hosting environment: Production"
+# Outside Development the logs are JSON (ADR 0022), where the message renders the name in quotes; the property is exact.
+wait_for "the Worker runs in Production" 60 worker_logged '"EnvName":"Production"'
 wait_for "the Worker has started its loops" 90 worker_logged "CheckRunner started"
 
 swagger=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:$API_PORT/swagger/index.html")
