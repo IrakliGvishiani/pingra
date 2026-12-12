@@ -185,9 +185,9 @@ const LIFETIME_SECONDS = 900;
 let serial = 0;
 
 /** An unsigned token with the claims of the API. Every call returns a different one. */
-export function accessToken(user = 'alice'): string {
+export function accessToken(user = 'alice', platformAdmin = false): string {
   const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
-  const claims = { sub: user, email: `${user}@example.com`, platform_admin: false, iat: 1000, exp: 1000 + LIFETIME_SECONDS };
+  const claims = { sub: user, email: `${user}@example.com`, platform_admin: platformAdmin, iat: 1000, exp: 1000 + LIFETIME_SECONDS };
   return `${encode({ alg: 'none' })}.${encode({ ...claims, serial: ++serial })}.`;
 }
 

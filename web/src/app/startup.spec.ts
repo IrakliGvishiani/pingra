@@ -65,11 +65,11 @@ describe('Application start', () => {
   const url = () => TestBed.inject(Router).url;
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
 
-  async function restore(answer: 'accept' | 'reject' | 'network' | '503'): Promise<void> {
+  async function restore(answer: 'accept' | 'reject' | 'network' | '503', token = accessToken()): Promise<void> {
     const request = http.expectOne(REFRESH);
     switch (answer) {
       case 'accept':
-        request.flush(session(accessToken()));
+        request.flush(session(token));
         break;
       case 'reject':
         request.flush(problem('invalid_refresh_token'), REJECTED);
@@ -91,6 +91,10 @@ describe('Application start', () => {
         const path = request.request.url;
         if (path.endsWith('/auth/me')) {
           request.flush({ id: 'alice', email: 'alice@example.com', displayName: 'Alice', isPlatformAdmin: false });
+        } else if (path.endsWith('/admin/plans')) {
+          request.flush([]);
+        } else if (path.endsWith('/admin/organizations')) {
+          request.flush(page());
         } else if (path.endsWith('/organizations')) {
           request.flush(page(organization(role, 'acme'), organization('Viewer', 'other')));
         } else if (path.endsWith('/members') || path.endsWith('/invitations')) {
@@ -215,6 +219,33 @@ describe('Application start', () => {
     }
     expect(url()).toBe('/organizations/new');
     expect(text()).toContain('Create your first organization');
+  });
+
+  async function adminLinks(): Promise<HTMLAnchorElement[]> {
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-testid="user-menu"]')!.click();
+    await wait();
+    return [...document.querySelectorAll<HTMLAnchorElement>('a[href="/admin"]')];
+  }
+
+  it('hides the platform admin screen and its link from users without the flag', async () => {
+    await open('/admin');
+    await restore('accept');
+    await serve();
+
+    expect(url()).toBe('/o/acme/overview');
+    expect(text()).not.toContain('Platform admin');
+    expect(await adminLinks()).toEqual([]);
+    http.expectNone((r) => r.url.includes('/admin/'));
+  });
+
+  it('opens the platform admin screen for a platform admin and links it in the user menu', async () => {
+    await open('/admin');
+    await restore('accept', accessToken('root', true));
+    await serve();
+
+    expect(url()).toBe('/admin');
+    expect(text()).toContain('Platform admin');
+    expect((await adminLinks()).map((a) => a.textContent?.trim())).toEqual(['Platform admin']);
   });
 
   it('returns to the organization that was used last', async () => {

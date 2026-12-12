@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/auth/guards';
+import { authGuard, platformAdminGuard } from './core/auth/guards';
 import { homeGuard, organizationGuard } from './core/organizations/organization.guards';
 
 export const routes: Routes = [
@@ -37,6 +37,13 @@ export const routes: Routes = [
         path: 'profile',
         loadComponent: () => import('./features/profile/profile-page').then((m) => m.ProfilePage),
         title: 'Profile · Pingra',
+      },
+      {
+        // Hidden for everyone without the flag; the API checks it again on every request (docs/role-matrix.md).
+        path: 'admin',
+        canActivate: [platformAdminGuard],
+        loadComponent: () => import('./features/admin/admin-page').then((m) => m.AdminPage),
+        title: 'Platform admin · Pingra',
       },
       {
         path: 'organizations/new',

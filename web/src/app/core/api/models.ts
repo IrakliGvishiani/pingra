@@ -68,6 +68,24 @@ export interface InvitationPreviewDto {
   readonly status: 'Pending' | 'Expired' | 'Accepted' | 'Revoked';
 }
 
+/** A plan with all its limits, as the platform admin sees it (docs/plans.md). */
+export interface PlanLimitsDto extends PlanDto {
+  readonly id: string;
+  readonly apiRequestsPerMinute: number;
+}
+
+/** One row of the platform admin's list of all organizations. */
+export interface PlatformOrganizationDto {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly planId: string;
+  readonly planName: string;
+  readonly ownerEmail: string | null;
+  readonly monitorCount: number;
+  readonly createdAt: string;
+}
+
 export interface Page<T> {
   readonly items: readonly T[];
   readonly page: number;

@@ -70,6 +70,7 @@ const NAVIGATION: readonly NavItem[] = [
       <span class="spacer"></span>
       <app-user-menu
         [name]="profile.name()"
+        [platformAdmin]="platformAdmin()"
         [theme]="theme.theme()"
         (themeSelected)="theme.select($event)"
         (signOut)="signOut()"
@@ -110,6 +111,7 @@ export class Shell {
   protected readonly theme = inject(ThemeService);
 
   protected readonly open = signal(false);
+  protected readonly platformAdmin = computed(() => this.auth.claims()?.isPlatformAdmin === true);
   protected readonly slug = computed(() => this.current.organization()?.slug ?? null);
   protected readonly navigation = computed(() =>
     this.current.organization() === null

@@ -44,6 +44,7 @@ describe('Error messages', () => {
     'member_not_found', 'already_member', 'invitation_not_found', 'invitation_already_pending', 'invitation_expired',
     'invitation_revoked', 'invitation_already_accepted', 'invalid_transfer',
     'monitor_not_found', 'plan_limit_reached', 'incident_not_found', 'channel_not_found', 'channel_disabled', 'channel_has_no_secret', 'test_too_soon', 'check_now_too_soon', 'monitor_paused', 'range_not_supported_yet',
+    'organization_not_found',
   ];
   const fields = [
     'required', 'too_long', 'invalid_format', 'invalid_value', 'reserved', 'out_of_range', 'password_policy',
@@ -51,6 +52,7 @@ describe('Error messages', () => {
     'password_requires_symbol',
     'scheme_not_allowed', 'credentials_not_allowed', 'interval_below_plan_minimum', 'exceeds_interval', 'too_many_items', 'too_many',
     'target_not_a_member', 'masked_target', 'webhook_scheme', 'webhook_credentials', 'invalid_name', 'forbidden_header', 'duplicate_name', 'secret_header_value_required', 'not_allowed_for_method', 'body_contains_not_allowed_for_head',
+    'unknown_plan',
   ];
 
   for (const code of codes) {

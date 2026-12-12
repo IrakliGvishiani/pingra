@@ -22,6 +22,9 @@ const THEMES: readonly { value: Theme; label: string }[] = [
     </button>
     <mat-menu #menu>
       <a mat-menu-item routerLink="/profile">Profile</a>
+      @if (platformAdmin()) {
+        <a mat-menu-item routerLink="/admin">Platform admin</a>
+      }
       <mat-divider />
       @for (option of themes; track option.value) {
         <button
@@ -60,6 +63,8 @@ const THEMES: readonly { value: Theme; label: string }[] = [
 export class UserMenu {
   readonly name = input.required<string>();
   readonly theme = input.required<Theme>();
+  /** From the token; only decides whether the link is shown. */
+  readonly platformAdmin = input(false);
   readonly themeSelected = output<Theme>();
   readonly signOut = output();
 

@@ -1,9 +1,9 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, CanActivateFn, RouterStateSnapshot, UrlTree, convertToParamMap, provideRouter } from '@angular/router';
-import { Boundaries, REJECTED, organization, page, problem, session, settle } from '../../testing/fakes';
+import { Boundaries, REJECTED, accessToken, organization, page, problem, session, settle } from '../../testing/fakes';
 import { AuthService } from './auth/auth.service';
-import { authGuard, guestGuard } from './auth/guards';
+import { authGuard, guestGuard, platformAdminGuard } from './auth/guards';
 import { homeGuard, organizationGuard } from './organizations/organization.guards';
 
 /**
@@ -16,6 +16,8 @@ describe('Every guard waits for the session restore', () => {
     ['guestGuard', guestGuard, { accepted: '/', rejected: 'true' }],
     ['homeGuard', homeGuard, { accepted: '/o/acme', rejected: '/auth/login' }],
     ['organizationGuard', organizationGuard, { accepted: 'true', rejected: '/auth/login?returnUrl=%2Fo%2Facme' }],
+    // Accepted here means signed in without the flag: such a user is sent home, the page stays hidden.
+    ['platformAdminGuard', platformAdminGuard, { accepted: '/', rejected: '/auth/login?returnUrl=%2Fo%2Facme' }],
   ];
   let http: HttpTestingController;
   let decision: string | null;
@@ -69,6 +71,13 @@ describe('Every guard waits for the session restore', () => {
       expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
     });
   }
+
+  it('platformAdminGuard lets a platform admin in; the API checks the flag again on every request', async () => {
+    await run(platformAdminGuard);
+    http.expectOne('/api/v1/auth/refresh').flush(session(accessToken('root', true)));
+    await settle();
+    expect(decision).toBe('true');
+  });
 
   it('organizationGuard keeps the session when the organizations cannot be loaded', async () => {
     await run(organizationGuard);
