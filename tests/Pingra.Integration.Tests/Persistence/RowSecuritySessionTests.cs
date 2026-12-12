@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Pingra.Application.Common;
+using Pingra.Application.Administration;
 using Pingra.Application.Organizations;
 using Pingra.Domain.Organizations;
 using Pingra.Infrastructure;
@@ -72,6 +73,32 @@ public sealed class RowSecuritySessionTests(PostgresFixture postgres) : IAsyncLi
     private static Task<int> BackendAsync(AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<PingraDbContext>().Database
             .SqlQueryRaw<int>("""SELECT pg_backend_pid() AS "Value" """).SingleAsync(Ct);
+
+    /// <summary>
+    /// The list of the platform admin is the one read of the API across tenants. It sees every organization while it reads, and the
+    /// scope sees nothing of other tenants afterwards: the way past row level security is closed again at once.
+    /// </summary>
+    [Fact]
+    public async Task The_platform_directory_sees_every_organization_and_closes_the_way_past_row_level_security_again()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddPingraPersistence(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Database:ConnectionString"] = PostgresFixture.AppConnectionString(_owner) })
+                .Build())
+            .AddPingraPlatformAdministration()
+            .BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICurrentTenant>().Enter(_a, OrganizationRole.Owner);
+        Assert.Equal(1, await CountMonitorsAsync(scope));
+
+        var page = await scope.ServiceProvider.GetRequiredService<IPlatformOrganizations>().ListAsync(new PageRequest(1, 100), Ct);
+
+        Assert.Equal([_a, _b], page.Items.Select(o => o.Id).Order());
+        Assert.All(page.Items, o => Assert.Equal(1, o.MonitorCount));
+        Assert.False(scope.ServiceProvider.GetRequiredService<SystemAccess>().IsOpen);
+        Assert.Equal(1, await CountMonitorsAsync(scope));
+    }
 
     [Fact]
     public async Task A_pooled_connection_does_not_carry_a_tenant_into_the_next_scope()

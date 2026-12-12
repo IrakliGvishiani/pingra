@@ -42,6 +42,18 @@ public static class DependencyInjection
         return services;
     }
 
+    /// <summary>
+    /// The reads of the platform admin (docs/plans.md). The API only: the Worker has no use for a list across tenants. Needs
+    /// AddPingraPersistence.
+    /// </summary>
+    public static IServiceCollection AddPingraPlatformAdministration(this IServiceCollection services)
+    {
+        services.AddScoped<Application.Administration.IPlatformAdmins, Identity.PlatformAdmins>();
+        services.AddScoped<Application.Administration.IPlatformOrganizations, PlatformOrganizations>();
+        services.AddScoped<Application.Administration.IPlanCatalog, PlanCatalog>();
+        return services;
+    }
+
     public static IServiceCollection AddPingraRedis(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<RedisOptions>()

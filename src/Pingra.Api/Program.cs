@@ -1,3 +1,4 @@
+using Pingra.Api.Administration;
 using Pingra.Api.Alerts;
 using Pingra.Api.Analytics;
 using Pingra.Api.ApiKeys;
@@ -45,6 +46,8 @@ builder.Services.AddPingraAccounts(builder.Configuration);
 builder.Services.AddPingraEmail(builder.Configuration);
 builder.Services.AddPingraAuthentication();
 builder.Services.AddOrganizationAuthorization();
+builder.Services.AddPingraPlatformAdministration();
+builder.Services.AddPlatformAdminAuthorization();
 builder.Services.AddPingraRateLimiting(builder.Configuration);
 builder.Services.AddPingraReverseProxy(builder.Configuration);
 builder.Services.AddPingraManagement();
@@ -89,6 +92,7 @@ api.MapChannelEndpoints();
 api.MapChartEndpoints();
 api.MapStatusPageEndpoints();
 api.MapApiKeyEndpoints();
+api.MapAdminEndpoints();
 
 if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {

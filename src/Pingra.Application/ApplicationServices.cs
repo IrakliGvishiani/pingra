@@ -31,6 +31,9 @@ public static class ApplicationServices
         services.AddScoped<GetOrganization>();
         services.AddScoped<UpdateOrganization>();
         services.AddScoped<DeleteOrganization>();
+        services.AddScoped<Administration.ListPlatformOrganizations>();
+        services.AddScoped<Administration.ListPlans>();
+        services.AddScoped<Administration.ChangeOrganizationPlan>();
         services.AddScoped<TransferOwnership>();
         services.AddScoped<ListMembers>();
         services.AddScoped<GetMember>();

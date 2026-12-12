@@ -36,6 +36,8 @@ public static class ErrorCodes
     public const string CheckNowTooSoon = "check_now_too_soon";
     public const string RangeNotSupportedYet = "range_not_supported_yet";
     public const string PlanLimitReached = "plan_limit_reached";
+    public const string OrganizationNotFound = "organization_not_found"; // platform admin only; members get not_found
+    public const string UnknownPlan = "unknown_plan";
     public const string StatusPageNotFound = "status_page_not_found";
     public const string StatusPageEmpty = "status_page_empty";
     public const string ApiKeyNotFound = "api_key_not_found";

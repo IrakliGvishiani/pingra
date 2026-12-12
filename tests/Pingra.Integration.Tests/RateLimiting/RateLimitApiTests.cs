@@ -305,6 +305,41 @@ public sealed class RateLimitApiTests(ApiFixture fixture) : IAsyncDisposable
         await AssertLimitedAsync(await SendAsync(HttpMethod.Get, monitors, A, apiKey: second), limit: 3, retryAfterSeconds: 20);
     }
 
+    /// <summary>
+    /// A plan change by a platform admin applies to the next request of a key, without a restart and without a cache to expire: the
+    /// limit of the organization is read with every verified key, and a bucket of the new size starts full (docs/plans.md).
+    /// </summary>
+    [Fact]
+    public async Task A_plan_change_applies_to_the_next_request_in_both_directions()
+    {
+        await StartAsync(new() { ["RateLimiting:ApiKeyPerMinute"] = "1000" });
+        var (token, org) = await NewOwnerAsync();
+        await SqlAsync("UPDATE plans SET api_requests_per_minute = 3 WHERE name = 'Free'");
+        await SqlAsync($"UPDATE users SET is_platform_admin = true WHERE id IN (SELECT user_id FROM organization_members WHERE organization_id = '{org}')");
+        async Task ChangePlanAsync(string plan) => Assert.Equal(
+            HttpStatusCode.OK, (await SendAsync(HttpMethod.Patch, $"/api/v1/admin/organizations/{org}/plan", B, new { plan }, token)).StatusCode);
+        await ChangePlanAsync("Pro");
+        var key = await NewKeyAsync(token, org, A);
+        var monitors = $"/api/v1/organizations/{org}/monitors";
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal("600", Header(await SendAsync(HttpMethod.Get, monitors, A, apiKey: key), "X-RateLimit-Limit"));
+        }
+
+        await ChangePlanAsync("Free");
+        var downgraded = await SendAsync(HttpMethod.Get, monitors, A, apiKey: key);
+        Assert.Equal(HttpStatusCode.OK, downgraded.StatusCode);
+        Assert.Equal(("3", "2"), (Header(downgraded, "X-RateLimit-Limit"), Header(downgraded, "X-RateLimit-Remaining")));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, monitors, A, apiKey: key)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, monitors, A, apiKey: key)).StatusCode);
+        await AssertLimitedAsync(await SendAsync(HttpMethod.Get, monitors, A, apiKey: key), limit: 3, retryAfterSeconds: 20);
+
+        await ChangePlanAsync("Pro");
+        var upgraded = await SendAsync(HttpMethod.Get, monitors, A, apiKey: key);
+        Assert.Equal(HttpStatusCode.OK, upgraded.StatusCode);
+        Assert.Equal("600", Header(upgraded, "X-RateLimit-Limit"));
+    }
+
     [Fact]
     public async Task Keys_and_addresses_are_counted_apart()
     {

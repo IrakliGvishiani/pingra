@@ -14,6 +14,18 @@ public sealed class OrganizationTests
     private static string Code(Action action) => Assert.Throws<DomainException>(action).Code;
 
     [Fact]
+    public void A_plan_change_moves_only_the_plan_and_says_whether_it_changed()
+    {
+        var organization = Create();
+        var pro = Plan.Seed.Single(p => p.Id == Plan.ProId);
+
+        Assert.True(organization.ChangePlan(pro));
+        Assert.Equal(Plan.ProId, organization.PlanId);
+        Assert.False(organization.ChangePlan(pro));
+        Assert.Equal((OrganizationRole.Owner, "acme"), (Assert.Single(organization.Members).Role, organization.Slug.Value));
+    }
+
+    [Fact]
     public void The_creator_becomes_owner()
     {
         var member = Assert.Single(Create().Members);

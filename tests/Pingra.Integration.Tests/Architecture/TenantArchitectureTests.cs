@@ -20,10 +20,13 @@ public sealed partial class TenantModelTests
     // Production code that may bypass the filters. Worker code paths are added here by name when they exist.
     // TenantDirectory: ids and times across tenants for the jobs of the Worker, and whether an unconfirmed user belongs anywhere.
     // ApiKeyStores: the lookup of a presented key by its prefix, before its organization is known (ADR 0018).
-    private static readonly string[] _filterBypassAllowed = ["TenantDirectory.cs", "PublicStatusReader.cs", "ApiKeyStores.cs", "OperationalReadings.cs"];
+    // PlatformOrganizations: the list of the platform admin across tenants (docs/plans.md); behind the PlatformAdmin policy only.
+    private static readonly string[] _filterBypassAllowed =
+        ["TenantDirectory.cs", "PublicStatusReader.cs", "ApiKeyStores.cs", "OperationalReadings.cs", "PlatformOrganizations.cs"];
 
-    // Who may act in a tenant without a user. Abstractions.cs defines it, the jobs of the Worker use it.
-    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs", "PublicStatusReader.cs", "AuthenticateApiKey.cs"];
+    // Who may act in a tenant without being a member. Abstractions.cs defines it, the jobs of the Worker use it. ChangeOrganizationPlan:
+    // a platform admin (checked against the database by the PlatformAdmin policy) changes the plan of an organization of others.
+    private static readonly string[] _systemTenantAllowed = ["Abstractions.cs", "MonitorCheckJob.cs", "DeliveryJob.cs", "RollupRun.cs", "RetentionRun.cs", "PublicStatusReader.cs", "AuthenticateApiKey.cs", "ChangeOrganizationPlan.cs"];
 
     // Raw SQL is not covered by query filters. RowLocks returns no data; the health check runs SELECT 1.
     // LeaseStore and DeliveryLeaseStore return ids and times across tenants (SKIP LOCKED), never content.
@@ -32,7 +35,7 @@ public sealed partial class TenantModelTests
 
     // The way past row level security (ADR 0020): the same cross-tenant reads that skip the query filters, and nothing else.
     private static readonly string[] _systemAccessAllowed =
-        ["SystemAccess.cs", "RowSecuritySession.cs", "DependencyInjection.cs", "ApiKeyStores.cs", "PublicStatusReader.cs", "TenantDirectory.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs", "OperationalReadings.cs"];
+        ["SystemAccess.cs", "RowSecuritySession.cs", "DependencyInjection.cs", "ApiKeyStores.cs", "PublicStatusReader.cs", "TenantDirectory.cs", "LeaseStore.cs", "DeliveryLeaseStore.cs", "OperationalReadings.cs", "PlatformOrganizations.cs"];
 
     private static PingraDbContext CreateContext()
     {
@@ -98,6 +101,33 @@ public sealed partial class TenantModelTests
             "The tenant must be entered only after the secret was verified.");
     }
 
+    /// <summary>
+    /// The platform list opens the way past row level security once, reads three tables past the filters inside it (organizations,
+    /// their owners, their monitor count) and returns no content of a tenant beyond that. Only the admin use cases may ask it.
+    /// </summary>
+    [Fact]
+    public void The_platform_list_bypasses_once_and_only_the_admin_use_cases_use_it()
+    {
+        var source = File.ReadAllText(SourceFile("PlatformOrganizations.cs"));
+        Assert.Single(SystemOpenPattern().Matches(source));
+        Assert.Equal(3, BypassPattern().Matches(source).Count);
+        AssertOnlyIn(
+            PlatformDirectoryPattern(),
+            ["PlatformAdminContracts.cs", "PlatformOrganizations.cs", "DependencyInjection.cs", "ListPlatformOrganizations.cs", "ChangeOrganizationPlan.cs"]);
+        AssertOnlyIn(AdminUseCasePattern(), ["ListPlatformOrganizations.cs", "ChangeOrganizationPlan.cs", "ListPlans.cs", "ApplicationServices.cs", "AdminEndpoints.cs"]);
+    }
+
+    /// <summary>The plan change enters the organization once, and only after the plan was found (an unknown plan never enters).</summary>
+    [Fact]
+    public void The_plan_change_enters_the_organization_once()
+    {
+        var source = File.ReadAllText(SourceFile("ChangeOrganizationPlan.cs"));
+        Assert.Single(SystemTenantPattern().Matches(source));
+        Assert.True(
+            source.IndexOf("FindPlan(all, plan)", StringComparison.Ordinal) < source.IndexOf("EnterAsSystem", StringComparison.Ordinal),
+            "The plan must be resolved before the organization is entered.");
+    }
+
     [Fact]
     public void Raw_sql_is_not_used() => AssertOnlyIn(RawSqlPattern(), _rawSqlAllowed);
 
@@ -143,6 +173,15 @@ public sealed partial class TenantModelTests
 
     [GeneratedRegex(@"ApiKeys\.IgnoreQueryFilters\(\)\.SingleOrDefaultAsync\(k => k\.Prefix == prefix, ct\)")]
     private static partial Regex KeyLookupPattern();
+
+    [GeneratedRegex(@"system\.Open\(\)")]
+    private static partial Regex SystemOpenPattern();
+
+    [GeneratedRegex(@"\bIPlatformOrganizations\b")]
+    private static partial Regex PlatformDirectoryPattern();
+
+    [GeneratedRegex(@"\b(ListPlatformOrganizations|ChangeOrganizationPlan|ListPlans)\b")]
+    private static partial Regex AdminUseCasePattern();
 
     [GeneratedRegex(@"IgnoreQueryFilters")]
     private static partial Regex BypassPattern();
@@ -221,6 +260,35 @@ public sealed class EndpointArchitectureTests(AccountsFixture fixture)
             var policy = await AuthorizationPolicy.CombineAsync(policies, endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
             Assert.Contains(policy!.Requirements, r => r is OrganizationRequirement);
         }
+    }
+
+    /// <summary>
+    /// The routes of the platform admin cross tenants, so each needs the PlatformAdmin policy (the flag, read from the database on
+    /// every request) and none accepts an API key. No other route uses that policy, so it cannot be mistaken for a tenant check.
+    /// </summary>
+    [Fact]
+    public async Task Every_admin_route_requires_the_platform_admin_policy_and_refuses_api_keys()
+    {
+        var policies = fixture.Factory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+        var admin = new List<string>();
+        foreach (var endpoint in Endpoints())
+        {
+            var policy = await AuthorizationPolicy.CombineAsync(policies, endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
+            var isAdminRoute = endpoint.RoutePattern.RawText!.StartsWith("/api/v1/admin/", StringComparison.Ordinal);
+            Assert.True(
+                isAdminRoute == (policy?.Requirements.Any(r => r is Pingra.Api.Administration.PlatformAdminRequirement) == true),
+                $"{endpoint.RoutePattern.RawText}: the PlatformAdmin policy belongs to the admin routes and only to them");
+            if (isAdminRoute)
+            {
+                Assert.Null(endpoint.Metadata.GetMetadata<ApiKeyAccess>());
+                Assert.DoesNotContain(policy!.Requirements, r => r is OrganizationRequirement);
+                admin.Add($"{endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single()} {endpoint.RoutePattern.RawText}");
+            }
+        }
+
+        Assert.Equal(
+            ["GET /api/v1/admin/organizations", "GET /api/v1/admin/plans", "PATCH /api/v1/admin/organizations/{organizationId:guid}/plan"],
+            admin.Order(StringComparer.Ordinal));
     }
 
     [Fact]

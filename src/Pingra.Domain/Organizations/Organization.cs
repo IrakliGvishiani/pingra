@@ -56,6 +56,23 @@ public sealed class Organization
         Slug = newSlug!;
     }
 
+    /// <summary>
+    /// Assigned by a platform admin (docs/plans.md). Only the plan changes: on a downgrade nothing is deleted or paused, the new
+    /// limits refuse new creations above them, and retention and the request limit follow the new plan from now on.
+    /// </summary>
+    /// <returns>False when the organization already has this plan.</returns>
+    public bool ChangePlan(Plan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (plan.Id == PlanId)
+        {
+            return false;
+        }
+
+        PlanId = plan.Id;
+        return true;
+    }
+
     public OrganizationMember? FindMember(Guid userId) => _members.FirstOrDefault(m => m.UserId == userId);
 
     public OrganizationMember GetMember(Guid userId) =>
