@@ -54,6 +54,7 @@ public static class ApplicationServices
         services.AddScoped<ApiKeys.ListApiKeys>();
         services.AddScoped<ApiKeys.RevokeApiKey>();
         services.AddScoped<ApiKeys.AuthenticateApiKey>();
+        services.AddScoped<MonitorCreation>();
         services.AddScoped<CreateMonitor>();
         services.AddScoped<UpdateMonitor>();
         services.AddScoped<GetMonitor>();

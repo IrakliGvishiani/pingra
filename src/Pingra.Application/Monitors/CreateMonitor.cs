@@ -5,7 +5,16 @@ using Pingra.Domain.Organizations;
 
 namespace Pingra.Application.Monitors;
 
-public sealed class CreateMonitor(
+public sealed class CreateMonitor(MonitorCreation creation)
+{
+    public Task<MonitorDto> ExecuteAsync(CreateMonitorInput input, CancellationToken ct) => creation.CreateAsync(input, ct);
+}
+
+/// <summary>
+/// Every rule of a new monitor: input, role, plan limit and interval, headers and the encryption of secret values. Shared by
+/// <see cref="CreateMonitor"/> and the request runner's conversion, which must not call another use case.
+/// </summary>
+public sealed class MonitorCreation(
     OrganizationMutation mutation,
     IMonitors monitors,
     IPlans plans,
@@ -13,7 +22,7 @@ public sealed class CreateMonitor(
     AuditTrail audit,
     TimeProvider timeProvider)
 {
-    public Task<MonitorDto> ExecuteAsync(CreateMonitorInput input, CancellationToken ct)
+    public Task<MonitorDto> CreateAsync(CreateMonitorInput input, CancellationToken ct)
     {
         var errors = new List<FieldError>();
         var name = MonitorName.Parse(input.Name, "name", errors);

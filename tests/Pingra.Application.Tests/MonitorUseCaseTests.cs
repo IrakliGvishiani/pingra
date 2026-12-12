@@ -325,7 +325,7 @@ public sealed class MonitorUseCaseTests
 
         public string? NormalizedEmail => null;
 
-        public CreateMonitor Create() => new(Signed(_mutation), this, this, _reader, _trail, Clock);
+        public CreateMonitor Create() => new(new MonitorCreation(Signed(_mutation), this, this, _reader, _trail, Clock));
 
         public UpdateMonitor Update() => new(Signed(_mutation), this, this, _reader, _trail, new MonitorPresenter(this), Clock);
 
