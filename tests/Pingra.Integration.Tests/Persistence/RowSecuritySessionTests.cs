@@ -94,7 +94,7 @@ public sealed class RowSecuritySessionTests(PostgresFixture postgres) : IAsyncLi
 
         var page = await scope.ServiceProvider.GetRequiredService<IPlatformOrganizations>().ListAsync(new PageRequest(1, 100), Ct);
 
-        Assert.Equal([_a, _b], page.Items.Select(o => o.Id).Order());
+        Assert.Equal(new[] { _a, _b }.Order(), page.Items.Select(o => o.Id).Order()); // both ids come from the same millisecond
         Assert.All(page.Items, o => Assert.Equal(1, o.MonitorCount));
         Assert.False(scope.ServiceProvider.GetRequiredService<SystemAccess>().IsOpen);
         Assert.Equal(1, await CountMonitorsAsync(scope));
