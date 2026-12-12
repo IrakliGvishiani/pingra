@@ -5,23 +5,24 @@ using Pingra.Domain.Checks;
 namespace Pingra.Infrastructure.Checks;
 
 /// <summary>
-/// The HTTP client for everything that customers can point somewhere: checks and webhooks. Connections are opened by the
+/// The HTTP client for everything that customers can point somewhere: checks, webhooks and the request runner. Connections are opened by the
 /// guard only. It never follows redirects, and it validates certificates.
 /// </summary>
 internal static class GuardedHttp
 {
-    private const int MaxHeadersKilobytes = 32;
+    public const int MaxHeadersKilobytes = 32;
     private static readonly TimeSpan _connectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _connectionLifetime = TimeSpan.FromSeconds(30);
 
-    public static HttpMessageInvoker Create(GuardedConnector connector, DecompressionMethods decompression) => new(new SocketsHttpHandler
+    public static HttpMessageInvoker Create(GuardedConnector connector, DecompressionMethods decompression, TimeSpan? connectTimeout = null) =>
+        new(new SocketsHttpHandler
     {
         ConnectCallback = connector.ConnectAsync,
         AllowAutoRedirect = false,
         UseProxy = false,
         UseCookies = false,
         AutomaticDecompression = decompression,
-        ConnectTimeout = _connectTimeout,
+        ConnectTimeout = connectTimeout ?? _connectTimeout,
         PooledConnectionLifetime = _connectionLifetime,
         PooledConnectionIdleTimeout = TimeSpan.FromSeconds(5),
         MaxResponseHeadersLength = MaxHeadersKilobytes,

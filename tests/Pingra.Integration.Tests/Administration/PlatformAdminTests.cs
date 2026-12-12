@@ -185,11 +185,11 @@ public sealed class PlatformAdminTests(AccountsFixture fixture) : AccountsTest(f
         Assert.Equal(["Free", "Pro"], plans.Keys.Order(StringComparer.Ordinal));
         int[] Limits(JsonElement p) =>
         [
-            .. new[] { "maxMonitors", "minIntervalSeconds", "rawRetentionDays", "maxChannels", "maxApiKeys", "maxStatusPages", "apiRequestsPerMinute" }
+            .. new[] { "maxMonitors", "minIntervalSeconds", "rawRetentionDays", "maxChannels", "maxApiKeys", "maxStatusPages", "apiRequestsPerMinute", "requestRunsPerMinute", "requestRunsPerDay", "requestHistorySize" }
                 .Select(n => p.GetProperty(n).GetInt32()),
         ];
-        Assert.Equal([5, 300, 7, 1, 1, 1, 60], Limits(plans["Free"]));
-        Assert.Equal([50, 30, 30, 10, 10, 5, 600], Limits(plans["Pro"]));
+        Assert.Equal([5, 300, 7, 1, 1, 1, 60, 10, 100, 20], Limits(plans["Free"]));
+        Assert.Equal([50, 30, 30, 10, 10, 5, 600, 60, 2000, 200], Limits(plans["Pro"]));
     }
 
     [Fact]

@@ -21,7 +21,7 @@ public sealed class RowLevelSecurityTests(PostgresFixture postgres) : IAsyncLife
     [
         "alert_channels", "alert_deliveries", "api_keys", "audit_log", "check_results", "check_rollups", "incidents",
         "monitor_alert_channels", "monitors", "organization_invitations", "organization_members", "organizations",
-        "status_page_monitors", "status_pages",
+        "request_runs", "status_page_monitors", "status_pages",
     ];
 
     private const string InvitationHash = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
@@ -221,6 +221,26 @@ public sealed class RowLevelSecurityTests(PostgresFixture postgres) : IAsyncLife
 
         Assert.Equal("M", await OwnerAsync("SELECT name FROM monitors WHERE organization_id = @b", ("b", _b)));
         Assert.Equal(1L, await OwnerAsync("SELECT count(*) FROM monitors WHERE organization_id = @a", ("a", _a)));
+    }
+
+    [Fact]
+    public async Task The_history_of_the_request_runner_belongs_to_its_organization_only()
+    {
+        const string insert =
+            """
+            INSERT INTO request_runs (id, organization_id, user_id, method, url, body_type, body_omitted, duration_ms, ran_at, headers)
+            VALUES (gen_random_uuid(), @b, @u, 'GET', 'https://example.com/', 'None', false, 1, now(), '[]')
+            """;
+        await OwnerAsync(insert.Replace("@b", "@o", StringComparison.Ordinal), ("o", _a), ("u", _userA));
+        await OwnerAsync(insert.Replace("@b", "@o", StringComparison.Ordinal), ("o", _b), ("u", _userB));
+
+        Assert.Equal(1L, await AppAsync("SELECT count(*) FROM request_runs", tenant: _a));
+        Assert.Equal(_a, await AppAsync("SELECT organization_id FROM request_runs", tenant: _a));
+        Assert.Equal(0, await ExecuteAsync("DELETE FROM request_runs WHERE organization_id = @b", _a));
+        Assert.Equal(0, await ExecuteAsync("UPDATE request_runs SET url = 'https://evil.example/' WHERE organization_id = @b", _a));
+        var added = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(insert, _a));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, added.SqlState);
+        Assert.Equal(2L, await AppAsync("SELECT count(*) FROM request_runs", system: true));
     }
 
     private async Task<int> ExecuteAsync(string sql, Guid tenant)

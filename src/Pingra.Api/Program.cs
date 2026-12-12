@@ -9,12 +9,14 @@ using Pingra.Api.Incidents;
 using Pingra.Api.Monitors;
 using Pingra.Api.Organizations;
 using Pingra.Api.RateLimiting;
+using Pingra.Api.Requests;
 using Pingra.Api.StatusPages;
 using Pingra.Application;
 using Pingra.Infrastructure;
 using Pingra.Infrastructure.Logging;
 using Pingra.Infrastructure.Checks;
 using Pingra.Infrastructure.Persistence;
+using Pingra.Infrastructure.Requests;
 using Pingra.Infrastructure.Security;
 using Microsoft.Extensions.Options;
 using Serilog;
@@ -49,6 +51,7 @@ builder.Services.AddOrganizationAuthorization();
 builder.Services.AddPingraPlatformAdministration();
 builder.Services.AddPlatformAdminAuthorization();
 builder.Services.AddPingraRateLimiting(builder.Configuration);
+builder.Services.AddPingraRequestRunner(builder.Configuration);
 builder.Services.AddPingraReverseProxy(builder.Configuration);
 builder.Services.AddPingraManagement();
 builder.Services.AddPingraTelemetry(builder.Configuration, "pingra-api");
@@ -93,6 +96,7 @@ api.MapChartEndpoints();
 api.MapStatusPageEndpoints();
 api.MapApiKeyEndpoints();
 api.MapAdminEndpoints();
+api.MapRequestEndpoints();
 
 if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ApplyMigrationsOnStartup)
 {

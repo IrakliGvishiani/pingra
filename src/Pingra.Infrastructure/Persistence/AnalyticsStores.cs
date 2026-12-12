@@ -57,6 +57,7 @@ internal sealed class RetentionStore(PingraDbContext db) : IRetentionStore
         RetentionTarget.ResolvedIncidents => await Batch(Resolved(before), limit, ids => db.Incidents.Where(i => ids.Contains(i.Id)), ct),
         RetentionTarget.RefreshTokens => await Batch(db.RefreshTokens.Where(t => t.ExpiresAt < before).Select(t => t.Id), limit, ids => db.RefreshTokens.Where(t => ids.Contains(t.Id)), ct),
         RetentionTarget.OneTimeTokens => await Batch(db.OneTimeTokens.Where(t => t.ExpiresAt < before).Select(t => t.Id), limit, ids => db.OneTimeTokens.Where(t => ids.Contains(t.Id)), ct),
+        RetentionTarget.RequestRuns => await Batch(db.RequestRuns.Where(r => r.RanAt < before).OrderBy(r => r.RanAt).Select(r => r.Id), limit, ids => db.RequestRuns.Where(r => ids.Contains(r.Id)), ct),
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
 
@@ -70,6 +71,7 @@ internal sealed class RetentionStore(PingraDbContext db) : IRetentionStore
         RetentionTarget.ResolvedIncidents => Resolved(before).CountAsync(ct),
         RetentionTarget.RefreshTokens => db.RefreshTokens.CountAsync(t => t.ExpiresAt < before, ct),
         RetentionTarget.OneTimeTokens => db.OneTimeTokens.CountAsync(t => t.ExpiresAt < before, ct),
+        RetentionTarget.RequestRuns => db.RequestRuns.CountAsync(r => r.RanAt < before, ct),
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
 

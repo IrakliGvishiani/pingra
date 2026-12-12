@@ -17,7 +17,7 @@ namespace Pingra.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1078,6 +1078,18 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("raw_retention_days");
 
+                    b.Property<int>("RequestHistorySize")
+                        .HasColumnType("integer")
+                        .HasColumnName("request_history_size");
+
+                    b.Property<int>("RequestRunsPerDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("request_runs_per_day");
+
+                    b.Property<int>("RequestRunsPerMinute")
+                        .HasColumnType("integer")
+                        .HasColumnName("request_runs_per_minute");
+
                     b.HasKey("Id")
                         .HasName("pk_plans");
 
@@ -1098,7 +1110,10 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                             MaxStatusPages = 1,
                             MinIntervalSeconds = 300,
                             Name = "Free",
-                            RawRetentionDays = 7
+                            RawRetentionDays = 7,
+                            RequestHistorySize = 20,
+                            RequestRunsPerDay = 100,
+                            RequestRunsPerMinute = 10
                         },
                         new
                         {
@@ -1110,8 +1125,83 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                             MaxStatusPages = 5,
                             MinIntervalSeconds = 30,
                             Name = "Pro",
-                            RawRetentionDays = 30
+                            RawRetentionDays = 30,
+                            RequestHistorySize = 200,
+                            RequestRunsPerDay = 2000,
+                            RequestRunsPerMinute = 60
                         });
+                });
+
+            modelBuilder.Entity("Pingra.Domain.Requests.RequestRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<bool>("BodyOmitted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("body_omitted");
+
+                    b.Property<string>("BodyType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("body_type");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("method");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset>("RanAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ran_at");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("status_code");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)")
+                        .HasColumnName("url");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("_headers")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("headers");
+
+                    b.HasKey("Id")
+                        .HasName("pk_request_runs");
+
+                    b.HasIndex("OrganizationId", "RanAt")
+                        .HasDatabaseName("ix_request_runs_organization_id_ran_at");
+
+                    b.ToTable("request_runs", (string)null);
                 });
 
             modelBuilder.Entity("Pingra.Domain.StatusPages.StatusPage", b =>
@@ -1593,6 +1683,16 @@ namespace Pingra.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_organization_members_users_user_id");
+                });
+
+            modelBuilder.Entity("Pingra.Domain.Requests.RequestRun", b =>
+                {
+                    b.HasOne("Pingra.Domain.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_request_runs_organizations_organization_id");
                 });
 
             modelBuilder.Entity("Pingra.Domain.StatusPages.StatusPage", b =>

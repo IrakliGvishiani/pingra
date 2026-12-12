@@ -65,6 +65,8 @@ public sealed class PingraDbContext(
 
     public DbSet<StatusPageMonitor> StatusPageMonitors => Set<StatusPageMonitor>();
 
+    public DbSet<Domain.Requests.RequestRun> RequestRuns => Set<Domain.Requests.RequestRun>();
+
     // Evaluated by the query filters on every query, so they follow ICurrentTenant.Enter.
     private Guid? TenantId => tenant.OrganizationId;
 
@@ -159,6 +161,7 @@ public sealed class PingraDbContext(
         SetFilter<StatusPage>(builder, p => p.OrganizationId == TenantId);
         SetFilter<StatusPageMonitor>(builder, m => m.OrganizationId == TenantId);
         SetFilter<ApiKey>(builder, k => k.OrganizationId == TenantId);
+        SetFilter<Domain.Requests.RequestRun>(builder, r => r.OrganizationId == TenantId);
 
         // A new tenant entity without a filter must not go unnoticed.
         foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(ITenantEntity).IsAssignableFrom(t.ClrType)))

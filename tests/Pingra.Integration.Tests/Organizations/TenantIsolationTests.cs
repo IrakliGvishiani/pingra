@@ -15,7 +15,7 @@ namespace Pingra.Integration.Tests.Organizations;
 [Collection(AccountsCollection.Name)]
 public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest(fixture)
 {
-    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId, Guid ChannelId, Guid IncidentId, Guid PageId, Guid KeyId, string Key);
+    private sealed record Tenant(TestUser Owner, Guid Id, TestUser Member, string InvitedEmail, Guid InvitationId, Guid MonitorId, Guid ChannelId, Guid IncidentId, Guid PageId, Guid KeyId, string Key, Guid RunId);
 
     private async Task<Tenant> NewTenantAsync()
     {
@@ -48,12 +48,22 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         Assert.Equal(HttpStatusCode.Created, page.Status);
         var key = await PostAsync($"{Orgs}/{org}/api-keys", new { name = "CI", scopes = new[] { "monitors:read", "monitors:write", "results:read", "incidents:read" } }, owner);
         Assert.Equal(HttpStatusCode.Created, key.Status);
+        var run = Guid.CreateVersion7();
+        await SqlAsync(
+            """
+            INSERT INTO request_runs (id, organization_id, user_id, method, url, body_type, body_omitted, duration_ms, ran_at, headers)
+            VALUES (@r, @o, @u, 'GET', 'https://example.com/', 'None', false, 1, now(), '[]')
+            """,
+            ("r", run),
+            ("o", org),
+            ("u", owner.Id));
         return new Tenant(owner, org, member, email, invitation.Json.GetProperty("id").GetGuid(), monitor.Json.GetProperty("id").GetGuid(),
             (Guid)(await SqlAsync("SELECT id FROM alert_channels WHERE organization_id = @o", ("o", org)))!,
             (Guid)(await SqlAsync("SELECT id FROM incidents WHERE organization_id = @o", ("o", org)))!,
             page.Json.GetProperty("id").GetGuid(),
             key.Json.GetProperty("apiKey").GetProperty("id").GetGuid(),
-            key.Text("key"));
+            key.Text("key"),
+            run);
     }
 
     /// <summary>Discovered from routing, so a new tenant endpoint is covered without touching this test.</summary>
@@ -72,7 +82,8 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
         .Replace("{channelId:guid}", ids.ChannelId.ToString(), StringComparison.Ordinal)
         .Replace("{incidentId:guid}", ids.IncidentId.ToString(), StringComparison.Ordinal)
         .Replace("{pageId:guid}", ids.PageId.ToString(), StringComparison.Ordinal)
-        .Replace("{keyId:guid}", ids.KeyId.ToString(), StringComparison.Ordinal);
+        .Replace("{keyId:guid}", ids.KeyId.ToString(), StringComparison.Ordinal)
+        .Replace("{runId:guid}", ids.RunId.ToString(), StringComparison.Ordinal);
 
     private static object? Body(HttpMethod method, Tenant ids) => method == HttpMethod.Get || method == HttpMethod.Delete
         ? null
@@ -93,6 +104,7 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM status_pages x WHERE organization_id = @o),
           (SELECT string_agg(x::text, ',' ORDER BY x.monitor_id) FROM status_page_monitors x WHERE organization_id = @o),
           (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM api_keys x WHERE organization_id = @o),
+          (SELECT string_agg(x::text, ',' ORDER BY x.id) FROM request_runs x WHERE organization_id = @o),
           (SELECT count(*) FROM audit_log WHERE organization_id = @o))
         """,
         ("o", org));
@@ -101,10 +113,10 @@ public sealed class TenantIsolationTests(AccountsFixture fixture) : AccountsTest
     public void All_tenant_endpoints_are_discovered()
     {
         // Guards the discovery itself: an empty list would make the tests below pass vacuously.
-        Assert.Equal(44, TenantEndpoints().Count);
+        Assert.Equal(50, TenantEndpoints().Count);
         Assert.All(
             TenantEndpoints(),
-            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, "")), StringComparison.Ordinal));
+            e => Assert.DoesNotContain("{", Path(e.Pattern, Guid.Empty, new Tenant(null!, Guid.Empty, new TestUser(Guid.Empty, "", "", ""), "", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, "", Guid.Empty)), StringComparison.Ordinal));
     }
 
     [Fact]

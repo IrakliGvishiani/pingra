@@ -53,7 +53,7 @@ public sealed partial class TenantModelTests
             .ToList();
 
         Assert.Equal(
-            ["AlertChannel", "AlertDelivery", "ApiKey", "AuditLogEntry", "CheckResult", "CheckRollup", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember", "StatusPage", "StatusPageMonitor"],
+            ["AlertChannel", "AlertDelivery", "ApiKey", "AuditLogEntry", "CheckResult", "CheckRollup", "Incident", "Monitor", "MonitorAlertChannel", "OrganizationInvitation", "OrganizationMember", "RequestRun", "StatusPage", "StatusPageMonitor"],
             candidates.Select(t => t.ClrType.Name).Order(StringComparer.Ordinal));
         Assert.All(candidates, type =>
         {
@@ -289,6 +289,31 @@ public sealed class EndpointArchitectureTests(AccountsFixture fixture)
         Assert.Equal(
             ["GET /api/v1/admin/organizations", "GET /api/v1/admin/plans", "PATCH /api/v1/admin/organizations/{organizationId:guid}/plan"],
             admin.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The request runner sends requests of the server's choice of the member (ADR 0023): every one of its routes needs the RunRequests
+    /// action (Member and above) and none accepts an API key, whatever its scopes. The list is complete.
+    /// </summary>
+    [Fact]
+    public async Task Every_request_runner_route_requires_a_member_and_refuses_api_keys()
+    {
+        var policies = fixture.Factory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+        var runner = new List<string>();
+        foreach (var endpoint in Endpoints().Where(e => e.RoutePattern.RawText!.Contains("/requests", StringComparison.Ordinal)))
+        {
+            var policy = await AuthorizationPolicy.CombineAsync(policies, endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
+            Assert.Contains(policy!.Requirements, r => r is OrganizationRequirement { Action: Pingra.Domain.Organizations.OrganizationAction.RunRequests });
+            Assert.Null(endpoint.Metadata.GetMetadata<ApiKeyAccess>());
+            runner.Add($"{endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single()} {endpoint.RoutePattern.RawText!.Replace("/api/v1/organizations/{orgId:guid}", "{org}", StringComparison.Ordinal)}");
+        }
+
+        Assert.Equal(
+            [
+                "DELETE {org}/requests/history", "DELETE {org}/requests/history/{runId:guid}", "GET {org}/requests/history",
+                "GET {org}/requests/history/{runId:guid}", "POST {org}/requests/monitor", "POST {org}/requests/run",
+            ],
+            runner.Order(StringComparer.Ordinal));
     }
 
     [Fact]

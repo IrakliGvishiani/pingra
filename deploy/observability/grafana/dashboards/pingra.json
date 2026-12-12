@@ -162,6 +162,17 @@
           "legendFormat": "p95"
         }
       ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Request runner runs by outcome",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 0, "y": 48, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (outcome) (rate(pingra_request_runner_runs_total[5m]))", "legendFormat": "{{outcome}}" }
+      ]
     }
   ]
 }

@@ -47,6 +47,7 @@ public sealed partial class RetentionRun(
                     (RetentionTarget.TerminalDeliveries, now.AddDays(-settings.DeliveryDays)),
                     (RetentionTarget.TestDeliveries, now.AddDays(-settings.TestDeliveryDays)),
                     (RetentionTarget.ResolvedIncidents, now.AddDays(-settings.ResolvedIncidentDays)),
+                    (RetentionTarget.RequestRuns, raw), // the history of the request runner, as long as raw results
                 };
 
                 // Never before the rollups: without a watermark nothing raw is deleted.

@@ -91,7 +91,7 @@ public sealed class ShiftedTimeProvider(TimeProvider? inner = null) : TimeProvid
 }
 
 /// <summary>One API host with fake email and controllable time, shared by the account tests.</summary>
-public sealed class AccountsFixture : IAsyncLifetime
+public class AccountsFixture : IAsyncLifetime
 {
     private readonly ApiFixture _containers = new();
 
@@ -103,11 +103,12 @@ public sealed class AccountsFixture : IAsyncLifetime
 
     public HttpClient Http { get; private set; } = null!;
 
-    public async ValueTask InitializeAsync()
+    public virtual async ValueTask InitializeAsync()
     {
         await _containers.InitializeAsync();
         var database = await _containers.Postgres.CreateDatabaseAsync(CancellationToken.None);
-        Factory = await _containers.CreateFactoryAsync(configureServices: Configure, databaseConnectionString: database);
+        Factory = await _containers.CreateFactoryAsync(
+            configureServices: Configure, databaseConnectionString: database, settings: Settings, realRateLimits: RealRateLimits);
         Http = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
     }
 
@@ -115,11 +116,22 @@ public sealed class AccountsFixture : IAsyncLifetime
     public Task<PingraApiFactory> CreateSecondInstanceAsync() =>
         _containers.CreateFactoryAsync(configureServices: Configure, databaseConnectionString: Factory.DatabaseConnectionString, applyMigrations: false);
 
-    public async ValueTask DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         Http.Dispose();
         await Factory.DisposeAsync();
         await _containers.DisposeAsync();
+    }
+
+    /// <summary>Settings of a derived fixture, on top of the defaults of the test host.</summary>
+    protected virtual Dictionary<string, string?>? Settings => null;
+
+    /// <summary>The real rate limit stores instead of the one that allows everything.</summary>
+    protected virtual bool RealRateLimits => false;
+
+    /// <summary>Services of a derived fixture, after the fakes of this one.</summary>
+    protected virtual void ConfigureMore(IServiceCollection services)
+    {
     }
 
     private void Configure(IServiceCollection services)
@@ -128,6 +140,7 @@ public sealed class AccountsFixture : IAsyncLifetime
         services.AddSingleton<IEmailSender>(Emails);
         services.RemoveAll<TimeProvider>();
         services.AddSingleton<TimeProvider>(Time);
+        ConfigureMore(services);
     }
 }
 

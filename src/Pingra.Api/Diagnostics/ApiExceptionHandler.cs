@@ -24,6 +24,12 @@ internal sealed class ApiExceptionHandler(IProblemDetailsService problemDetails)
         }
 
         httpContext.Response.StatusCode = problem.Status!.Value;
+        if (exception is DomainException { Kind: ErrorKind.TooManyRequests } limited
+            && limited.Extensions.TryGetValue("retryAfterSeconds", out var seconds))
+        {
+            httpContext.Response.Headers.RetryAfter = Convert.ToString(seconds, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = problem });
     }
 
@@ -38,6 +44,7 @@ internal sealed class ApiExceptionHandler(IProblemDetailsService problemDetails)
                 ErrorKind.Forbidden => StatusCodes.Status403Forbidden,
                 ErrorKind.NotFound => StatusCodes.Status404NotFound,
                 ErrorKind.Conflict => StatusCodes.Status409Conflict,
+                ErrorKind.TooManyRequests => StatusCodes.Status429TooManyRequests,
                 _ => StatusCodes.Status500InternalServerError,
             },
             Detail = exception.Message,

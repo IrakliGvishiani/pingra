@@ -344,6 +344,30 @@ public sealed class RetentionTests(PostgresFixture postgres) : AnalyticsTest(pos
     }
 
     [Fact]
+    public async Task The_history_of_the_request_runner_is_kept_as_long_as_raw_results_of_the_plan()
+    {
+        var other = await NewOrganizationAsync(); // Pro: 30 days
+        await UseFreePlanAsync(); // 7 days
+        foreach (var (organization, days) in new[] { (OrganizationId, -8), (OrganizationId, -6), (other, -8) })
+        {
+            await SqlAsync(
+                """
+                INSERT INTO request_runs (id, organization_id, user_id, method, url, body_type, body_omitted, duration_ms, ran_at, headers)
+                VALUES (gen_random_uuid(), @o, gen_random_uuid(), 'GET', 'https://example.com/', 'None', false, 1, @t, '[]')
+                """,
+                ("o", organization),
+                ("t", Now.AddDays(days)));
+        }
+
+        // Not tied to the rollups: there is no watermark, and the history goes anyway.
+        var counts = await PurgeAsync();
+
+        Assert.Equal(1, counts["RequestRuns"]);
+        Assert.Equal(1L, await CountAsync($"request_runs WHERE organization_id = '{OrganizationId}'"));
+        Assert.Equal(1L, await CountAsync($"request_runs WHERE organization_id = '{other}'"));
+    }
+
+    [Fact]
     public async Task Deletes_go_in_batches_and_a_run_stops_after_its_batches()
     {
         await UseFreePlanAsync();
