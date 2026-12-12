@@ -152,6 +152,28 @@ public abstract class RateLimitStoreContract
         Assert.True(refused.RetryAfter >= TimeSpan.FromMilliseconds(60_000.0 / 7), refused.RetryAfter.ToString());
         Assert.True((await TakeAsync(Start + refused.RetryAfter, bucket)).Allowed);
     }
+
+    /// <summary>
+    /// A plan change resizes the bucket of an organization (docs/plans.md). The next request is decided by the new size alone: a
+    /// bucket of the new size starts full, whatever the old one held. Times are stored per size, so mixing them would be wrong.
+    /// </summary>
+    [Theory]
+    [InlineData(600, 60)]
+    [InlineData(3, 2)]
+    [InlineData(60, 600)]
+    public async Task A_bucket_whose_capacity_changed_is_decided_by_the_new_capacity(int before, int after)
+    {
+        for (var i = 0; i < before; i++)
+        {
+            Assert.True((await TakeAsync(Start, Bucket("plan", before))).Allowed);
+        }
+
+        var next = await TakeAsync(Start.AddSeconds(1), Bucket("plan", after));
+
+        Assert.True(next.Allowed, $"refused, retry after {next.RetryAfter}");
+        Assert.Equal((after, after - 1), (next.Limit, next.Remaining));
+        Assert.Equal(TimeSpan.Zero, next.RetryAfter);
+    }
 }
 
 public sealed class InMemoryRateLimitStoreTests : RateLimitStoreContract
@@ -176,7 +198,7 @@ public sealed class RedisRateLimitStoreTests(ApiFixture fixture) : RateLimitStor
         var key = $"{Guid.NewGuid():N}";
         await Store.TakeAsync([new RateLimitBucket(key, 3, TimeSpan.FromMinutes(1))], Start, Ct);
 
-        var ttl = await _redis.GetDatabase().KeyTimeToLiveAsync($"test:rl:{key}");
+        var ttl = await _redis.GetDatabase().KeyTimeToLiveAsync($"test:rl:{key}:c3"); // one state per capacity
 
         // One token was taken: full again after 20 seconds, plus a small margin.
         Assert.NotNull(ttl);

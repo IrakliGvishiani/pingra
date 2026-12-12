@@ -7,6 +7,13 @@ public sealed record RateLimitBucket(string Key, int Capacity, TimeSpan Period)
 {
     /// <summary>Keeps the scaled integer arithmetic below 2^53, so Lua's doubles stay exact (ADR 0019).</summary>
     public const int MaxCapacity = 10_000;
+
+    /// <summary>
+    /// Where a store keeps the state. Its time is counted in units of 1/capacity milliseconds (<see cref="Gcra"/>), so a state is
+    /// only meaningful for the capacity it was written with. When the capacity changes (a plan change, a new setting), the bucket
+    /// of the new size starts full instead of misreading the old time as one far in the future.
+    /// </summary>
+    public string StateKey => $"{Key}:c{Capacity}";
 }
 
 /// <summary>The answer for one request. When several buckets were asked, the tightest one speaks.</summary>
@@ -80,7 +87,7 @@ public sealed class InMemoryRateLimitStore : IRateLimitStore
             var steps = buckets.Select(b =>
             {
                 var current = Gcra.Now(now, b.Capacity);
-                var stored = _tats.TryGetValue(b.Key, out var state) ? state.Tat : current;
+                var stored = _tats.TryGetValue(b.StateKey, out var state) ? state.Tat : current;
                 var (allowed, next) = Gcra.Try(stored, current, Gcra.Interval(b), b.Capacity);
                 return (Bucket: b, Now: current, Allowed: allowed, Next: next, Stored: stored);
             }).ToList();
@@ -90,7 +97,7 @@ public sealed class InMemoryRateLimitStore : IRateLimitStore
                 Prune(now);
                 foreach (var step in steps)
                 {
-                    _tats[step.Bucket.Key] = (step.Next, step.Bucket.Capacity);
+                    _tats[step.Bucket.StateKey] = (step.Next, step.Bucket.Capacity);
                 }
             }
 
@@ -167,7 +174,7 @@ public sealed class RedisRateLimitStore(IConnectionMultiplexer redis, string pre
             .SelectMany((b, i) => new RedisValue[] { nows[i], Gcra.Interval(b), b.Capacity })
             .ToArray();
         var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(
-            Script, [.. buckets.Select(b => (RedisKey)(prefix + b.Key))], arguments))!;
+            Script, [.. buckets.Select(b => (RedisKey)(prefix + b.StateKey))], arguments))!;
 
         var allowed = (int)result[0] == 1;
         return Gcra.Tightest([.. buckets.Select((b, i) => Gcra.Describe(b, allowed, long.Parse((string)result[i + 1]!, System.Globalization.CultureInfo.InvariantCulture), nows[i]))]);
