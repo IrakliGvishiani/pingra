@@ -11,6 +11,7 @@ public enum RetentionTarget
     ResolvedIncidents,
     RefreshTokens,
     OneTimeTokens,
+    RequestRuns,
 }
 
 public sealed record RetentionLimits(int BatchSize, TimeSpan PauseBetweenBatches, int MaxBatchesPerTarget, bool DryRun);

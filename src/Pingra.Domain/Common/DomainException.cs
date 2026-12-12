@@ -7,6 +7,7 @@ public enum ErrorKind
     Forbidden,
     NotFound,
     Conflict,
+    TooManyRequests,
 }
 
 /// <summary>One invalid input field. Clients rely on <see cref="Code"/>, never on the message.</summary>

@@ -10,6 +10,9 @@ public sealed class Plan
 
     public const int NameMaxLength = 50;
 
+    /// <summary>Runs kept in the history of the request runner, per organization.</summary>
+    public const int MaxRequestHistorySize = 1000;
+
     public static readonly Guid FreeId = new("019ad0a8-0000-7000-8000-000000000101");
     public static readonly Guid ProId = new("019ad0a8-0000-7000-8000-000000000102");
 
@@ -19,8 +22,8 @@ public sealed class Plan
 
     public static IReadOnlyList<Plan> Seed =>
     [
-        Define(FreeId, "Free", maxMonitors: 5, minIntervalSeconds: 300, rawRetentionDays: 7, maxChannels: 1, maxApiKeys: 1, maxStatusPages: 1, apiRequestsPerMinute: 60),
-        Define(ProId, "Pro", maxMonitors: 50, minIntervalSeconds: 30, rawRetentionDays: 30, maxChannels: 10, maxApiKeys: 10, maxStatusPages: 5, apiRequestsPerMinute: 600),
+        Define(FreeId, "Free", maxMonitors: 5, minIntervalSeconds: 300, rawRetentionDays: 7, maxChannels: 1, maxApiKeys: 1, maxStatusPages: 1, apiRequestsPerMinute: 60, requestRunsPerMinute: 10, requestRunsPerDay: 100, requestHistorySize: 20),
+        Define(ProId, "Pro", maxMonitors: 50, minIntervalSeconds: 30, rawRetentionDays: 30, maxChannels: 10, maxApiKeys: 10, maxStatusPages: 5, apiRequestsPerMinute: 600, requestRunsPerMinute: 60, requestRunsPerDay: 2000, requestHistorySize: 200),
     ];
 
     public Guid Id { get; private set; }
@@ -41,6 +44,15 @@ public sealed class Plan
     public int ApiRequestsPerMinute { get; private set; }
 
     public int MaxStatusPages { get; private set; }
+
+    /// <summary>Requests of the request runner per minute, for all members of an organization together (ADR 0023).</summary>
+    public int RequestRunsPerMinute { get; private set; }
+
+    /// <summary>The same per day: a bucket that refills continuously over 24 hours, not a calendar day.</summary>
+    public int RequestRunsPerDay { get; private set; }
+
+    /// <summary>How many runs the history keeps per organization; older ones are removed when a run is added.</summary>
+    public int RequestHistorySize { get; private set; }
 
     /// <summary>Paused monitors count, too.</summary>
     public void EnsureRoomForMonitor(int usage) => EnsureRoom(usage, MaxMonitors, "monitors");
@@ -69,7 +81,10 @@ public sealed class Plan
         int maxChannels,
         int maxApiKeys,
         int maxStatusPages,
-        int apiRequestsPerMinute)
+        int apiRequestsPerMinute,
+        int requestRunsPerMinute = 10,
+        int requestRunsPerDay = 100,
+        int requestHistorySize = 20)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, NameMaxLength, nameof(name));
@@ -82,6 +97,12 @@ public sealed class Plan
         ArgumentOutOfRangeException.ThrowIfNegative(maxStatusPages);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(apiRequestsPerMinute);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(apiRequestsPerMinute, MaxApiRequestsPerMinute);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(requestRunsPerMinute);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(requestRunsPerMinute, MaxApiRequestsPerMinute);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(requestRunsPerDay);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(requestRunsPerDay, MaxApiRequestsPerMinute);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(requestHistorySize);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(requestHistorySize, MaxRequestHistorySize);
 
         return new Plan
         {
@@ -94,6 +115,9 @@ public sealed class Plan
             MaxApiKeys = maxApiKeys,
             MaxStatusPages = maxStatusPages,
             ApiRequestsPerMinute = apiRequestsPerMinute,
+            RequestRunsPerMinute = requestRunsPerMinute,
+            RequestRunsPerDay = requestRunsPerDay,
+            RequestHistorySize = requestHistorySize,
         };
     }
 

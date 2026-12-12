@@ -96,9 +96,20 @@ public sealed class PlanTests
 
     [Fact]
     public void The_seeded_plans_have_the_agreed_limits() => Assert.Equal(
-        [("Free", 5, 300, 7, 1, 1, 1, 60), ("Pro", 50, 30, 30, 10, 10, 5, 600)],
+        [("Free", 5, 300, 7, 1, 1, 1, 60, 10, 100, 20), ("Pro", 50, 30, 30, 10, 10, 5, 600, 60, 2000, 200)],
         Plan.Seed.Select(p => (
-            p.Name, p.MaxMonitors, p.MinIntervalSeconds, p.RawRetentionDays, p.MaxChannels, p.MaxApiKeys, p.MaxStatusPages, p.ApiRequestsPerMinute)));
+            p.Name, p.MaxMonitors, p.MinIntervalSeconds, p.RawRetentionDays, p.MaxChannels, p.MaxApiKeys, p.MaxStatusPages, p.ApiRequestsPerMinute,
+            p.RequestRunsPerMinute, p.RequestRunsPerDay, p.RequestHistorySize)));
+
+    [Fact]
+    public void Request_runner_limits_must_be_positive_and_fit_the_rate_limiter()
+    {
+        Assert.ThrowsAny<ArgumentException>(() => Plan.Define(Guid.NewGuid(), "X", 1, 1, 1, 1, 1, 1, 1, requestRunsPerMinute: 0));
+        Assert.ThrowsAny<ArgumentException>(() => Plan.Define(Guid.NewGuid(), "X", 1, 1, 1, 1, 1, 1, 1, requestRunsPerDay: 0));
+        Assert.ThrowsAny<ArgumentException>(() => Plan.Define(Guid.NewGuid(), "X", 1, 1, 1, 1, 1, 1, 1, requestRunsPerDay: Plan.MaxApiRequestsPerMinute + 1));
+        Assert.ThrowsAny<ArgumentException>(() => Plan.Define(Guid.NewGuid(), "X", 1, 1, 1, 1, 1, 1, 1, requestHistorySize: 0));
+        Assert.ThrowsAny<ArgumentException>(() => Plan.Define(Guid.NewGuid(), "X", 1, 1, 1, 1, 1, 1, 1, requestHistorySize: Plan.MaxRequestHistorySize + 1));
+    }
 }
 
 internal static class Immutability

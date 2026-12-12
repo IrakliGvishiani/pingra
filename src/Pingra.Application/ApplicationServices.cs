@@ -56,6 +56,13 @@ public static class ApplicationServices
         services.AddScoped<ApiKeys.AuthenticateApiKey>();
         services.AddScoped<MonitorCreation>();
         services.AddScoped<CreateMonitor>();
+        services.AddScoped<Requests.RunRequestReader>();
+        services.AddScoped<Requests.RunHttpRequest>();
+        services.AddScoped<Requests.ListRequestRuns>();
+        services.AddScoped<Requests.GetRequestRun>();
+        services.AddScoped<Requests.DeleteRequestRun>();
+        services.AddScoped<Requests.ClearRequestRuns>();
+        services.AddScoped<Requests.CreateMonitorFromRequest>();
         services.AddScoped<UpdateMonitor>();
         services.AddScoped<GetMonitor>();
         services.AddScoped<ListMonitors>();

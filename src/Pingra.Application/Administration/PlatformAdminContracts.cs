@@ -17,7 +17,10 @@ public sealed record PlanLimitsDto(
     int MaxChannels,
     int MaxApiKeys,
     int MaxStatusPages,
-    int ApiRequestsPerMinute)
+    int ApiRequestsPerMinute,
+    int RequestRunsPerMinute,
+    int RequestRunsPerDay,
+    int RequestHistorySize)
 {
     public static PlanLimitsDto From(Plan plan) => new(
         plan.Id,
@@ -28,7 +31,10 @@ public sealed record PlanLimitsDto(
         plan.MaxChannels,
         plan.MaxApiKeys,
         plan.MaxStatusPages,
-        plan.ApiRequestsPerMinute);
+        plan.ApiRequestsPerMinute,
+        plan.RequestRunsPerMinute,
+        plan.RequestRunsPerDay,
+        plan.RequestHistorySize);
 }
 
 /// <summary>
