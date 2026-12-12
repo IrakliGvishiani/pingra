@@ -11,33 +11,59 @@ public sealed class StartupGuardTests(ApiFixture fixture)
     private const string DevKey = "pingra_dev_change_me_jwt_signing_key_for_local_use_only";
     private const string DevDatabase = "Host=127.0.0.1;Port=1;Password=pingra_dev_change_me";
 
+    /// <summary>
+    /// The whole sentence of the placeholder guard. It names every key that holds a placeholder, so comparing all of it also
+    /// shows that no other setting stopped the host and that no other key was taken for one.
+    /// </summary>
+    private static void AssertRefusesPlaceholders(Exception error, string environment, string key)
+    {
+        var refusal = Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(
+            $"Refusing to start in environment {environment}: development placeholder values are configured for {key}. "
+            + "Placeholders are for local development only.",
+            refusal.Message);
+    }
+
+    /// <summary>An options validation failure of exactly these options, with exactly this message among its failures.</summary>
+    private static void AssertInvalidOptions<TOptions>(Exception error, string failure)
+    {
+        var invalid = Assert.IsType<OptionsValidationException>(error);
+        Assert.Equal(typeof(TOptions), invalid.OptionsType);
+        Assert.Contains(invalid.Failures, f => f.Contains(failure, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
     public async Task Api_refuses_the_development_signing_key_outside_Development(string environment)
     {
         await using var factory = await fixture.CreateFactoryAsync(environment, jwtSigningKey: DevKey);
-        var ex = Assert.Throws<InvalidOperationException>(() => factory.Server);
-        Assert.Contains("Jwt:SigningKey", ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(DevKey, ex.Message, StringComparison.Ordinal);
+        var ex = Assert.ThrowsAny<Exception>(() => factory.Server);
+        AssertRefusesPlaceholders(ex, environment, "Jwt:SigningKey");
+        Assert.DoesNotContain(DevKey, ex.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Api_refuses_a_placeholder_connection_string_outside_Development()
     {
         await using var factory = await fixture.CreateFactoryAsync(
-            "Production", databaseConnectionString: DevDatabase, settings: new() { ["Database:ConnectionString"] = DevDatabase });
-        var ex = Assert.Throws<InvalidOperationException>(() => factory.Server);
-        Assert.Contains("Database:ConnectionString", ex.Message, StringComparison.Ordinal);
+            "Production",
+            databaseConnectionString: DevDatabase,
+            settings: new()
+            {
+                ["Database:ConnectionString"] = DevDatabase,
+                ["Database:MigrationConnectionString"] = "Host=127.0.0.1;Port=1", // not a placeholder: one key at a time
+            });
+        AssertRefusesPlaceholders(Assert.ThrowsAny<Exception>(() => factory.Server), "Production", "Database:ConnectionString");
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("only-31-bytes-long-aaaaaaaaaaaa")]
-    public async Task Api_refuses_a_short_signing_key(string key)
+    [InlineData("", "The SigningKey field is required.")]
+    [InlineData("only-31-bytes-long-aaaaaaaaaaaa", "Jwt:SigningKey must be at least 32 bytes long.")]
+    public async Task Api_refuses_a_short_signing_key(string key, string failure)
     {
         await using var factory = await fixture.CreateFactoryAsync("Production", jwtSigningKey: key);
-        Assert.Throws<OptionsValidationException>(() => factory.Server);
+        AssertInvalidOptions<JwtOptions>(Assert.ThrowsAny<Exception>(() => factory.Server), failure);
     }
 
     [Fact]
@@ -72,22 +98,27 @@ public sealed class StartupGuardTests(ApiFixture fixture)
         Assert.Equal([key], DevelopmentPlaceholderGuard.FindPlaceholders(config));
     }
 
-    [Theory]
-    [InlineData("DEVKEY", "Refusing to start")]
-    [InlineData(null, "")]
-    [InlineData("c2hvcnQ=", "")]
-    public async Task Api_refuses_a_placeholder_missing_or_short_encryption_key(string? key, string message)
+    [Fact]
+    public async Task Api_refuses_a_placeholder_encryption_key()
     {
-        var value = key == "DEVKEY" ? Convert.ToBase64String("pingra_dev_change_me_32_bytes_ok"u8) : key;
-        await using var factory = await fixture.CreateFactoryAsync(
-            "Production", settings: new() { ["Secrets:Encryption:Keys:test"] = value });
+        var placeholder = Convert.ToBase64String("pingra_dev_change_me_32_bytes_ok"u8);
+        await using var factory = await fixture.CreateFactoryAsync("Production", settings: new() { ["Secrets:Encryption:Keys:test"] = placeholder });
         var ex = Assert.ThrowsAny<Exception>(() => factory.Server);
-        Assert.True(ex is InvalidOperationException or OptionsValidationException, ex.GetType().Name);
-        Assert.Contains(message, ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Secrets:Encryption", ex.Message, StringComparison.Ordinal);
-        if (!string.IsNullOrEmpty(value))
+        AssertRefusesPlaceholders(ex, "Production", "Secrets:Encryption:Keys:test");
+        Assert.DoesNotContain(placeholder, ex.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, "Secrets:Encryption:Keys:test must be the base64 form of 32 bytes.")] // present, but empty
+    [InlineData("c2hvcnQ=", "Secrets:Encryption:Keys:test must be the base64 form of 32 bytes.")]
+    public async Task Api_refuses_a_missing_or_short_encryption_key(string? key, string failure)
+    {
+        await using var factory = await fixture.CreateFactoryAsync("Production", settings: new() { ["Secrets:Encryption:Keys:test"] = key });
+        var ex = Assert.ThrowsAny<Exception>(() => factory.Server);
+        AssertInvalidOptions<SecretEncryptionOptions>(ex, failure);
+        if (key is not null)
         {
-            Assert.DoesNotContain(value, ex.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(key, ex.ToString(), StringComparison.Ordinal);
         }
     }
 

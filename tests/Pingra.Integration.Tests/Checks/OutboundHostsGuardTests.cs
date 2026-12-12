@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Pingra.Infrastructure.Checks;
+using Pingra.Integration.Tests.Fixtures;
 
 namespace Pingra.Integration.Tests.Checks;
 
@@ -78,51 +78,17 @@ public sealed class OutboundHostsGuardTests
     [InlineData("Pingra.Worker")]
     public async Task The_real_process_refuses_to_start(string project)
     {
-        var target = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        var start = new ProcessStartInfo("dotnet")
-        {
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            WorkingDirectory = Path.Combine(Root(), "src", project),
-        };
-        start.ArgumentList.Add(Path.Combine(Root(), "src", project, "bin", target.Parent!.Name, target.Name, $"{project}.dll"));
-        foreach (var (name, value) in new Dictionary<string, string>
-        {
-            ["DOTNET_ENVIRONMENT"] = "Production",
-            ["ASPNETCORE_ENVIRONMENT"] = "Production",
-            ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
-            ["Database__ConnectionString"] = "Host=127.0.0.1;Port=1",
-            ["Redis__ConnectionString"] = "127.0.0.1:1",
-            ["Jwt__SigningKey"] = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
-            ["Email__Host"] = "127.0.0.1",
-            ["Email__FromAddress"] = "no-reply@pingra.localhost",
-            ["Secrets__Encryption__ActiveKeyId"] = "k1",
-            ["Secrets__Encryption__Keys__k1"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
-            ["Checks__AllowedPrivateHosts__0"] = "localhost",
-        })
-        {
-            start.Environment[name] = value;
-        }
+        // Every other setting is valid, so only the private host can stop the process; the whole sentence is compared.
+        var settings = HostProcess.ValidProductionSettings();
+        settings["Checks__AllowedPrivateHosts__0"] = "localhost";
 
-        using var process = Process.Start(start)!;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        try
-        {
-            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var error = await process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            Assert.NotEqual(0, process.ExitCode);
-            Assert.Contains("Checks:AllowedPrivateHosts must not contain \"localhost\"", error + await output, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill();
-            }
-        }
+        var run = await HostProcess.RunAsync(project, settings, TimeSpan.FromSeconds(60));
+
+        Assert.True(run.ExitCode is not null, $"{project} kept running with localhost allowed:\n{run.Output}");
+        Assert.NotEqual(0, run.ExitCode);
+        var refusal = "Refusing to start in environment Production: Checks:AllowedPrivateHosts must not contain \"localhost\". "
+            + "Only exact host names are possible, and outside Development only \"demo-target\".";
+        Assert.True(run.Output.Contains(refusal, StringComparison.Ordinal), $"Expected the refusal, got:\n{run.Output}");
     }
 
     private static string Root()
