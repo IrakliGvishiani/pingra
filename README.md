@@ -88,7 +88,8 @@ Key decisions, each with an ADR ([index](docs/adr/README.md)):
 ## Run it
 
 You need:
-- the [.NET SDK](https://dotnet.microsoft.com/download) 10.0.302 or a later 10.0 feature band (`global.json`);
+- the [.NET SDK](https://dotnet.microsoft.com/download) 10.0.400 or later in the 10.0 line, today 10.0.405 (`global.json`; the 10.0.3xx band is out of
+  support);
 - [Node.js](https://nodejs.org/) 22.22.3+ or 24.15+;
 - Docker.
 
