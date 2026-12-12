@@ -104,7 +104,7 @@ erDiagram
 |---|---|
 | `organizations` | id, name, slug (unique), plan_id, created_at |
 | `organization_members` | organization_id, user_id, role (Owner/Admin/Member/Viewer), PK (organization_id, user_id) |
-| `plans` | id, name, max_monitors, min_interval_seconds, raw_retention_days, max_channels, max_api_keys, max_status_pages |
+| `plans` | id, name, max_monitors, min_interval_seconds, raw_retention_days, max_channels, max_api_keys, max_status_pages, api_requests_per_minute (docs/plans.md) |
 | `monitors` | id, organization_id, name, url, method, headers (jsonb, secret values encrypted), body, expected_status (codes and ranges, see 6.10), max_response_ms, body_contains, interval_seconds, timeout_seconds, failure_threshold (default 3), recovery_threshold (default 2), is_paused, state (Unknown/Up/Down), consecutive_failures, consecutive_successes, last_checked_at, **next_run_at, lease_owner, lease_until** |
 | `check_results` | id (bigint), monitor_id, organization_id, checked_at, success, status_code, response_ms, error_type, error_message, worker_id |
 | `check_rollups` (one table with hourly and daily rows) | monitor_id, organization_id, granularity (Hour/Day), bucket_start, total, counted, successes, failures, errors (jsonb by error type), latency_count, latency_sum_ms, latency_min_ms, latency_max_ms, histogram (integer[], ADR 0014), updated_at; PK (monitor_id, granularity, bucket_start) |
@@ -284,7 +284,9 @@ Details: ADR 0010 (AES-256-GCM, versioned keys).
 - `GET/POST/DELETE .../api-keys`
 - `GET/POST .../status-pages`, `GET/PUT/DELETE .../status-pages/{id}`, `POST .../status-pages/{id}/publish`, `POST .../status-pages/{id}/unpublish`
 - Public, unauthenticated and cached: `GET /public/status/{slug}` (section 6.11)
-- Platform admin: `GET /admin/organizations`, `PATCH /admin/organizations/{id}/plan`
+- Platform admin (policy `PlatformAdmin`: the flag is read from the database on every request; never with an API key):
+  `GET /admin/organizations` (paged), `GET /admin/plans`, `PATCH /admin/organizations/{id}/plan` with `{ "plan": "<name or id>" }`,
+  audited. A downgrade deletes nothing and refuses new creations above the limits (docs/plans.md)
 - Health: `/health/live`, `/health/ready`
 
 Errors use RFC 7807 problem details with a stable `code` field, so clients never depend on message text (a lesson from FinCore).

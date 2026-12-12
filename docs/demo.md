@@ -38,7 +38,8 @@ With `dotnet run` (infrastructure, API, Worker, DemoTarget on port 5090, and `np
 
 Works the same with `dotnet run` (DemoTarget is `http://localhost:5090`) and in Docker (for the Worker it is `http://demo-target:8080`).
 
-1. **Plan.** The Free plan has one channel. For two, move your organization to the Pro plan:
+1. **Plan.** The Free plan has one channel. For two, move your organization to the Pro plan, as a platform admin on `/admin`
+   ([docs/operations.md](operations.md#platform-admins)), or directly:
    `docker compose exec postgres psql -U pingra -d pingra -c "UPDATE organizations SET plan_id = (SELECT id FROM plans WHERE name = 'Pro') WHERE slug = '<slug>'"`
 2. **Email channel.** Channels, New channel, type Email, your own member address.
 3. **Webhook channel.** Type Webhook, URL `http://localhost:5090/webhook-sink` (in Docker `http://demo-target:8080/webhook-sink`). Copy

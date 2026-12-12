@@ -76,6 +76,26 @@ Rules that the specification leaves open:
 - API keys act for the organization without a person, so only Owners and Admins see, create and revoke them. A key belongs to
   the organization, not to the member who created it: it keeps working when that member leaves, until somebody revokes it.
 
+## Platform admin
+
+The platform admin flag (`users.is_platform_admin`) is separate from the roles: it belongs to a user, not to a membership, and
+gives no role in any organization. It allows exactly these endpoints, which cross tenants (docs/plans.md):
+
+| Action | Endpoint | Platform admin | Any other signed-in user (whatever their roles) | API key (any scope, any creator) | Anonymous |
+|---|---|:-:|:-:|:-:|:-:|
+| List all organizations | `GET /api/v1/admin/organizations?page&pageSize` | yes | 403 | 401 `api_key_not_accepted` | 401 |
+| List the plans and their limits | `GET /api/v1/admin/plans` | yes | 403 | 401 `api_key_not_accepted` | 401 |
+| Assign a plan | `PATCH /api/v1/admin/organizations/{organizationId}/plan` | yes | 403 | 401 `api_key_not_accepted` | 401 |
+
+- **The flag is read from the database on every admin request** (policy `PlatformAdmin`). The access token also carries a
+  `platform_admin` claim, but a token keeps it for its whole lifetime (15 minutes) after the flag was taken back, so it is not
+  trusted for these privileged actions: it only tells the web app whether to show the admin screen and its link. The cost is one
+  primary-key read per admin request. In the other direction, a flag granted after sign-in counts at once.
+- An Owner cannot change the plan of their own organization: the plan change needs the flag, not a role.
+- There is no endpoint that grants or takes back the flag, also not for platform admins. docs/operations.md describes how.
+- An architecture test checks that exactly these routes carry the policy, that none of them accepts keys and that no other
+  route uses it.
+
 ## API keys
 
 A key (`Authorization: Bearer pgr_…` or `X-Api-Key: pgr_…`) acts in its own organization only and never as a member: it has no

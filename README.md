@@ -19,7 +19,9 @@ It runs locally with Docker Compose and is not hosted anywhere. The specificatio
   - sign-in with a 15-minute access token and a rotating refresh token in an HttpOnly cookie;
   - password reset, and a lockout after 5 failed attempts;
   - organizations with the roles Owner, Admin, Member and Viewer, and invitations by email;
-  - two plans (Free and Pro), with limits on monitors, interval, channels, keys, status pages and data retention.
+  - two plans, Free (5 monitors, 300 s interval, 7 days of raw results, 1 channel, 1 key, 1 status page, 60 requests per
+    minute) and Pro (50, 30 s, 30 days, 10, 10, 5, 600), assigned by a platform admin in the API or on `/admin`; a downgrade
+    deletes nothing ([docs/plans.md](docs/plans.md)).
 - **Monitors:**
   - `GET`, `HEAD` or `POST`, with headers;
   - secret headers, encrypted at rest and never returned;
@@ -211,7 +213,8 @@ The first web test run needs Chromium: `cd web && npx playwright install chromiu
   cannot be checked keeps its last state.
 - **Auth emails** are queued in memory and lost if the API crashes. Alerts use the outbox.
 - **Refresh:** only the pages of a monitor and of an incident refresh themselves.
-- **Plans** cannot be changed through the API or the UI. The demo changes them with SQL.
+- **Plans** have no payment: a platform admin assigns them. The platform admin flag itself is granted with SQL, on purpose
+  without an endpoint ([docs/operations.md](docs/operations.md#platform-admins)).
 - **The Worker heartbeat** shows that a worker runs and reaches the database, not that every loop makes progress. The metrics
   show that ([docs/observability.md](docs/observability.md)).
 - **Session design:** its remaining risks are listed in [ADR 0008](docs/adr/0008-refresh-token-cookie.md). SSRF risks:

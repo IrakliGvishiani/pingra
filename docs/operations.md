@@ -101,3 +101,32 @@ docker compose exec postgres psql -U pingra -d pingra \
 `dotnet run` with `appsettings.Development.json` still connects as the owner: it works, without the protection of the
 policies.
 
+
+## Platform admins
+
+A platform admin lists all organizations and assigns plans (docs/plans.md, docs/role-matrix.md). The flag is the column
+`users.is_platform_admin`. **There is no endpoint, screen or setting that grants it**, also not for platform admins, so nobody can
+promote themselves through the application. It is granted and taken back by whoever operates the database, with the owner of the
+tables (the migration login), never with the application login:
+
+```bash
+# Grant (the address as the user registered it; matching ignores case)
+docker compose exec postgres psql -U pingra -d pingra \
+  -c "UPDATE users SET is_platform_admin = true WHERE normalized_email = upper('admin@example.com') RETURNING id, email"
+
+# Take back
+docker compose exec postgres psql -U pingra -d pingra \
+  -c "UPDATE users SET is_platform_admin = false WHERE normalized_email = upper('admin@example.com') RETURNING id, email"
+
+# Who has it
+docker compose exec postgres psql -U pingra -d pingra -c "SELECT id, email FROM users WHERE is_platform_admin"
+```
+
+- The admin endpoints read the flag on every request, so both take effect at the next request.
+- The web app shows the admin screen (`/admin`, linked in the user menu) from the `platform_admin` claim of the access token. After
+  a grant, the link appears with the next token: at the latest after 15 minutes, at once after signing in again. After taking it
+  back, the link may stay visible for up to 15 minutes, but every request behind it is refused with 403.
+- The same command works for a local database (`dotnet run`): connect with the owner from `appsettings.Development.json`.
+- Deliberately no configuration option for this: a setting that promotes an address at startup would keep granting the flag on
+  every start, to whoever registers that address, and would be one more secret-like value in the configuration.
+- The account needs a confirmed email address to sign in at all; grant the flag to an existing, confirmed account.

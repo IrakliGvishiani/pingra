@@ -17,6 +17,9 @@ bucket allows a burst of all of them, then one request per `period / capacity`. 
 number per bucket, the theoretical arrival time. Times are integers in units of 1/capacity milliseconds counted from 2026-01-01,
 so one request costs exactly `period` units: there is no rounding at the boundaries (a token is back after exactly 20 seconds at
 3 per minute, not 19.999 or 20.001), and Lua's doubles stay exact below 2^53, which limits a bucket to 10,000 requests per period.
+Because the unit depends on the capacity, a stored time is only meaningful for the capacity it was written with. *Added later:*
+the state is kept per capacity (key suffix `:c<capacity>`), so when a plan change or a setting resizes a bucket, the bucket of the
+new size starts full instead of reading the old time as one far in the future (docs/plans.md).
 
 - *Fixed window*: allows twice the limit around a window boundary.
 - *Sliding log*: exact, but one sorted-set entry per request.
