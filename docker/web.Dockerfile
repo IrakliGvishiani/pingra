@@ -15,7 +15,7 @@ COPY web/ ./
 RUN npm run build
 
 # Runs as an unprivileged user and listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.29-alpine AS final
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS final
 COPY docker/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY docker/nginx/web.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /src/web/dist/pingra-web/browser /usr/share/nginx/html
