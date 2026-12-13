@@ -89,6 +89,7 @@ Invalid input is `400 validation_failed` with field errors, for example `headers
 | `redirect_blocked` | A redirect to another scheme, to a URL with credentials or that is invalid, or a 307 or 308 that would take the body to another origin |
 | `response_too_large` | The headers of the answer are larger than 32 KB |
 | `decompression_failed` | The answer claims a compression that it does not have |
+| `cancelled` | Only in the history and the audit: the client went away during the run (Cancel in the web page), see below |
 
 A refusal of the rate limits is not a result: `429 rate_limited` with `Retry-After` in seconds. Nothing is sent or stored.
 
@@ -134,6 +135,12 @@ The last runs of the organization, as many as the plan allows (Free 20, Pro 200)
 and the retention job deletes runs older than the plan's raw retention (docs/retention.md). A run of the history has the method,
 URL, headers, body type, body, status or error code, duration, time and the member who ran it. The answer of the target is not
 stored.
+
+**A cancelled run.** When the client aborts (Cancel in the web page, or a closed connection), the token of the request stops the
+outbound request at once, also a body that is still being read. The target may already have received the request, so the run
+is not dropped: it is stored with status `null` and error code `cancelled`, and audited as, for example,
+`GET api.example.com cancelled 1234 ms`. It is never stored as an answer, and nobody gets a response. Cancelling therefore
+does not hide a request from the history or the audit. The run counts against the run limits like any other.
 
 Secret values are not stored at all (ADR 0023):
 
@@ -182,6 +189,6 @@ stored encrypted, as for every monitor (ADR 0010).
 
 - Audit log: `request.ran` for every run that was sent or refused by the guard, with method, host, status or error code and time,
   for example `POST api.example.com 201 84 ms`. No path, no query, no headers, no body.
-- Metric: `pingra.request_runner.runs` (meter `Pingra.RequestRunner`) by `outcome`: `response`, an error code, `invalid` or
+- Metric: `pingra.request_runner.runs` (meter `Pingra.RequestRunner`) by `outcome`: `response`, an error code (`cancelled` included), `invalid` or
   `rate_limited`.
 - No log line names a request.

@@ -61,13 +61,32 @@ public sealed class RunHttpRequest(
             throw RateLimited(decision.RetryAfter);
         }
 
-        var result = await runner.RunAsync(request, ct);
-        metrics.Ran(result.Error?.Code ?? "response");
+        var started = time.GetTimestamp();
+        RunResult result;
+        try
+        {
+            result = await runner.RunAsync(request, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The client went away (Cancel in the browser) and the outbound request was stopped. The target may have got it, so the
+            // run is recorded and audited as cancelled, never as an answer; nobody is left to read a response.
+            var elapsed = (int)time.GetElapsedTime(started).TotalMilliseconds;
+            await RecordAsync(request, userId, plan, RunResult.Failed(RunErrorCodes.Cancelled, "The client cancelled the request.", elapsed, []));
+            throw;
+        }
 
+        var run = await RecordAsync(request, userId, plan, result);
+        return new RunResponseDto(run.Id, result);
+    }
+
+    private async Task<RequestRun> RecordAsync(OutboundRequest request, Guid userId, Plan plan, RunResult result)
+    {
+        metrics.Ran(result.Error?.Code ?? "response");
         var run = RequestRun.Record(
             request, userId, new RunSummary(result.StatusCode, result.Error?.Code, result.Timings.TotalMs), time.GetUtcNow(), limits.HistoryBodyBytes);
 
-        // The answer is already there: a member who cancels now still gets the history entry and the audit.
+        // Without the token of the request: the run happened, also when the member cancels now.
         await unitOfWork.InTransactionAsync(
             async () =>
             {
@@ -79,7 +98,7 @@ public sealed class RunHttpRequest(
             },
             CancellationToken.None);
 
-        return new RunResponseDto(run.Id, result);
+        return run;
     }
 
     /// <summary>Method, host and outcome. Never the path, the query, headers or a body: they can carry credentials.</summary>

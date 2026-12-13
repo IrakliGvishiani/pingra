@@ -1,5 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -264,6 +266,72 @@ public sealed class RequestRunnerApiTests(RunnerFixture fixture) : AccountsTest(
         Assert.Contains(details, d => System.Text.RegularExpressions.Regex.IsMatch(d, $"^POST localhost:{_target.Port} 201 \\d+ ms$"));
         Assert.Contains(details, d => System.Text.RegularExpressions.Regex.IsMatch(d, "^GET internal.test blocked_address \\d+ ms$"));
         Assert.All(details, d => Assert.DoesNotContain("/items", d, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Cancel in the browser: the client goes away while the target is still answering. The token of the request must reach the
+    /// outbound call, so the target sees its connection closed long before the time limit of the runner (20 s here). The run is
+    /// not a success: it is recorded as cancelled, in the history and in the audit, because the target did get the request, and
+    /// cancelling must not hide that.
+    /// </summary>
+    [Fact]
+    public async Task A_run_that_the_client_aborts_stops_the_outbound_request_and_is_recorded_as_cancelled()
+    {
+        var (owner, org) = await NewOwnerAsync();
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closedAtTarget = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var slow = await TestServer.StartAsync(async context =>
+        {
+            arrived.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, context.RequestAborted);
+            }
+            catch (OperationCanceledException)
+            {
+                closedAtTarget.TrySetResult();
+            }
+        });
+
+        using var browser = new CancellationTokenSource();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{Runner(org)}/run")
+        {
+            Content = JsonContent.Create(Get($"http://localhost:{slow.Port}/slow")),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", owner.AccessToken);
+        var sending = fixture.Http.SendAsync(request, browser.Token);
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        await browser.CancelAsync();
+
+        // First, and well within RequestRunner:Timeout: the abort ended the outbound request, not the time limit. (The in-memory
+        // client may return only when the server is done, so waiting for it first would hide a token that does not arrive.)
+        await closedAtTarget.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+
+        var row = await EventuallyAsync(async () => (string?)await SqlAsync(
+            "SELECT coalesce(status_code::text, 'null') || ' ' || coalesce(error_code, 'null') FROM request_runs WHERE organization_id = @o",
+            ("o", org)));
+        Assert.Equal("null cancelled", row);
+        var audit = (string?)await SqlAsync(
+            "SELECT details FROM audit_log WHERE organization_id = @o AND action = 'request.ran'", ("o", org));
+        Assert.Matches($"^GET localhost:{slow.Port} cancelled \\d+ ms$", audit);
+    }
+
+    /// <summary>The server finishes an aborted run after the client has gone; this waits for it, at most 5 seconds.</summary>
+    private async Task<T> EventuallyAsync<T>(Func<Task<T?>> read)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            if (await read() is { } value)
+            {
+                return value;
+            }
+
+            Assert.True(DateTime.UtcNow < deadline, "Nothing was recorded within 5 seconds.");
+            await Task.Delay(50, Ct);
+        }
     }
 
     [Fact]

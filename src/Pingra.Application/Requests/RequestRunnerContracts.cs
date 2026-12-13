@@ -69,6 +69,9 @@ public static class RunErrorCodes
     public const string ResponseTooLarge = "response_too_large";
     public const string DecompressionFailed = "decompression_failed";
 
+    /// <summary>The client went away while the run was going on. Only in the history and the audit: nobody gets this answer.</summary>
+    public const string Cancelled = "cancelled";
+
     public static readonly IReadOnlyList<string> All =
     [
         BlockedAddress, BlockedPort, DnsFailed, ConnectionRefused, ConnectionFailed, TlsError, Timeout, TooManyRedirects, RedirectBlocked,

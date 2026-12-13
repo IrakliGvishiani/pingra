@@ -91,6 +91,9 @@ would be a proxy for programs. An architecture test pins the six routes and that
 **Traces of a run.** The audit log records `request.ran` with method, host, status or error code, and the time, for example
 `POST api.example.com 201 84 ms`. It never records the path, the query, headers or a body. The metric
 `pingra.request_runner.runs` counts runs by outcome and never records a host. The runner writes no log lines about requests.
+A run that the client cancels is stopped at once (the token of the HTTP request reaches the outbound call). It is recorded and
+audited with the error code `cancelled`, not dropped: the target may have received the request, and a member must not be able
+to send requests without a trace by cancelling them.
 
 **History table.** `request_runs` is a tenant table with the query filter and row level security (ADR 0020). The newest N runs of
 the plan are kept, trimmed when a run is added, and the retention job deletes runs older than the raw retention of the plan.
