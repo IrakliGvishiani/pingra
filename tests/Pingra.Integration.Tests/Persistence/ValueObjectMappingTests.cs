@@ -40,7 +40,7 @@ public sealed class SchemaTests(PostgresFixture postgres)
     public async Task The_migrated_schema_matches_the_model()
     {
         var ct = TestContext.Current.CancellationToken;
-        var connectionString = await postgres.CreateDatabaseAsync(ct);
+        var connectionString = await postgres.NewTestDatabaseAsync(ct);
         await using var db = CreateContext(connectionString);
         await db.Database.MigrateAsync(ct);
 

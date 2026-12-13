@@ -34,7 +34,7 @@ public sealed class SchemaGateTests(PostgresFixture postgres)
     [Fact]
     public async Task Waits_for_the_migrations_starts_then_and_never_applies_them()
     {
-        var database = await postgres.CreateDatabaseAsync(Ct);
+        var database = await postgres.NewTestDatabaseAsync(Ct);
         await using var node = NewNode(database);
         foreach (var service in node.Services.GetServices<IHostedService>())
         {
@@ -66,7 +66,7 @@ public sealed class SchemaGateTests(PostgresFixture postgres)
     [Fact]
     public async Task A_migrated_database_opens_the_gate_without_a_warning()
     {
-        var database = await postgres.CreateDatabaseAsync(Ct);
+        var database = await postgres.NewTestDatabaseAsync(Ct);
         await using var node = NewNode(database);
         await node.Services.MigratePingraDatabaseAsync(Ct);
         await node.GateKeeper.StartAsync(Ct);

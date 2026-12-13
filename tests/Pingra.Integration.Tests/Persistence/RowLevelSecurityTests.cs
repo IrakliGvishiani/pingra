@@ -37,7 +37,7 @@ public sealed class RowLevelSecurityTests(PostgresFixture postgres) : IAsyncLife
 
     public async ValueTask InitializeAsync()
     {
-        _owner = await postgres.CreateDatabaseAsync(Ct);
+        _owner = await postgres.NewTestDatabaseAsync(Ct);
         _app = PostgresFixture.AppConnectionString(_owner);
         var builder = new DbContextOptionsBuilder<PingraDbContext>();
         builder.UsePingraPostgres(_owner);

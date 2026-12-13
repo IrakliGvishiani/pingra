@@ -42,7 +42,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Dictionary<string, string?>? settings = null,
         bool realRateLimits = false)
     {
-        var database = databaseConnectionString ?? await Postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        var database = databaseConnectionString ?? await Postgres.NewTestDatabaseAsync(TestContext.Current.CancellationToken);
         return new PingraApiFactory(
             environment, database, redisConnectionString ?? RedisConnectionString, configureServices, jwtSigningKey ?? RandomKey(), applyMigrations, settings, realRateLimits);
     }

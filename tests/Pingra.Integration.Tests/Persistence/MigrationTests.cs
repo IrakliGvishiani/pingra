@@ -23,7 +23,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Migrations_apply_to_an_empty_database_and_a_trivial_query_works()
     {
-        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        var connectionString = await postgres.NewTestDatabaseAsync(Ct);
         await using var db = CreateContext(connectionString);
 
         await db.Database.MigrateAsync(Ct);
@@ -39,7 +39,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Schema_uses_snake_case_names_and_timestamptz()
     {
-        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        var connectionString = await postgres.NewTestDatabaseAsync(Ct);
         await using var db = CreateContext(connectionString);
         await db.Database.MigrateAsync(Ct);
 
@@ -59,7 +59,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Inserted_rows_get_a_UUIDv7_key_and_round_trip_timestamps_in_UTC()
     {
-        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        var connectionString = await postgres.NewTestDatabaseAsync(Ct);
         await using (var db = CreateContext(connectionString))
         {
             await db.Database.MigrateAsync(Ct);
@@ -89,7 +89,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task A_webhook_with_a_plain_text_target_stops_the_migration_that_encrypts_targets()
     {
-        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        var connectionString = await postgres.NewTestDatabaseAsync(Ct);
         await using var db = CreateContext(connectionString);
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync("20261201124745_IncidentsAndAlerts", Ct);
@@ -111,7 +111,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Sessions_from_before_the_absolute_lifetime_get_the_start_of_their_family()
     {
-        var connectionString = await postgres.CreateDatabaseAsync(Ct);
+        var connectionString = await postgres.NewTestDatabaseAsync(Ct);
         await using var db = CreateContext(connectionString);
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync("AccountsAndOrganizations", Ct);

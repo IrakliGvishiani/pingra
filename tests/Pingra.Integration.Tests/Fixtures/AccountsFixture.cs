@@ -106,7 +106,7 @@ public class AccountsFixture : IAsyncLifetime
     public virtual async ValueTask InitializeAsync()
     {
         await _containers.InitializeAsync();
-        var database = await _containers.Postgres.CreateDatabaseAsync(CancellationToken.None);
+        var database = await _containers.Postgres.NewTestDatabaseAsync(CancellationToken.None);
         Factory = await _containers.CreateFactoryAsync(
             configureServices: Configure, databaseConnectionString: database, settings: Settings, realRateLimits: RealRateLimits);
         Http = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });

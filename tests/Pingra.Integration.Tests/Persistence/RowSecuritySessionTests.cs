@@ -30,7 +30,7 @@ public sealed class RowSecuritySessionTests(PostgresFixture postgres) : IAsyncLi
 
     public async ValueTask InitializeAsync()
     {
-        _owner = await postgres.CreateDatabaseAsync(Ct);
+        _owner = await postgres.NewTestDatabaseAsync(Ct);
         var builder = new DbContextOptionsBuilder<PingraDbContext>();
         builder.UsePingraPostgres(_owner);
         await using (var db = new PingraDbContext(builder.Options, new CurrentTenant(), new AnonymousUser(), new PresentedInvitation()))

@@ -182,7 +182,7 @@ public abstract class CheckEngineTest(PostgresFixture postgres) : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Database = await postgres.CreateDatabaseAsync(Ct);
+        Database = await postgres.NewTestDatabaseAsync(Ct);
         await NewNode().Services.MigratePingraDatabaseAsync();
         OrganizationId = await NewOrganizationAsync();
     }

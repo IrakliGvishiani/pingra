@@ -26,7 +26,7 @@ public sealed class HeartbeatTests(PostgresFixture postgres)
 
     private async Task<WorkerNode> NodeAsync()
     {
-        var database = await postgres.CreateDatabaseAsync(Ct);
+        var database = await postgres.NewTestDatabaseAsync(Ct);
         var node = new WorkerNode(database, _time, new ScriptedExecutor());
         await node.Services.MigratePingraDatabaseAsync(Ct);
         return node;
@@ -122,7 +122,7 @@ public sealed class HeartbeatTests(PostgresFixture postgres)
     [Fact]
     public async Task A_heartbeat_that_was_not_written_does_not_count()
     {
-        var database = await postgres.CreateDatabaseAsync(Ct); // without the tables
+        var database = await postgres.NewTestDatabaseAsync(Ct); // without the tables
         await using var node = new WorkerNode(database, _time, new ScriptedExecutor());
 
         await Assert.ThrowsAnyAsync<Exception>(() => node.Services.GetRequiredService<HeartbeatRun>().ExecuteAsync(Ct));

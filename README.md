@@ -172,6 +172,8 @@ bash scripts/check-secrets.sh --all  # no secrets in tracked files (--history: i
 
 - **Integration tests:** they run against real PostgreSQL and Redis containers.
   - The application connects as the restricted role, under row level security, as in production.
+  - Each test gets a database of its own from `PostgresFixture.NewTestDatabaseAsync`, which is dropped after the test, also a failed
+    one; a guard test refuses any other way to create one.
   - Concurrency is tested on the real database: parallel claims of monitors and deliveries, parallel sign-ups and password
     resets.
   - Shared test vectors keep the .NET and TypeScript parsers of the expected-status grammar in step, and the webhook signature

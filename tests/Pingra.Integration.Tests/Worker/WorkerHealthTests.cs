@@ -67,7 +67,7 @@ public sealed class WorkerHealthTests(ApiFixture fixture)
     public async Task The_worker_is_ready_once_its_heartbeat_reaches_the_database()
     {
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        await using var factory = new WorkerFactory(await fixture.Postgres.CreateDatabaseAsync(Ct), fixture.RedisConnectionString, time);
+        await using var factory = new WorkerFactory(await fixture.Postgres.NewTestDatabaseAsync(Ct), fixture.RedisConnectionString, time);
         await factory.Services.MigratePingraDatabaseAsync(Ct);
 
         var live = await GetAsync(factory, "/health/live");
@@ -89,7 +89,7 @@ public sealed class WorkerHealthTests(ApiFixture fixture)
     [Fact]
     public async Task Metrics_on_the_management_port_and_nothing_else()
     {
-        await using var factory = new WorkerFactory(await fixture.Postgres.CreateDatabaseAsync(Ct), fixture.RedisConnectionString, TimeProvider.System);
+        await using var factory = new WorkerFactory(await fixture.Postgres.NewTestDatabaseAsync(Ct), fixture.RedisConnectionString, TimeProvider.System);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(factory, "/health/live", port: 5000)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(factory, "/anything")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(factory, "/metrics", port: 5000)).StatusCode);
