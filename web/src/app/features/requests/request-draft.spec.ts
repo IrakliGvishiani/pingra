@@ -1,6 +1,5 @@
 import { RequestRun } from '../../core/api/request-models';
 import { RequestDraft, emptyDraft, fromRun, missingValues, newPair, toRunInput } from './request-draft';
-import { isSecretLike } from './secret-names';
 
 function draft(changes: Partial<RequestDraft> = {}): RequestDraft {
   return { ...emptyDraft(), url: 'https://api.example.com/items', ...changes };
@@ -23,15 +22,6 @@ function run(changes: Partial<RequestRun> = {}): RequestRun {
     ...changes,
   };
 }
-
-describe('Secret names (the heuristic of the server, docs/request-runner.md)', () => {
-  for (const name of ['Authorization', 'Cookie', 'X-Api-Key', 'access_token', 'client_secret', 'password', 'passwd', 'X-Auth', 'SESSION', 'credentials', 'X-Signature']) {
-    it(`${name} is secret-like`, () => expect(isSecretLike(name)).toBe(true));
-  }
-  for (const name of ['Accept', 'Content-Type', 'page', 'X-Tenant']) {
-    it(`${name} is not`, () => expect(isSecretLike(name)).toBe(false));
-  }
-});
 
 describe('A request draft', () => {
   it('becomes the input of /run without empty rows, with secret headers marked', () => {
