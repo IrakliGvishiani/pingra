@@ -1,6 +1,6 @@
 # Demo
 
-Three short demos against the local stack. Start it as in the [README](../README.md#run-it) (with `dotnet run` or everything in
+Four short demos against the local stack. Start it as in the [README](../README.md#run-it) (with `dotnet run` or everything in
 Docker), register an account and confirm it through Mailpit (<http://127.0.0.1:8025>).
 
 ## Demo target
@@ -60,6 +60,65 @@ Works the same with `dotnet run` (DemoTarget is `http://localhost:5090`) and in 
 
 Checks reach private addresses only for `localhost` and `demo-target`, and only in Development. In compose the Worker may reach
 `demo-target` and nothing else.
+
+## Demo: run a request, then turn it into a monitor
+
+As an Owner, Admin or Member. With `dotnet run` the API may reach `http://localhost:5090`. In Docker, use
+`http://demo-target:8080` instead: the API runs in its own container, and outside Development only `demo-target` may be
+private (docs/request-runner.md).
+
+1. Open **Requests**. Keep `GET`, enter `http://localhost:5090/ok`, and press **Send** (or Ctrl+Enter in any field). The
+   answer shows `200 OK`, the time and the size. **Body** shows the text, **Headers** the response headers, and **Redirects (0)**
+   is empty. The run is at the top of **History**.
+2. **A secret.** On **Headers**, press **Add header**, name it `X-Api-Key`, give it any value, and send again. Press the new run in
+   **History**: the request is loaded again, and the value of `X-Api-Key` is empty and marked *Not stored in the history*. The
+   name says it is a secret, so the value was never stored. **Send** waits until it is typed again. A header with another name is
+   stored, unless **Secret** is ticked.
+3. **Cancel.** Enter `http://localhost:5090/slow?ms=10000`, send, and press **Cancel** (or Escape) while it says *Sending…*.
+4. **A blocked address.** Enter `http://169.254.169.254/` and send. The answer is `blocked_address` with an explanation: metadata
+   addresses are blocked for every host, also in Development. `http://localhost:5432/` is `blocked_port`.
+5. **Copy as curl.** With the `X-Api-Key` header filled in, press **Copy as curl**. The dialog names the secret values and shows the
+   command with `<secret>` in their place. **Copy** copies exactly that; only with *Include the secret values* ticked does the
+   clipboard get the real values. The command is for bash, zsh or Git Bash; in PowerShell call `curl.exe` from Git Bash, or use
+   the examples below.
+6. **Create monitor.** Load the first run (`GET http://localhost:5090/ok`) and press **Create monitor**. The dialog lists what is
+   converted (method and URL, headers, secret headers stored encrypted) and what is not (values that the history did not keep).
+   Choose a name and an interval and press **Create monitor**. The page links to the monitor, which becomes **Up**. A `PUT` or
+   `DELETE` cannot become a monitor, and the dialog says so.
+7. **Roles.** A Member sees a delete button only on their own runs. An Owner or Admin sees it on every run, and **Clear
+   history**. A Viewer has no **Requests** link.
+
+The same from a terminal. The runner accepts only a signed-in user, never an API key. Bash:
+
+```bash
+API=http://localhost:5080/api/v1
+TOKEN=$(curl -s "$API/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"owner@example.com","password":"<your password>"}' | jq -r .accessToken)
+ORG=<organization id>
+
+curl -s "$API/organizations/$ORG/requests/run" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"method":"GET","url":"http://localhost:5090/ok"}' | jq .result.statusCode
+curl -s "$API/organizations/$ORG/requests/monitor" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"request":{"method":"GET","url":"http://localhost:5090/ok"},"name":"Demo OK","intervalSeconds":300}' | jq .notConverted
+```
+
+PowerShell (Windows PowerShell 5.1 and PowerShell 7). `curl.exe`, because `curl` is a different command in Windows
+PowerShell. The JSON goes in through standard input (`--data-binary '@-'`), so no quotes inside it have to be escaped. The
+password is read from the environment variable `PINGRA_PASSWORD`, which you set yourself:
+
+```powershell
+$API = 'http://localhost:5080/api/v1'
+$TOKEN = (@{ email = 'owner@example.com'; password = $env:PINGRA_PASSWORD } | ConvertTo-Json |
+  curl.exe -s "$API/auth/login" -H 'Content-Type: application/json' --data-binary '@-' | ConvertFrom-Json).accessToken
+$ORG = '<organization id>'
+
+@{ method = 'GET'; url = 'http://localhost:5090/ok' } | ConvertTo-Json |
+  curl.exe -s "$API/organizations/$ORG/requests/run" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary '@-'
+@{ request = @{ method = 'GET'; url = 'http://localhost:5090/ok' }; name = 'Demo OK'; intervalSeconds = 300 } | ConvertTo-Json -Depth 5 |
+  curl.exe -s "$API/organizations/$ORG/requests/monitor" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary '@-'
+```
+
+An API key is refused with `401 api_key_not_accepted`, whatever its scopes.
 
 ## Demo: publish a status page and open it logged out
 

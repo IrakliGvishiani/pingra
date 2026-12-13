@@ -146,6 +146,24 @@ Secret values are not stored at all (ADR 0023):
 Names are only a heuristic. A token under another name, in the path, or in a text body is stored. Mark such headers as
 secret.
 
+## The web page
+
+**Requests** in the navigation (Owners, Admins, Members). Editor with method, URL and the tabs Params, Headers (with **Secret**),
+Body and Auth. **Send** (Ctrl+Enter) shows a loading state and **Cancel** (Escape), which aborts the HTTP request; the server then
+stops the run. The answer shows status, time, size and the tabs Body (JSON pretty-printed, other text as it came, notices for
+truncated, binary and empty), Headers and Redirects. Everything from the target is bound as text. No HTML is rendered, and nothing
+becomes a link. A run without an answer shows its code (`blocked_address`, …) with an explanation. Invalid input lists every
+field error with its place and code.
+
+- **History:** pressing a run loads it into the editor. Values that were never stored are empty and marked. **Send** waits until
+  they are typed again.
+- **Copy as curl:** a command for a POSIX shell. When the request has secret values (the same name heuristic as the history, plus
+  headers marked as secret and Auth), a dialog names them. The copy has `<secret>` in their place unless *Include the secret
+  values* is ticked. A JSON body that cannot be parsed is replaced as a whole, because it may hide a secret.
+- **Create monitor:** a dialog shows, before anything is created, what will be converted and what will not (values that the
+  history did not keep are left out). A method other than GET, HEAD or POST cannot be converted. After creating, the page shows
+  `notConverted` of the answer together with what was left out, and links to the monitor.
+
 ## Turning a request into a monitor
 
 `POST /monitor` with either `historyId` or `request` (the input of `/run`), and `name` and `intervalSeconds`. The rules of

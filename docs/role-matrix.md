@@ -88,6 +88,9 @@ Rules that the specification leaves open:
   history is shared within the organization: every member sees the runs of every other member, and loads them again. A Member
   deletes only their own runs; Owners and Admins delete any run and clear the history. Secret values are never stored, so
   there is nothing of another member to reuse (ADR 0023).
+- The web client follows this (permissions.ts, `run-requests` and `manage-request-history`). The **Requests** link is there for
+  Owners, Admins and Members only. A Member sees a delete button only on runs whose `userId` is their own. Owners and Admins see
+  it on every run, and **Clear history**. Hiding is not the protection: the API answers `403 forbidden` either way.
 
 ## Platform admin
 

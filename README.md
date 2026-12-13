@@ -38,6 +38,10 @@ It runs locally with Docker Compose and is not hosted anywhere. The specificatio
   - response-time charts with failures marked, and a table of recent checks;
   - uptime and p50/p95/p99 for 1 hour to 90 days, from raw results or hourly and daily rollups;
   - old data is deleted according to the plan.
+- **Request runner:** a small, deliberately bounded Postman (ADR 0023). Members send one request from the server through the same
+  SSRF guard as the checks and see status, time, size, headers, redirects and the body as text. The history of the organization
+  keeps no secret values. A request can be copied as curl (secrets only when the user includes them) or turned into a monitor,
+  with a list of what is and is not converted ([docs/request-runner.md](docs/request-runner.md)).
 - **Public status pages:** 90 daily bars per monitor and ongoing incidents. No sign-in needed; cached by the server and the
   browser.
 - **API keys:**
@@ -140,7 +144,16 @@ Configuration, secrets, migrations and database roles: [docs/operations.md](docs
 3. `curl -X POST http://localhost:5090/control/recover` and check twice again. The incident resolves and the second email
    arrives.
 
-[docs/demo.md](docs/demo.md) has three longer walkthroughs:
+Run a request, then turn it into a monitor (Owner, Admin or Member, with `dotnet run`):
+
+1. Open **Requests**, keep `GET`, enter `http://localhost:5090/ok` and press **Send** (or Ctrl+Enter). The answer shows
+   `200 OK`, the time, the size and the body as text. The run is now at the top of **History**.
+2. Press **Create monitor**. The dialog lists what the monitor gets (method, URL, headers) and what it does not. Choose an
+   interval and confirm. The page links to the new monitor, which becomes **Up**.
+
+[docs/demo.md](docs/demo.md) has four longer walkthroughs:
+- the request runner: secrets that the history does not keep, a blocked address, Copy as curl, and the same with `curl.exe` in
+  PowerShell;
 - a webhook with a valid signature, a receiver that fails, and the retries;
 - a status page that changes as soon as an incident opens;
 - the caching headers of the public endpoint.
