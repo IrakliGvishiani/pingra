@@ -1,4 +1,5 @@
-import { fieldLabel, formatSize, prettyBody, runErrorText } from './response-format';
+import { fieldMessage } from '../../core/api/error-messages';
+import { fieldLabel, formatSize, prettyBody, requestFieldMessage, runErrorText } from './response-format';
 
 describe('Showing a response', () => {
   it('pretty-prints JSON', () => {
@@ -28,6 +29,19 @@ describe('Showing a response', () => {
       expect(runErrorText(code)).not.toBe(runErrorText('something_new'));
     }
     expect(runErrorText('something_new')).toBe('The request got no answer.');
+  });
+
+  it('says what the request runner accepts when the scheme is not allowed, not what webhooks and monitors need', () => {
+    expect(requestFieldMessage('scheme_not_allowed')).toBe(
+      'The request runner sends only http and https requests. Use an http or https URL.',
+    );
+    expect(requestFieldMessage('scheme_not_allowed')).not.toContain('Webhooks');
+  });
+
+  it('uses the shared texts for every other field code', () => {
+    for (const code of ['required', 'too_long', 'forbidden_header', 'duplicate_name', 'not_allowed_for_method', 'something_new']) {
+      expect(requestFieldMessage(code)).toBe(fieldMessage(code));
+    }
   });
 
   it('names the fields of the request', () => {

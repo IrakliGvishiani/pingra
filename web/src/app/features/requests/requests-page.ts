@@ -4,7 +4,7 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
-import { errorMessage, fieldMessage } from '../../core/api/error-messages';
+import { errorMessage } from '../../core/api/error-messages';
 import { Page } from '../../core/api/models';
 import { RequestApi } from '../../core/api/request-api';
 import { NotConverted, RequestRunListItem, RunResult } from '../../core/api/request-models';
@@ -22,7 +22,7 @@ import { RequestDialogs } from './request-dialogs';
 import { RequestDraft, emptyDraft, fromRun, missingValues, toRunInput } from './request-draft';
 import { RequestEditor } from './request-editor';
 import { RequestHistory } from './request-history';
-import { fieldLabel } from './response-format';
+import { fieldLabel, requestFieldMessage } from './response-format';
 import { ResponsePanel } from './response-panel';
 
 const HISTORY_PAGE_SIZE = 50;
@@ -225,7 +225,7 @@ export class RequestsPage implements OnDestroy {
       return [];
     }
     const fields = Object.entries(error.fields).flatMap(([path, codes]) =>
-      codes.map((code) => ({ label: fieldLabel(path), text: fieldMessage(code), code })),
+      codes.map((code) => ({ label: fieldLabel(path), text: requestFieldMessage(code), code })),
     );
     return fields.length > 0 ? fields : [{ label: null, text: errorMessage(error), code: error.code }];
   });

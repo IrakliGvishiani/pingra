@@ -318,7 +318,7 @@ describe('Requests page', () => {
       const errors = element().querySelector('[data-field-errors]')!;
       expect(errors.getAttribute('role')).toBe('alert');
       expect([...errors.querySelectorAll('li')].map((li) => words(li))).toEqual([
-        'URL: This scheme is not allowed. Webhooks need HTTPS, monitors HTTP or HTTPS. scheme_not_allowed',
+        'URL: The request runner sends only http and https requests. Use an http or https URL. scheme_not_allowed',
         'Headers, row 1: This header cannot be set. forbidden_header',
       ]);
       expect(response()).toBeNull();

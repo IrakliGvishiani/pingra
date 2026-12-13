@@ -1,3 +1,5 @@
+import { fieldMessage } from '../../core/api/error-messages';
+
 /** Text for the parts of a response. Everything here is shown as text, never as HTML. */
 
 /** JSON (also +json types) is pretty-printed when it can be read; everything else is shown as it came. */
@@ -59,4 +61,14 @@ export function fieldLabel(path: string): string {
     intervalSeconds: 'Interval',
   };
   return labels[top] ?? 'Request';
+}
+
+/** Field codes whose shared text is about other features. scheme_not_allowed speaks of webhooks and monitors there. */
+const REQUEST_FIELD_MESSAGES: Readonly<Record<string, string>> = {
+  scheme_not_allowed: 'The request runner sends only http and https requests. Use an http or https URL.',
+};
+
+/** The text of a field code on the Requests page. */
+export function requestFieldMessage(code: string): string {
+  return Object.hasOwn(REQUEST_FIELD_MESSAGES, code) ? REQUEST_FIELD_MESSAGES[code] : fieldMessage(code);
 }
