@@ -683,11 +683,14 @@ public sealed class MonitorSecretTests(AccountsFixture fixture) : MonitorsTest(f
             "[{\"name\":\"Authorization\",\"isSecret\":true,\"hasValue\":true,\"value\":null},{\"name\":\"Accept\",\"isSecret\":false,\"hasValue\":true,\"value\":\"text/plain\"}]",
             created.Json.GetProperty("headers").GetRawText());
 
-        // The raw row: the plain header is readable (so the query looks at the right place), the secret is not.
+        // The raw row: the plain header is readable (so the query looks at the right place). The one protected value is taken out
+        // and checked by decrypting it; the rest holds the secret neither in plain text nor as plain base64.
         var row = (string)(await SqlAsync("SELECT m::text FROM monitors m WHERE id = @id", ("id", Guid.Parse(created.Text("id")))))!;
-        Assert.Contains("text/plain", row, StringComparison.Ordinal);
-        Assert.DoesNotContain("topsecret", row, StringComparison.Ordinal);
-        Assert.DoesNotContain(Convert.ToBase64String("topsecret"u8)[..8], row, StringComparison.Ordinal);
+        var (rest, protectedValues) = Ciphertexts.TakeOut(row);
+        Assert.Contains("text/plain", rest, StringComparison.Ordinal);
+        Assert.Single(protectedValues);
+        Assert.DoesNotContain("topsecret", rest, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToBase64String("topsecret"u8)[..8], rest, StringComparison.Ordinal);
         Assert.Equal(Secret, await StoredAsync(path, "Authorization"));
     }
 

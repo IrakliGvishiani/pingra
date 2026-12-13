@@ -30,9 +30,13 @@ public abstract class SecretProtectorContract
         Assert.Equal(text, Protector.Unprotect(Protector.Protect(text)));
     }
 
+    /// <summary>
+    /// A protected value consists of letters, digits and "+/=:_-" only, so a text with a space and "!" cannot turn up in it by
+    /// chance, however random the bytes: if it is there, it was stored in plain text.
+    /// </summary>
     [Fact]
     public void The_protected_form_does_not_contain_the_text() =>
-        Assert.DoesNotContain("topsecret", Protector.Protect("topsecret").Ciphertext, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("top secret!", Protector.Protect("top secret!").Ciphertext, StringComparison.Ordinal);
 
     [Fact]
     public void The_same_text_is_protected_differently_every_time() =>

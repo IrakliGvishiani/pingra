@@ -105,10 +105,12 @@ public sealed class ChannelCrudTests(AccountsFixture fixture) : ChannelsTest(fix
         Assert.Equal(("Webhook", "Hook", "AllMonitors", true, true), (created.Channel.Type, created.Channel.Name, created.Channel.Scope, created.Channel.IsEnabled, created.Channel.HasSecret));
         Assert.Equal(("https://hooks.example.com/…", true), (created.Channel.Target, created.Channel.IsTargetMasked));
 
+        // The row without its two protected values (random bytes, checked below by decrypting them) holds no part of the URL's
+        // secret parts and not the signing secret.
         var row = (string)(await SqlAsync("SELECT c::text FROM alert_channels c WHERE id = @id", ("id", created.Channel.Id)))!;
-        Assert.Contains("https://hooks.example.com/…", row, StringComparison.Ordinal); // looks at the right row
-        Assert.All(new[] { "T0", "secret-path", "token=secret" }, s => Assert.DoesNotContain(s, row, StringComparison.Ordinal));
-        Assert.DoesNotContain(created.SigningSecret!, row, StringComparison.Ordinal);
+        var (rest, protectedValues) = Ciphertexts.TakeOut(row);
+        Assert.Contains("https://hooks.example.com/…", rest, StringComparison.Ordinal); // looks at the right row
+        Assert.All(new[] { "T0", "secret-path", "token=secret", created.SigningSecret! }, s => Assert.DoesNotContain(s, rest, StringComparison.Ordinal));
         var stored = (string)(await SqlAsync("SELECT signing_secret FROM alert_channels WHERE id = @id", ("id", created.Channel.Id)))!;
         Assert.StartsWith("v1:", stored, StringComparison.Ordinal);
         Assert.Equal(created.SigningSecret, Fixture.Factory.Services.GetRequiredService<ISecretProtector>().Unprotect(new ProtectedValue(stored)));
@@ -117,6 +119,7 @@ public sealed class ChannelCrudTests(AccountsFixture fixture) : ChannelsTest(fix
         Assert.Equal(
             "https://hooks.example.com/T0/secret-path?token=secret",
             Fixture.Factory.Services.GetRequiredService<ISecretProtector>().Unprotect(new ProtectedValue(target)));
+        Assert.Equal(new[] { stored, target }.Order(StringComparer.Ordinal), protectedValues.Order(StringComparer.Ordinal)); // exactly these two were taken out
     }
 
     [Fact]
