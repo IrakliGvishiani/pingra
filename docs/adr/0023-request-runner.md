@@ -84,7 +84,7 @@ We considered the alternative, encrypting the values with `ISecretProtector` as 
 A day is a bucket that refills continuously over 24 hours, not a calendar day. A refusal is `429 rate_limited` with
 `Retry-After`. Nothing is sent, stored or audited for it. Input that is refused (400) takes nothing from the buckets.
 
-**Who.** Owners, Admins and Members (`OrganizationAction.RunRequests`), as for monitors. Viewers get 403. An API key is refused
+**Who.** Owners, Admins and Members (`OrganizationAction.RunRequests`), as for monitors. Viewers get 403. Members delete their own runs of the history; Owners and Admins delete any run and clear it. An API key is refused
 with 401 `api_key_not_accepted` before anything is looked up. The runner is a tool for people, and a key with the runner
 would be a proxy for programs. An architecture test pins the six routes and that none accepts a key.
 

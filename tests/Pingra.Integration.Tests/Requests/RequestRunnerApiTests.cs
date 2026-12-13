@@ -280,12 +280,46 @@ public sealed class RequestRunnerApiTests(RunnerFixture fixture) : AccountsTest(
         Assert.Equal(2, list.Json.GetProperty("totalCount").GetInt32());
         Assert.Equal(owner.Id, list.Json.GetProperty("items")[1].GetProperty("userId").GetGuid());
 
-        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync($"{Runner(org)}/history/{first}", member)).Status);
-        AssertProblem(await GetAsync($"{Runner(org)}/history/{first}", member), HttpStatusCode.NotFound, "request_run_not_found");
-        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync($"{Runner(org)}/history", member)).Status);
+        // A member deletes their own run; the owner deletes any run and clears the rest.
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync($"{Runner(org)}/history/{second}", member)).Status);
+        AssertProblem(await GetAsync($"{Runner(org)}/history/{second}", member), HttpStatusCode.NotFound, "request_run_not_found");
+        var third = (await RunAsync(org, Get(Target("/three")), member)).Json.GetProperty("historyId").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync($"{Runner(org)}/history/{third}", owner)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync($"{Runner(org)}/history", owner)).Status);
         Assert.Equal(0, (await GetAsync($"{Runner(org)}/history", owner)).Json.GetProperty("totalCount").GetInt32());
-        Assert.Equal(1L, await SqlAsync("SELECT count(*) FROM audit_log WHERE organization_id = @o AND action = 'request_run.deleted'", ("o", org)));
+        Assert.Equal(2L, await SqlAsync("SELECT count(*) FROM audit_log WHERE organization_id = @o AND action = 'request_run.deleted'", ("o", org)));
         Assert.Equal("1", await SqlAsync("SELECT details FROM audit_log WHERE organization_id = @o AND action = 'request_history.cleared'", ("o", org)));
+    }
+
+    [Fact]
+    public async Task A_member_cannot_delete_the_runs_of_others_or_clear_the_history()
+    {
+        var (owner, org) = await NewOwnerAsync();
+        var member = await NewMemberAsync(org, owner, "Member");
+        var other = await NewMemberAsync(org, owner, "Member");
+        var ofOwner = (await RunAsync(org, Get(Target()), owner)).Json.GetProperty("historyId").GetGuid();
+        var ofOther = (await RunAsync(org, Get(Target()), other)).Json.GetProperty("historyId").GetGuid();
+
+        AssertProblem(await DeleteAsync($"{Runner(org)}/history/{ofOwner}", member), HttpStatusCode.Forbidden, "forbidden");
+        AssertProblem(await DeleteAsync($"{Runner(org)}/history/{ofOther}", member), HttpStatusCode.Forbidden, "forbidden");
+        AssertProblem(await DeleteAsync($"{Runner(org)}/history", member), HttpStatusCode.Forbidden, "forbidden");
+
+        Assert.Equal(2L, await SqlAsync("SELECT count(*) FROM request_runs WHERE organization_id = @o", ("o", org)));
+        Assert.Equal(0L, await SqlAsync("SELECT count(*) FROM audit_log WHERE organization_id = @o AND action IN ('request_run.deleted', 'request_history.cleared')", ("o", org)));
+    }
+
+    [Fact]
+    public async Task An_admin_deletes_the_runs_of_others_and_clears_the_history()
+    {
+        var (owner, org) = await NewOwnerAsync();
+        var admin = await NewMemberAsync(org, owner, "Admin");
+        var member = await NewMemberAsync(org, owner, "Member");
+        var ofMember = (await RunAsync(org, Get(Target()), member)).Json.GetProperty("historyId").GetGuid();
+        await RunAsync(org, Get(Target()), owner);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync($"{Runner(org)}/history/{ofMember}", admin)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync($"{Runner(org)}/history", admin)).Status);
+        Assert.Equal(0L, await SqlAsync("SELECT count(*) FROM request_runs WHERE organization_id = @o", ("o", org)));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Pingra.Domain.Common;
+using Pingra.Domain.Organizations;
 
 namespace Pingra.Domain.Requests;
 
@@ -80,6 +81,11 @@ public sealed class RequestRun : ITenantEntity
     }
 
     /// <summary>Whether a stored query or form value was replaced, so that converting it into a monitor can leave it out.</summary>
+    /// <summary>Whoever ran it may delete it, if they may still run requests; Owners and Admins may delete any run.</summary>
+    public bool CanBeDeletedBy(Guid userId, OrganizationRole role) =>
+        OrganizationPermissions.Can(role, OrganizationAction.ManageRequestHistory)
+        || (userId == UserId && OrganizationPermissions.Can(role, OrganizationAction.RunRequests));
+
     public static bool IsRedacted(string name, string value) => value == Redacted && SecretNames.IsSecretLike(name);
 
     /// <summary>URL and body can contain anything the member typed.</summary>

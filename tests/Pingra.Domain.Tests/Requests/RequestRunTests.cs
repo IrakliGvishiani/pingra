@@ -1,4 +1,5 @@
 using Pingra.Domain.Monitors;
+using Pingra.Domain.Organizations;
 using Pingra.Domain.Requests;
 
 namespace Pingra.Domain.Tests.Requests;
@@ -85,5 +86,19 @@ public sealed class RequestRunTests
     {
         var run = Record(Request("https://example.com/?q=visible-part"));
         Assert.DoesNotContain("visible-part", run.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(OrganizationRole.Owner, false, true)]
+    [InlineData(OrganizationRole.Admin, false, true)]
+    [InlineData(OrganizationRole.Member, true, true)]
+    [InlineData(OrganizationRole.Member, false, false)]
+    [InlineData(OrganizationRole.Viewer, true, false)]
+    public void Members_delete_their_own_runs_and_admins_and_owners_any(OrganizationRole role, bool own, bool allowed)
+    {
+        var author = Guid.NewGuid();
+        var run = RequestRun.Record(Request(), author, new RunSummary(200, null, 12), _now, 64);
+
+        Assert.Equal(allowed, run.CanBeDeletedBy(own ? author : Guid.NewGuid(), role));
     }
 }

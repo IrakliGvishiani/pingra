@@ -44,7 +44,9 @@ never part of a token, so a change applies at once. The single definition in cod
 | Revoke an API key | `DELETE /api-keys/{id}` | yes | yes | 403 | 403 | 404 |
 | Run a request (request runner) | `POST /requests/run` | yes ⁷ | yes ⁷ | yes ⁷ | 403 | 404 |
 | List, view the request history | `GET /requests/history`, `GET /requests/history/{id}` | yes | yes | yes | 403 | 404 |
-| Delete a run, clear the history | `DELETE /requests/history/{id}`, `DELETE /requests/history` | yes | yes | yes | 403 | 404 |
+| Delete one of one's own runs | `DELETE /requests/history/{id}` | yes | yes | yes | 403 | 404 |
+| Delete the run of somebody else | `DELETE /requests/history/{id}` | yes | yes | 403 | 403 | 404 |
+| Clear the whole history | `DELETE /requests/history` | yes | yes | 403 | 403 | 404 |
 | Create a monitor from a request | `POST /requests/monitor` | yes ² | yes ² | yes ² | 403 | 404 |
 
 ¹ At least one Owner must remain, otherwise `409 last_owner`.
@@ -83,8 +85,9 @@ Rules that the specification leaves open:
   the organization, not to the member who created it: it keeps working when that member leaves, until somebody revokes it.
 - The request runner makes the server send a request of the member's choice, so it needs the same role as managing monitors.
   Viewers only read, and the history contains URLs and request bodies of other members, so it is not shown to them either. The
-  history is shared within the organization: every member sees, deletes and clears the runs of every other member. Secret
-  values are never stored, so there is nothing of another member to reuse (ADR 0023).
+  history is shared within the organization: every member sees the runs of every other member, and loads them again. A Member
+  deletes only their own runs; Owners and Admins delete any run and clear the history. Secret values are never stored, so
+  there is nothing of another member to reuse (ADR 0023).
 
 ## Platform admin
 

@@ -6,7 +6,9 @@ ADR 0023. The SSRF defenses are in docs/ssrf.md ("The request runner").
 
 ## Who
 
-Owners, Admins and Members of the organization (`OrganizationAction.RunRequests`). Viewers get `403 forbidden`, users of another
+Owners, Admins and Members of the organization (`OrganizationAction.RunRequests`). Every one of them sees the whole history of
+the organization; a Member deletes only their own runs, and only Owners and Admins delete the runs of others or clear the history
+(`OrganizationAction.ManageRequestHistory`). Viewers get `403 forbidden`, users of another
 organization get `404`. API keys are never accepted, whatever their scopes: `401 api_key_not_accepted` (docs/role-matrix.md).
 
 ## Endpoints
@@ -18,8 +20,8 @@ All of them are below `/api/v1/organizations/{orgId}/requests`.
 | `POST /run` | Sends the request, stores it in the history and returns the result (`200`, also when the target failed) |
 | `GET /history?page=1&pageSize=20` | The history, newest first |
 | `GET /history/{id}` | One run of the history |
-| `DELETE /history/{id}` | Deletes one run (`204`; audit `request_run.deleted`) |
-| `DELETE /history` | Deletes every run of the organization (`204`; audit `request_history.cleared` with the count) |
+| `DELETE /history/{id}` | Deletes one run (`204`; audit `request_run.deleted`). Members only their own runs, Owners and Admins any (`403 forbidden`) |
+| `DELETE /history` | Deletes every run of the organization (`204`; audit `request_history.cleared` with the count). Owners and Admins only (`403 forbidden`) |
 | `POST /monitor` | Creates a monitor from a run of the history or from a request (`201`) |
 
 ### Running a request

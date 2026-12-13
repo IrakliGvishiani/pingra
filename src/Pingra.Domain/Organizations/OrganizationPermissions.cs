@@ -26,6 +26,9 @@ public enum OrganizationAction
     ManageStatusPages,
     ManageApiKeys,
     RunRequests,
+
+    /// <summary>Delete any run of the request history and clear it; Members delete only their own runs.</summary>
+    ManageRequestHistory,
 }
 
 /// <summary>
@@ -43,7 +46,8 @@ public static class OrganizationPermissions
             or OrganizationAction.RemoveMember
             or OrganizationAction.ManageChannels
             or OrganizationAction.ManageStatusPages
-            or OrganizationAction.ManageApiKeys => role is OrganizationRole.Owner or OrganizationRole.Admin,
+            or OrganizationAction.ManageApiKeys
+            or OrganizationAction.ManageRequestHistory => role is OrganizationRole.Owner or OrganizationRole.Admin,
         OrganizationAction.UpdateOrganization
             or OrganizationAction.ChangeRole
             or OrganizationAction.TransferOwnership
