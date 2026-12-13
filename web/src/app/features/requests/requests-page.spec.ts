@@ -235,6 +235,18 @@ describe('Requests page', () => {
       await answerHistory();
     });
 
+    it('cancels with Escape while sending', async () => {
+      await open();
+      await type('[data-url]', 'https://slow.example.com/');
+      const request = await send();
+      element().querySelector('[data-url]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await stable();
+
+      expect(request.cancelled).toBe(true);
+      expect(text()).toContain('The request was cancelled.');
+      await answerHistory();
+    });
+
     it('renders an HTML body as text: no element of the answer reaches the page', async () => {
       await open();
       await type('[data-url]', 'https://api.example.com/');
