@@ -18,6 +18,8 @@ const PATHS = {
   status: 'M4 5h16v14H4zM7 15v-3M10 15V9M13 15v-5M16 15v-2',
   alert: 'M12 4L2.5 20h19zM12 10v4M12 17v.01',
   key: 'M16 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM12 11v10M12 16h4M12 19h3',
+  requests: 'M4 12h12M12 7l5 5-5 5M20 5v14',
+  close: 'M6 6l12 12M18 6L6 18',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -16,6 +16,11 @@ export const ORGANIZATION_ROUTES: Routes = [
     title: 'Status pages · Pingra',
   },
   {
+    path: 'requests',
+    loadComponent: () => import('../requests/requests-page').then((m) => m.RequestsPage),
+    title: 'Requests · Pingra',
+  },
+  {
     path: 'api-keys',
     loadComponent: () => import('../api-keys/api-keys-page').then((m) => m.ApiKeysPage),
     title: 'API keys · Pingra',

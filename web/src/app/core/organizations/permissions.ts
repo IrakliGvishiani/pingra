@@ -15,7 +15,9 @@ export type OrganizationAction =
   | 'manage-monitors'
   | 'manage-channels'
   | 'manage-status-pages'
-  | 'manage-api-keys';
+  | 'manage-api-keys'
+  | 'run-requests'
+  | 'manage-request-history';
 
 export const ALL_ROLES: readonly Role[] = ['Owner', 'Admin', 'Member', 'Viewer'];
 
@@ -27,8 +29,10 @@ const ADMIN_ACTIONS: readonly OrganizationAction[] = [
   'manage-channels',
   'manage-status-pages',
   'manage-api-keys',
+  'run-requests',
+  'manage-request-history',
 ];
-const MEMBER_ACTIONS: readonly OrganizationAction[] = ['manage-monitors'];
+const MEMBER_ACTIONS: readonly OrganizationAction[] = ['manage-monitors', 'run-requests'];
 
 export function can(role: Role | null, action: OrganizationAction): boolean {
   switch (role) {

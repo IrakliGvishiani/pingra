@@ -57,6 +57,8 @@ describe('Permissions mirror docs/role-matrix.md', () => {
     'manage-channels': ['Owner', 'Admin'],
     'manage-status-pages': ['Owner', 'Admin'],
     'manage-api-keys': ['Owner', 'Admin'],
+    'run-requests': ['Owner', 'Admin', 'Member'],
+    'manage-request-history': ['Owner', 'Admin'],
   };
   const roles: Role[] = ['Owner', 'Admin', 'Member', 'Viewer'];
 

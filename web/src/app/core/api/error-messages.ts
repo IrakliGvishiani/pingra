@@ -47,6 +47,8 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   status_page_not_found: 'This status page does not exist any more.',
   status_page_empty: 'A status page needs at least one monitor to be published.',
   range_not_supported_yet: 'This period is not available yet.',
+  request_run_not_found: 'This run is not in the history any more.',
+  source_required: 'Choose a run of the history or a request to convert.',
 };
 
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {
@@ -81,6 +83,7 @@ const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   secret_header_value_required: 'Enter the value of the secret header.',
   not_allowed_for_method: 'Only POST requests can have a body.',
   body_contains_not_allowed_for_head: 'Responses to HEAD have no body to search. Use GET or POST.',
+  not_supported_by_monitors: 'Monitors use GET, HEAD or POST.',
 };
 
 /** Check errors that need an explanation, because they are not about the target and somebody has to act. */
